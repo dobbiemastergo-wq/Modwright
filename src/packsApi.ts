@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type Loader, type Pack, reporting, type SearchPage, type Step } from "./api";
+import type { Filter } from "./search/filters";
 
 /** A pack in the Modrinth App. */
 export interface AppPack {
@@ -10,8 +11,12 @@ export interface AppPack {
 }
 
 /** `minecraft` is null for any version. */
-export const searchModpacks = (text: string, minecraft: string | null, offset: number) =>
-  invoke<SearchPage>("search_modpacks", { text, minecraft, offset });
+export const searchModpacks = (
+  text: string,
+  minecraft: string | null,
+  filter: Filter,
+  offset: number,
+) => invoke<SearchPage>("search_modpacks", { text, minecraft, filter, offset });
 export const installModpack = (
   project: string,
   minecraft: string | null,

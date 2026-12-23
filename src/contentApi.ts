@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type Pack, type PackFile, reporting, type SearchPage, type Step } from "./api";
+import type { Filter } from "./search/filters";
 
 export type Kind = "mod" | "resourcepack" | "shader";
 
@@ -16,6 +17,12 @@ export const kindOf = (file: PackFile) =>
   allKinds.find((kind) => file.path.startsWith(`${kinds[kind].folder}/`)) ?? null;
 
 export const isOn = (file: PackFile) => !file.path.endsWith(".disabled");
+
+/** Whether every word is somewhere in its title or file name. */
+export function matches(file: PackFile, text: string) {
+  const all = `${file.title} ${file.path}`.toLowerCase();
+  return text.toLowerCase().split(/\s+/).every((word) => all.includes(word));
+}
 
 /** Iris and Oculus, the mods that make shaders work. */
 const shaderMods = ["YL57xq9U", "GchcoXML"];
@@ -50,8 +57,9 @@ export const searchContent = (
   kind: Kind,
   text: string,
   { minecraft, loader }: Pick<Pack, "minecraft" | "loader">,
+  filter: Filter,
   offset: number,
-) => invoke<SearchPage>("search_content", { kind, text, minecraft, loader, offset });
+) => invoke<SearchPage>("search_content", { kind, text, minecraft, loader, filter, offset });
 export const addContent = (
   id: string,
   kind: Kind,

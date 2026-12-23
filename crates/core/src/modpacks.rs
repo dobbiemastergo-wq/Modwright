@@ -1,7 +1,7 @@
 //! Finding modpacks on Modrinth.
 
 use crate::{
-    Api, Loader, Result, SearchPage, Version,
+    Api, Filter, Loader, Result, SearchPage, Version,
     api::{PAGE_SIZE, VersionFile},
 };
 
@@ -13,11 +13,26 @@ impl Api {
         minecraft: Option<&str>,
         offset: u32,
     ) -> Result<SearchPage> {
+        let all = Filter::default();
+        self.search_modpacks_with(text, minecraft, &all, offset)
+            .await
+    }
+
+    pub async fn search_modpacks_with(
+        &self,
+        text: &str,
+        minecraft: Option<&str>,
+        filter: &Filter,
+        offset: u32,
+    ) -> Result<SearchPage> {
         let loaders = Loader::ALL.map(|l| format!("categories:{}", l.name().to_lowercase()));
         let mut facets = vec![vec!["project_type:modpack".to_owned()], loaders.to_vec()];
         facets.extend(minecraft.map(|v| vec![format!("versions:{v}")]));
+        facets.extend(filter.facets());
         // Without a search text, show what most players use first.
-        let index = if text.trim().is_empty() {
+        let index = if let Some(sort) = filter.sort {
+            sort.index()
+        } else if text.trim().is_empty() {
             "downloads"
         } else {
             "relevance"

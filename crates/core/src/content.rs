@@ -26,6 +26,18 @@ pub fn is_content(path: &str) -> bool {
 /// Paths of a pack's mods and other content, each with its SHA-512. That
 /// includes files that are switched off.
 pub fn hash_content(game: &Path) -> Result<Vec<(String, String)>> {
+    hash_all(game, find_content(game)?)
+}
+
+fn hash_all(game: &Path, paths: Vec<String>) -> Result<Vec<(String, String)>> {
+    let hash = |path: String| {
+        let sha512 = hash_file(&game.join(&path))?.1;
+        Ok((path, sha512))
+    };
+    paths.into_iter().map(hash).collect()
+}
+
+fn find_content(game: &Path) -> Result<Vec<String>> {
     let mut found = Vec::new();
     for (folder, ending) in CONTENT {
         let entries = match fs::read_dir(game.join(folder)) {
@@ -41,7 +53,7 @@ pub fn hash_content(game: &Path) -> Result<Vec<(String, String)>> {
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case(ending));
             if fits && path.is_file() {
-                found.push((format!("{folder}/{name}"), hash_file(&path)?.1));
+                found.push(format!("{folder}/{name}"));
             }
         }
     }
@@ -115,8 +127,7 @@ pub fn unknown(game: &Path, path: &str, loader: Loader) -> Result<PackFile> {
 
 /// The mod that a file is, and not one that is packed inside it.
 pub fn own_mod(path: &Path, loader: Loader) -> Option<jar::Mod> {
-    let mods = jar::read(path, loader).ok()?;
-    mods.into_iter().find(|m| !m.nested)
+    jar::read_own(path, loader).ok()?
 }
 
 /// Lists everything in the game folder that the pack doesn't list yet.
@@ -127,8 +138,9 @@ pub async fn list_rest(
     loader: Loader,
 ) -> Result<()> {
     let listed: HashSet<String> = files.iter().map(|f| f.path.to_lowercase()).collect();
-    let mut rest = hash_content(game)?;
-    rest.retain(|(path, _)| !listed.contains(&path.to_lowercase()));
+    let mut rest = find_content(game)?;
+    rest.retain(|path| !listed.contains(&path.to_lowercase()));
+    let rest = hash_all(game, rest)?;
     // Names and icons are nice to have. The pack works without them.
     let known = recognise(api, &rest).await.unwrap_or_default();
     for (path, _) in rest {

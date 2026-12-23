@@ -1,8 +1,8 @@
 //! Finding, adding, switching and choosing the files in a pack.
 
 use modwright_core::{
-    AddOutcome, Applied, Error, Kind, Loader, Pack, ProjectPage, Result, SearchPage, ShaderMod,
-    Switched, Update, VersionChoice, Wanted,
+    AddOutcome, Applied, Error, Filter, Kind, Loader, Pack, ProjectPage, Result, SearchPage,
+    ShaderMod, Switched, Update, VersionChoice, Wanted,
 };
 use tauri::{AppHandle, Url, ipc::Channel};
 use tauri_plugin_opener::OpenerExt;
@@ -16,10 +16,11 @@ pub async fn search_content(
     text: String,
     minecraft: String,
     loader: Loader,
+    filter: Filter,
     offset: u32,
 ) -> Result<SearchPage> {
     app.api
-        .search(kind, &text, &minecraft, loader, offset)
+        .search_with(kind, &text, (&minecraft, loader), &filter, offset)
         .await
 }
 

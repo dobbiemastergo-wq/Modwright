@@ -19,6 +19,11 @@ const shapes = {
   lighten: <path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21" />,
   darken: <path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5Z" />,
   bolt: <path d="M13 3 5.5 13.5H11L10 21l8-11h-6z" />,
+  filter: <path d="M4 7h16M7 12h10M10 17h4" />,
+  more: <path d="M6 12v.1M12 12v.1M18 12v.1" strokeWidth="3.4" />,
+  copy: <path d="M9 9h11v11H9zM5 15H4V4h11v1" />,
+  folder: <path d="M4 6h6l2 3h8v10H4z" />,
+  lift: <path d="M12 19V6M6 11.5 12 5.5l6 6" />,
   cross: <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />,
 };
 

@@ -12,10 +12,12 @@ use crate::{Api, Error, Loader, Pack, PackFile, Progress, Result, paths::safe_re
 mod adding;
 mod backups;
 mod bring_over;
+mod by_hand;
 mod choosing;
 mod exporting;
 mod importing;
 mod last_run;
+mod library;
 mod logs;
 mod merge;
 mod modpacks;
@@ -34,8 +36,10 @@ mod worlds;
 pub use adding::{AddOutcome, ShaderMod};
 pub use backups::{Change, Snapshot};
 pub(crate) use bring_over::LEFT_BEHIND;
+pub use by_hand::{AddedFiles, ByHand, Listed};
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
+pub use library::PackInfo;
 pub use logs::{LogFile, LogKind, LogText};
 pub use merge::{ChangeKind, PackChange};
 pub use moving::{Fate, MoveReport, MovedMod};
@@ -46,7 +50,9 @@ pub use servers::{RecentServer, Server};
 pub use settings::{Cover, PackSettingsPage};
 pub use share::{ShareCode, SharedPack};
 pub use switching::Switched;
-pub use updates::{Applied, Faster, LeftOut, Risk, Suggestion, Unchecked, Update, UpdateReport};
+pub use updates::{
+    Applied, Faster, LeftOut, Risk, Suggestion, Unchecked, Update, UpdateReport, Waiting,
+};
 pub use whole::{
     Basics, NewPack, NewerVersions, PackVersion, WholeApplied, WholeChoices, WholeReport,
 };

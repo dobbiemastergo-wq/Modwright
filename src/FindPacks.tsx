@@ -3,6 +3,8 @@ import * as api from "./api";
 import "./findPacks.css";
 import { Glyph } from "./icons";
 import * as packsApi from "./packsApi";
+import { FilterChoices, SearchTools } from "./search/Filters";
+import { useFilter } from "./search/filters";
 import { Icon, RowProgress } from "./ui";
 
 const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -71,6 +73,8 @@ function OnModrinth(props: {
   const [minecraft, setMinecraft] = useState<string | null>(null);
   const [page, setPage] = useState<api.SearchPage | null>(null);
   const [searching, setSearching] = useState(true);
+  const filtering = useFilter("modpack");
+  const { filter } = filtering;
 
   useEffect(() => {
     // Without the list, searching every version still works.
@@ -83,7 +87,7 @@ function OnModrinth(props: {
     setSearching(true);
     const timer = setTimeout(() => {
       packsApi
-        .searchModpacks(text, minecraft, 0)
+        .searchModpacks(text, minecraft, filter, 0)
         .then((result) => current && setPage(result))
         .catch((error) => current && onError(error))
         .finally(() => current && setSearching(false));
@@ -92,13 +96,13 @@ function OnModrinth(props: {
       current = false;
       clearTimeout(timer);
     };
-  }, [text, minecraft, onError]);
+  }, [text, minecraft, filter, onError]);
 
   async function more() {
     if (!page) return;
     setSearching(true);
     try {
-      const next = await packsApi.searchModpacks(text, minecraft, page.hits.length);
+      const next = await packsApi.searchModpacks(text, minecraft, filter, page.hits.length);
       setPage((now) =>
         // The search may have changed while this was loading.
         now === page ? { ...next, hits: [...page.hits, ...next.hits] } : now,
@@ -112,7 +116,7 @@ function OnModrinth(props: {
 
   return (
     <>
-      <div className="find-packs">
+      <div className="search-row">
         <div className="search">
           <Glyph name="search" />
           <input
@@ -134,7 +138,9 @@ function OnModrinth(props: {
             <option key={v}>{v}</option>
           ))}
         </select>
+        <SearchTools filtering={filtering} />
       </div>
+      <FilterChoices filtering={filtering} />
       {page?.hits.length === 0 && !searching && <p className="none">No modpacks found.</p>}
       <ul className="list" aria-busy={searching}>
         {page?.hits.map((hit) => (
