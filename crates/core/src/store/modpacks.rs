@@ -1,0 +1,44 @@
+use super::{Store, download_all};
+use crate::{Api, Error, Pack, PackFile, Progress, Result, modpacks::pack_file};
+
+impl Store {
+    /// Downloads a modpack from Modrinth and imports it as a new pack.
+    pub async fn install_modpack(
+        &self,
+        api: &Api,
+        project: &str,
+        minecraft: Option<&str>,
+        progress: Progress<'_>,
+    ) -> Result<Pack> {
+        let version = api
+            .best_modpack_version(project, minecraft)
+            .await?
+            .ok_or_else(|| {
+                Error::msg(match minecraft {
+                    Some(m) => format!("This modpack has no version for Minecraft {m}"),
+                    None => "This modpack has nothing to install yet".to_owned(),
+                })
+            })?;
+        let file = pack_file(&version)
+            .ok_or_else(|| Error::msg("This modpack has no pack file to install"))?;
+        let name = "pack.mrpack";
+        let download = PackFile {
+            path: name.into(),
+            title: "the modpack".into(),
+            version_number: None,
+            project_id: None,
+            version_id: None,
+            icon_url: None,
+            url: file.url.clone(),
+            sha1: file.hashes.sha1.clone(),
+            sha512: file.hashes.sha512.clone(),
+            size: file.size,
+            automatic: false,
+            dependencies: Vec::new(),
+        };
+        let temp = self.temp()?;
+        // The steps the player sees are the mods, which come next.
+        download_all(api, &[download], &temp.path, &|_, _| {}).await?;
+        self.import(api, &temp.path.join(name), progress).await
+    }
+}

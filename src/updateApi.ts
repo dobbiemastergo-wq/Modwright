@@ -1,0 +1,47 @@
+import { invoke } from "@tauri-apps/api/core";
+import { type Pack, reporting, type Step } from "./api";
+
+export interface Update {
+  key: string;
+  title: string;
+  icon_url: string | null;
+  from: string | null;
+  to: string;
+  risk: "safe" | "needs_a_look" | "would_break";
+  reasons: string[];
+  also_adds: string[];
+}
+
+export interface UpdateReport {
+  updates: Update[];
+  already_broken: string[];
+  unchecked: { title: string; reason: string }[];
+}
+
+export interface Backup {
+  id: string;
+  /** Seconds since 1970. */
+  created: number;
+  reason: string;
+  worlds: string[];
+  changes: { title: string; from: string | null; to: string }[];
+}
+
+export interface LastRun {
+  /** Going back to this backup undoes the update. */
+  backup: Backup;
+  state: "not_played" | "playing" | "fine" | "crashed" | "unclear";
+  reached_menu: boolean;
+  suspects: { title: string; updated: boolean }[];
+  details: string;
+}
+
+export const checkUpdates = (id: string, onStep: (step: Step) => void) =>
+  invoke<UpdateReport>("check_updates", { id, progress: reporting(onStep) });
+export const applyUpdates = (id: string, keys: string[]) =>
+  invoke<{ pack: Pack; backup: Backup }>("apply_updates", { id, keys });
+export const lastRun = (id: string) => invoke<LastRun | null>("last_run", { id });
+export const listBackups = (id: string) => invoke<Backup[]>("list_backups", { id });
+export const backUp = (id: string) => invoke<Backup>("back_up", { id });
+export const restoreBackup = (id: string, backup: string, worlds: boolean) =>
+  invoke<Pack>("restore_backup", { id, backup, worlds });

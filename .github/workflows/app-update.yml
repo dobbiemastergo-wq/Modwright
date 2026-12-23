@@ -1,0 +1,77 @@
+# Installs an older Modwright on Windows and lets it update itself to a newer one.
+name: Update test
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/app-update.yml
+      - .github/workflows/release.yml
+      - scripts/*
+      - Cargo.lock
+      - package-lock.json
+      - src-tauri/*
+      - src-tauri/src/main.rs
+      - src-tauri/src/app_update.rs
+      - src/App.tsx
+      - src/AppUpdate.tsx
+      - tests/windows/app-update.*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      NEW: 99.0.0
+      # Two builds, so skip the slow step that only makes the program smaller.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: update-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            update-${{ runner.os }}-
+            cargo-${{ runner.os }}-
+      - run: npm ci
+      - name: Make a key for this run only, the way RELEASING.md does
+        shell: pwsh
+        run: |
+          $key = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Modwright signing key\modwright-update.key'
+          Get-Content scripts/make-signing-key.ps1 -Raw | Invoke-Expression
+          "PUBLIC_KEY=$(Get-Content "$key.pub" -Raw)" >> $env:GITHUB_ENV
+          "TAURI_SIGNING_PRIVATE_KEY=$(Get-Content $key -Raw)" >> $env:GITHUB_ENV
+      - name: Build an old and a new version
+        run: |
+          rm -rf target/release/bundle old
+          build() {
+            npx tauri build --config src-tauri/release.conf.json --config tests/windows/app-update.conf.json --config "$1" -- --locked
+          }
+          build "{\"plugins\":{\"updater\":{\"pubkey\":\"$PUBLIC_KEY\"}}}"
+          mv target/release/bundle/nsis old
+          build "{\"version\":\"$NEW\",\"plugins\":{\"updater\":{\"pubkey\":\"$PUBLIC_KEY\"}}}"
+          NOTES="Made for the update test." node scripts/latest-json.mjs "$NEW" "$PUBLIC_KEY" http://127.0.0.1:9444
+      - run: node --test tests/windows/app-update.test.mjs
+        timeout-minutes: 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Update-screenshots
+          path: test-screenshots
+          if-no-files-found: ignore

@@ -2,29 +2,32 @@
 
 An open-source launcher for Minecraft: Java Edition on Windows that makes modpacks easy to build and safe to update.
 
-> **Status:** early development. You can make packs, add mods from Modrinth, import and export `.mrpack` files, and play through the official Minecraft Launcher. There is no release to download yet.
+> **Status:** early development. You can make packs, add mods from Modrinth, install Modrinth modpacks, bring packs over from the Modrinth App, update packs safely, import and export `.mrpack` files, play through the official Minecraft Launcher, and make and save skins. There is no release to download yet.
 
 ## Planned features
 
 - **Modpack making:** pick a Minecraft version and mod loader, search for mods, and add them with a click. Required mods are added automatically.
 - **Safe updates:** before a pack changes, Modwright checks the mods' own compatibility rules and explains what would break. Every update can be undone.
 - **Import and export:** Modrinth packs (`.mrpack`), with CurseForge support planned if API access is approved.
-- **Skins:** a skin library with a 3D preview, one-click changing, and a built-in editor.
+- **Skins:** a skin library with a 3D preview and a built-in editor. Import a file or copy the skin a player wears. You add the skin in the official launcher, until Modwright has its own sign-in.
 
 Modwright is only a launcher. In-game features such as a HUD come from the mods you install.
 
 ## Development
 
-Modwright is built with [Tauri 2](https://v2.tauri.app/). `crates/core` holds everything that isn't interface, `src-tauri` is the desktop app around it, and `src` is the React interface. Fabric and NeoForge come first, then Forge and Quilt.
+Modwright is built with [Tauri 2](https://v2.tauri.app/). `crates/core` holds everything that isn't interface, `src-tauri` is the desktop app around it, and `src` is the React interface. It supports Fabric, NeoForge, Forge and Quilt; what is specific to Forge and Quilt is in `crates/core/src/loaders`.
 
 With [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/) and Node.js 22 installed:
 
 ```sh
 npm ci
 npm run tauri dev      # run the app
-cargo test             # run the tests
+npm test               # run the interface tests
+cargo test             # run the other tests
 npm run tauri build    # make a Windows installer
 ```
+
+Installed copies update themselves from this repository's releases. [RELEASING.md](RELEASING.md) explains how to make one.
 
 ## Accounts and game files
 

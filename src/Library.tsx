@@ -17,6 +17,7 @@ export function Library(props: {
   onOpen: (id: string) => void;
   onCreate: () => void;
   onImport: () => void;
+  onFind: () => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -31,9 +32,13 @@ export function Library(props: {
         <Glyph name="import" />
         Import a pack
       </button>
-      <button className={featured ? "" : "primary"} onClick={props.onCreate}>
+      <button onClick={props.onCreate}>
         <Glyph name="plus" />
         New pack
+      </button>
+      <button className={featured ? "" : "primary"} onClick={props.onFind}>
+        <Glyph name="search" />
+        Find packs
       </button>
     </div>
   );
@@ -50,7 +55,7 @@ export function Library(props: {
           <div className="feature-body">
             <div>
               <h1>No packs yet</h1>
-              <p>Start a new one, or import a .mrpack file from Modrinth or a friend.</p>
+              <p>Find one on Modrinth, bring yours over from the Modrinth App, or start a new one.</p>
             </div>
             {buttons}
           </div>

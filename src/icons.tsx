@@ -8,6 +8,15 @@ const shapes = {
   search: <path d="M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM20 20l-4.5-4.5" />,
   check: <path d="M5 12.5 9.5 17 19 7.5" />,
   warning: <path d="M12 6v7.5M12 17.5v.1" />,
+  player: <path d="M8 4h8v8H8zM5 20v-1a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v1" />,
+  undo: <path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9" />,
+  redo: <path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h5" />,
+  draw: <path d="m5 19 1-4L16.5 4.5l3 3L9 18z" />,
+  fill: <path d="m5 12 7-7 7 7-7 7zM5 12h14" />,
+  pick: <path d="m5 19 8-8M11 7l6 6M14 10l3.5-5L19 6.5 14 10" />,
+  erase: <path d="M4 15 14 5l6 6-8 8H8zM9 10l6 6" />,
+  lighten: <path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21" />,
+  darken: <path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5Z" />,
   cross: <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />,
 };
 
