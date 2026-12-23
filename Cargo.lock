@@ -2336,22 +2336,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "modwright"
-version = "0.1.0"
-dependencies = [
- "modwright-core",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tokio",
-]
-
-[[package]]
 name = "modwright-core"
 version = "0.1.0"
 dependencies = [
@@ -2825,6 +2809,22 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.24",
+]
+
+[[package]]
+name = "packyard"
+version = "0.1.0"
+dependencies = [
+ "modwright-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tokio",
 ]
 
 [[package]]

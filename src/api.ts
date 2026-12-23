@@ -24,6 +24,8 @@ export interface PackFile {
   version_id: string | null;
   icon_url: string | null;
   automatic: boolean;
+  /** The player doesn't want it to be updated. */
+  pinned?: boolean;
   dependencies: Dependency[];
 }
 
@@ -79,8 +81,8 @@ export const closeLauncher = () => invoke<void>("close_launcher");
 export const playing = () => invoke<string[]>("playing");
 export const stop = (id: string) => invoke<void>("stop", { id });
 export const removeFile = (id: string, path: string) => invoke<Pack>("remove_file", { id, path });
-/** Looks for a newer Modwright and downloads it. */
+/** Looks for a newer Packyard and downloads it. */
 export const findAppUpdate = () =>
   invoke<{ version: string; notes: string | null } | null>("find_app_update");
-/** Closes Modwright and opens the new version. Only returns if that failed. */
+/** Closes Packyard and opens the new version. Only returns if that failed. */
 export const installAppUpdate = () => invoke<void>("install_app_update");

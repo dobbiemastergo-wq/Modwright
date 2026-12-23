@@ -1,8 +1,23 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{Error, Result};
 
 const RESERVED: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+
+/// Where packs and skins are kept, in the player's own folder.
+///
+/// The app used to be called Modwright. Who made packs back then keeps that
+/// folder: the official launcher has each pack's full path, and would start a
+/// new, empty game if a pack had moved.
+pub fn data_folder(home: &Path) -> PathBuf {
+    let (old, new) = (home.join("Modwright"), home.join("Packyard"));
+    let in_use = |folder: &Path| folder.join("packs").is_dir();
+    if in_use(&old) && !in_use(&new) {
+        old
+    } else {
+        new
+    }
+}
 
 /// Turns a path from a pack file or website into one that is guaranteed to stay
 /// inside the game folder and to be a legal file name on Windows.
@@ -50,6 +65,20 @@ fn is_reserved(part: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_using_the_folder_from_before_the_new_name() {
+        let home = tempfile::tempdir().unwrap();
+        let (old, new) = (home.path().join("Modwright"), home.path().join("Packyard"));
+        assert_eq!(data_folder(home.path()), new);
+        std::fs::create_dir_all(old.join("packs")).unwrap();
+        assert_eq!(data_folder(home.path()), old);
+        // Not a folder of the player's own that happens to have this name.
+        std::fs::create_dir(&new).unwrap();
+        assert_eq!(data_folder(home.path()), old);
+        std::fs::create_dir(new.join("packs")).unwrap();
+        assert_eq!(data_folder(home.path()), new);
+    }
 
     #[test]
     fn accepts_normal_paths() {

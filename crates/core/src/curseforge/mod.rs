@@ -1,5 +1,5 @@
 //! CurseForge pack files. They only hold numbers for the mods, and turning those
-//! into downloads needs a key from CurseForge, which Modwright doesn't have. So
+//! into downloads needs a key from CurseForge, which Packyard doesn't have. So
 //! mods are looked up on Modrinth by name, and the rest is left to the player.
 
 mod export;
@@ -88,7 +88,7 @@ pub fn read_manifest(zip: &mut Archive, root: &str) -> Result<Option<Manifest>> 
     let manifest: Manifest = serde_json::from_value(json)?;
     if manifest.manifest_version != 1 {
         return Err(Error::msg(
-            "This pack was made for a newer format than Modwright understands",
+            "This pack was made for a newer format than Packyard understands",
         ));
     }
     Ok(Some(manifest))
@@ -133,7 +133,7 @@ pub async fn import(
     let mut notes = Vec::new();
     if found.by_name > 0 {
         notes.push(format!(
-            "CurseForge packs don't say what their files are, so Modwright took the newest \
+            "CurseForge packs don't say what their files are, so Packyard took the newest \
              versions for Minecraft {} from Modrinth. They can differ from the ones the pack was \
              made with.",
             pack.minecraft
@@ -162,7 +162,7 @@ fn read_loader(all: &[ModLoader], minecraft: &str) -> Result<(Loader, Option<Str
     let loader = Loader::ALL
         .into_iter()
         .find(|l| l.name().eq_ignore_ascii_case(name))
-        .ok_or_else(|| Error::msg("This pack uses a mod loader Modwright doesn't know"))?;
+        .ok_or_else(|| Error::msg("This pack uses a mod loader Packyard doesn't know"))?;
     let version = forge::build_number(minecraft, version);
     let fixed = !matches!(version, "" | "recommended" | "latest");
     Ok((loader, fixed.then(|| version.to_owned())))

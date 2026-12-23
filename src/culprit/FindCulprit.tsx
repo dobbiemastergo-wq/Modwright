@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Notice } from "../App";
-import type { Pack } from "../api";
+import { loaderNames, type Pack } from "../api";
+import { isOn, kindOf } from "../contentApi";
+import { Cover } from "../Cover";
 import { listWorlds, type World } from "../history/api";
 import { size } from "../history/words";
 import { Glyph } from "../icons";
@@ -29,6 +31,7 @@ type Searching = ReturnType<typeof useSearch>;
 /** Offers to find the mod that causes a problem. */
 export function CulpritOffer({ pack, searching }: { pack: Pack; searching: Searching }) {
   const [open, setOpen] = useState(false);
+  if (!pack.files.some((f) => kindOf(f) === "mod" && isOn(f))) return null;
   return (
     <div className="culprit-offer">
       <span>Does this pack crash or act strange?</span>
@@ -108,15 +111,42 @@ function Start(props: { pack: Pack; searching: Searching; onClose: () => void })
   );
 }
 
-/** Takes the place of the pack's tabs for as long as the search goes on. */
-export function CulpritSearch(props: {
+interface SearchProps {
   pack: Pack;
   search: api.Search;
   searching: Searching;
   onChange: (pack: Pack) => void;
+  onBack: () => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
-}) {
+}
+
+/** Takes the place of the pack's page for as long as the search goes on. */
+export function CulpritSearch(props: SearchProps) {
+  const { pack } = props;
+  return (
+    <>
+      <button className="quiet back" onClick={props.onBack}>
+        <Glyph name="back" />
+        Your packs
+      </button>
+      <section className="feature compact">
+        <Cover id={pack.id} />
+        <div className="feature-body">
+          <div>
+            <h1>{pack.name}</h1>
+            <p>
+              Minecraft {pack.minecraft} · {loaderNames[pack.loader]} {pack.loader_version}
+            </p>
+          </div>
+        </div>
+      </section>
+      <Steps {...props} />
+    </>
+  );
+}
+
+function Steps(props: SearchProps) {
   const { pack, search, searching } = props;
   const [busy, setBusy] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
@@ -175,7 +205,7 @@ export function CulpritSearch(props: {
   return (
     <section className="culprit">
       <div className="culprit-top">
-        <span>{done ? `Done after ${search.played} tries` : `Try ${search.played + 1}`}</span>
+        <span>{done ? `Done after ${search.played} ${search.played === 1 ? "try" : "tries"}` : `Try ${search.played + 1}`}</span>
         {search.played > 0 && (
           <button className="quiet" onClick={() => next(() => api.undoAnswer(pack.id))}>
             <Glyph name="undo" />

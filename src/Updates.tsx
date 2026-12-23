@@ -47,13 +47,14 @@ export function useUpdates(props: {
     }
   }, [pack.id, onError]);
 
-  // The game runs outside Modwright, so look again when the player comes back.
+  // Other parts of the page make backups too, when they change the pack. And the
+  // game runs outside the app, so look again when the player comes back.
   useEffect(() => {
     void refresh();
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
+  }, [refresh, pack]);
 
   async function work(label: string, job: () => Promise<void>) {
     setBusy({ label, step: null });
@@ -211,7 +212,7 @@ export function Updates({ pack, updates }: { pack: Pack; updates: Updating }) {
           <div className="empty">
             <h2>See what an update would do first</h2>
             <p>
-              Modwright checks what every new version needs and what it clashes with. Nothing in your
+              Packyard checks what every new version needs and what it clashes with. Nothing in your
               pack changes until you say so.
             </p>
             <button
@@ -225,7 +226,7 @@ export function Updates({ pack, updates }: { pack: Pack; updates: Updating }) {
         )}
       </section>
       {report && !busy && chosen.size > 0 && (
-        <p className="none">Modwright backs up the pack and its worlds before it updates.</p>
+        <p className="none">Packyard backs up the pack and its worlds before it updates.</p>
       )}
       <Backups updates={updates} />
     </>
@@ -312,7 +313,7 @@ function Report({ report, updates }: { report: api.UpdateReport; updates: Updati
       )}
       {report.unchecked.length > 0 && (
         <details>
-          <summary>{count(report.unchecked.length, "file")} Modwright can't update</summary>
+          <summary>{count(report.unchecked.length, "file")} Packyard won't update</summary>
           <ul className="plain">
             {report.unchecked.map((m) => (
               <li key={m.title}>

@@ -21,7 +21,7 @@ pub struct Window {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Defaults {
-    /// In GB. Nothing means that Modwright chooses it for each pack.
+    /// In GB. Nothing means that Packyard chooses it for each pack.
     pub memory: Option<u32>,
     /// Nothing means that Minecraft chooses it.
     pub window: Option<Window>,
@@ -120,7 +120,7 @@ fn check_java_args(args: &str) -> Result<()> {
 /// How the official launcher should start a pack.
 #[derive(Debug, Default)]
 pub struct LaunchOptions {
-    /// Whether the player has set anything in Modwright.
+    /// Whether the player has set anything in Packyard.
     pub(crate) chosen: bool,
     pub(crate) java_args: String,
     pub(crate) java: Option<PathBuf>,
@@ -153,7 +153,7 @@ pub(crate) fn java_args(memory: u32, extra: &str) -> String {
     args
 }
 
-/// Whether these are exactly what Modwright writes when nothing is set.
+/// Whether these are exactly what Packyard writes when nothing is set.
 pub(crate) fn is_automatic(args: &str) -> bool {
     let memory = args.strip_prefix("-Xmx").and_then(|a| a.split_once('G'));
     memory
@@ -184,7 +184,7 @@ impl MemoryAdvice {
         Self { total, most }
     }
 
-    /// What Modwright gives a pack: what it needs, but at most half of the PC's.
+    /// What Packyard gives a pack: what it needs, but at most half of the PC's.
     pub fn suggest(self, mods: usize) -> u32 {
         needed_memory(mods).min((self.total / 2).max(LEAST_MEMORY))
     }

@@ -7,7 +7,7 @@ import "./packFiles.css";
 
 const LOOK_EVERY = 2000;
 
-/** What the player has to download from CurseForge. Modwright does the rest. */
+/** What the player has to download from CurseForge. Packyard does the rest. */
 export function MissingFiles(props: {
   pack: Pack;
   onChange: (pack: Pack) => void;
@@ -79,9 +79,9 @@ export function MissingFiles(props: {
     <section className="missing" aria-label="Missing from this pack">
       <h2>{missing.length === 1 ? "1 file is missing" : `${missing.length} files are missing`}</h2>
       <p>
-        Modwright couldn't find {missing.length === 1 ? "it" : "them"} on Modrinth. Open each page
+        Packyard couldn't find {missing.length === 1 ? "it" : "them"} on Modrinth. Open each page
         and download the file for Minecraft {pack.minecraft} and {loaderNames[pack.loader]}.
-        Modwright adds it from your Downloads folder by itself.
+        Packyard adds it from your Downloads folder by itself.
       </p>
       <ul className="list">
         {missing.map((m) => {

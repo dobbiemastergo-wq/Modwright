@@ -96,7 +96,7 @@ export function App() {
       <header className="bar">
         <button className="brand" onClick={() => go("packs")}>
           <Logo />
-          Modwright
+          Packyard
         </button>
         <nav className="tabs">
           <button aria-pressed={page === "packs"} onClick={() => go("packs")}>

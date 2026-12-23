@@ -52,6 +52,7 @@ pub(super) async fn fetch_pack_file(
         sha512: file.hashes.sha512.clone(),
         size: file.size,
         automatic: false,
+        pinned: false,
         dependencies: Vec::new(),
     };
     // The steps the player sees are the mods, which come next.

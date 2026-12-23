@@ -76,6 +76,7 @@ impl Shop {
             sha512: hash,
             size: file["size"].as_u64().unwrap(),
             automatic,
+            pinned: false,
             dependencies: serde_json::from_value(version["dependencies"].clone()).unwrap(),
         });
         write_pack(&self.w.store.folder(&self.pack.id).unwrap(), &self.pack).unwrap();
@@ -216,13 +217,16 @@ async fn moves_a_pack_and_back() {
 
 #[tokio::test]
 async fn makes_a_changed_copy() {
-    let s = three_mods().await;
+    let mut s = three_mods().await;
     let beside = ["settings.json", "picture.jpg", "icon.png", "origins/x.json"];
     let folder = s.w.store.folder(&s.pack.id).unwrap();
     fs::create_dir_all(folder.join("origins")).unwrap();
     for name in beside {
         fs::write(folder.join(name), "{}").unwrap();
     }
+    let source = Source::Code { code: "x".into() };
+    s.pack.origin = Some(Origin::save(&folder, source).await.unwrap());
+    write_pack(&folder, &s.pack).unwrap();
     let copy = |worlds| {
         s.w.store
             .move_copy(&s.pack.id, (NEW, Loader::Fabric), " Newer ", worlds, &quiet)
@@ -235,6 +239,9 @@ async fn makes_a_changed_copy() {
     );
     assert_eq!(s.mods(&with), ["a-4.jar", "b-2.jar"]);
     assert_eq!(s.w.store.get(&with.id).unwrap(), with);
+    let record = &with.origin.as_ref().unwrap().record;
+    let record = format!("{}/origins/{record}.json", with.id);
+    assert!(s.w.dir.path().join("packs").join(record).is_file());
     let has = |pack: &Pack, at: &str| s.w.file(pack, at).is_file();
     assert!(has(&with, "config/a.txt") && has(&with, "saves/Home/level.dat"));
     let copied = s.w.store.folder(&with.id).unwrap();

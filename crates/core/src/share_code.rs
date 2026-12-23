@@ -115,9 +115,9 @@ pub fn write(contents: &Contents) -> Result<String> {
 pub fn read(text: &str) -> Result<Contents> {
     let Some(start) = text.find(PREFIX) else {
         return Err(Error::msg(if has_other_prefix(text) {
-            "This code was made by a newer Modwright. Update Modwright and try again."
+            "This code was made by a newer Packyard. Update Packyard and try again."
         } else {
-            "This isn't a Modwright code. Codes start with MW1-"
+            "This isn't a Packyard code. Codes start with MW1-"
         }));
     };
     let rest = &text[start + PREFIX.len()..];
@@ -353,9 +353,9 @@ mod tests {
     #[test]
     fn tells_other_text_from_newer_codes() {
         let error = |text| read(text).unwrap_err().to_string();
-        assert!(error("MW2-abc").contains("newer Modwright"));
+        assert!(error("MW2-abc").contains("newer Packyard"));
         for text in ["", "hello", "MW-abc", "BMW 1-series"] {
-            assert!(error(text).contains("isn't a Modwright code"), "{text}");
+            assert!(error(text).contains("isn't a Packyard code"), "{text}");
         }
     }
 

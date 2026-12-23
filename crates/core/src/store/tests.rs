@@ -12,10 +12,11 @@ use wiremock::{
 };
 
 use super::*;
-use crate::{Endpoints, Kind, Launcher};
+use crate::{Endpoints, Kind, Launcher, Wanted};
 
 mod adding;
 mod bring_over;
+mod choosing;
 mod culprit;
 mod exporting;
 mod faster;

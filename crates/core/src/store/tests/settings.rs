@@ -43,7 +43,7 @@ async fn settings_reach_the_official_launcher() {
     assert_eq!(entry["javaDir"], "mine");
     assert_eq!(entry["icon"], "Grass");
 
-    // What Modwright chose itself is chosen again, because the pack may have grown.
+    // What Packyard chose itself is chosen again, because the pack may have grown.
     let mut earlier = theirs.clone();
     earlier["javaArgs"] = json!("-Xmx1G -XX:+UseG1GC");
     fs::write(&list, json!({ "profiles": { &key: earlier } }).to_string()).unwrap();

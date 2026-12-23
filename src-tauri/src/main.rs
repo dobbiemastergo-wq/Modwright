@@ -26,13 +26,13 @@ use tauri::{Manager, State, ipc::Channel};
 use tauri_plugin_dialog::FilePath;
 use tokio::sync::Mutex;
 
-struct Modwright {
+struct Packyard {
     api: Api,
     /// Locked for the whole of any change, so two changes can't overlap.
     store: Mutex<Store>,
 }
 
-type App<'a> = State<'a, Modwright>;
+type App<'a> = State<'a, Packyard>;
 
 #[derive(Clone, Serialize)]
 struct Step {
@@ -146,9 +146,9 @@ fn main() {
         .setup(|app| {
             // Not in AppData: Windows can redirect what Microsoft Store apps, such
             // as the official launcher, write there.
-            let data = app.path().home_dir()?.join("Modwright");
+            let data = modwright_core::data_folder(&app.path().home_dir()?);
             app.manage(Skins::open(data.join("skins"))?);
-            app.manage(Modwright {
+            app.manage(Packyard {
                 api: Api::new(Endpoints::default())?,
                 store: Mutex::new(Store::open(data.join("packs"))?),
             });
@@ -170,6 +170,12 @@ fn main() {
             content::add_content,
             content::shader_mod,
             content::switch_files,
+            content::project_page,
+            content::version_choices,
+            content::check_version,
+            content::apply_version,
+            content::pin_file,
+            content::open_link,
             pack_files::import_pack,
             pack_files::export_extras,
             pack_files::export_pack,
@@ -249,5 +255,5 @@ fn main() {
             app_update::install_app_update,
         ])
         .run(tauri::generate_context!())
-        .expect("Modwright couldn't start");
+        .expect("Packyard couldn't start");
 }

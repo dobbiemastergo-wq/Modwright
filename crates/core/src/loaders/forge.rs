@@ -254,7 +254,7 @@ pub async fn install(
         ),
         _ => api.forge_full_version(&pack.minecraft, build).await?,
     };
-    let temp = std::env::temp_dir().join(format!("modwright-{}", Uuid::new_v4()));
+    let temp = std::env::temp_dir().join(format!("packyard-{}", Uuid::new_v4()));
     fs::create_dir(&temp)?;
     let result = async {
         let jar = temp.join("forge-installer.jar");
@@ -346,7 +346,7 @@ impl Installer<'_> {
     async fn modern(&self, zip: &mut Zip, jar: &Path, profile: Profile) -> Result<Value> {
         if profile.spec > 1 {
             return Err(Error::msg(
-                "This version of Forge is newer than Modwright understands",
+                "This version of Forge is newer than Packyard understands",
             ));
         }
         self.check_minecraft(&profile.minecraft)?;
@@ -538,7 +538,7 @@ fn write_whole(to: &Path, body: &[u8]) -> Result<()> {
         fs::create_dir_all(parent)?;
     }
     let mut temp = to.as_os_str().to_owned();
-    temp.push(".modwright-tmp");
+    temp.push(".packyard-tmp");
     fs::write(&temp, body)?;
     Ok(fs::rename(&temp, to)?)
 }
