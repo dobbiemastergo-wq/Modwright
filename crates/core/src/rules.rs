@@ -122,6 +122,7 @@ impl Setup<'_> {
                 }
             }
             Loader::Forge => built_in("forge", "Forge", version),
+            Loader::Vanilla => {}
         }
         for (id, title, version) in self.stand_ins() {
             built_in(id, title, Some(version));

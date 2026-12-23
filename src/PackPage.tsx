@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
+import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
 import { neededBy } from "./contentApi";
 import { ExportPack } from "./ExportPack";
@@ -8,7 +9,9 @@ import { FindMods } from "./FindMods";
 import { HistoryPage } from "./history/HistoryPage";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
+import { MakeFaster } from "./MakeFaster";
 import { MissingFiles } from "./MissingFiles";
+import { ModPage, type Viewing } from "./modPage/ModPage";
 import { PackContents } from "./PackContents";
 import { PlayButton } from "./PlayButton";
 import { PackServers } from "./servers/Servers";
@@ -16,22 +19,36 @@ import { PackSettings } from "./settings/PackSettings";
 import { SharePack } from "./SharePack";
 import { Confirm } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
+import { WholePack } from "./whole/WholePack";
 
 export function PackPage(props: {
   pack: api.Pack;
   onChange: (pack: api.Pack) => void;
   onBack: () => void;
   onDeleted: () => void;
+  /** There is a new pack that should be opened. */
+  onAdded: (pack: api.Pack, text: string) => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
   const { pack } = props;
   const [tab, setTab] = useState<
     "mods" | "find" | "updates" | "servers" | "history" | "settings"
-  >(pack.files.length ? "mods" : "find");
+  >(pack.files.length || pack.loader === "vanilla" ? "mods" : "find");
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
+
+  const [viewing, setViewing] = useState<Viewing | null>(null);
+  const scrolled = useRef(0);
+  function open(page: Viewing) {
+    scrolled.current = window.scrollY;
+    setViewing(page);
+  }
+  // A page starts at its top, and going back returns to the same place in the list.
+  useLayoutEffect(() => {
+    window.scrollTo(0, viewing ? 0 : scrolled.current);
+  }, [viewing]);
 
   const updates = useUpdates(props);
 
@@ -60,7 +77,19 @@ export function PackPage(props: {
   const dependents = removing ? neededBy(pack, removing).map((f) => f.title) : [];
 
   return (
-    <>
+    // The rest is hidden behind a mod's page, not gone, so a search is still there afterwards.
+    <div className={viewing ? "behind-page" : undefined}>
+      {viewing && (
+        <ModPage
+          pack={pack}
+          viewing={viewing}
+          onChange={props.onChange}
+          onRemove={setRemoving}
+          onBack={() => setViewing(null)}
+          onNotice={props.onNotice}
+          onError={props.onError}
+        />
+      )}
       <button className="quiet back" onClick={props.onBack}>
         <Glyph name="back" />
         Your packs
@@ -70,9 +99,17 @@ export function PackPage(props: {
         <div className="feature-body">
           <div>
             <h1>{pack.name}</h1>
-            <p>
-              Minecraft {pack.minecraft} · {api.loaderNames[pack.loader]} {pack.loader_version}
-            </p>
+            <div className="pack-version">
+              <p>
+                Minecraft {pack.minecraft} · {api.loaderNames[pack.loader]} {pack.loader_version}
+              </p>
+              <ChangeVersion
+                pack={pack}
+                onChange={props.onChange}
+                onAdded={props.onAdded}
+                onNotice={props.onNotice}
+              />
+            </div>
           </div>
           <div className="buttons">
             <button className="quiet big" onClick={() => setDeleting(true)}>
@@ -115,6 +152,14 @@ export function PackPage(props: {
         <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>
           Pack settings
         </button>
+        {pack.loader !== "vanilla" && (
+          <MakeFaster
+            pack={pack}
+            onChange={props.onChange}
+            onBackup={() => void updates.refresh()}
+            onNotice={props.onNotice}
+          />
+        )}
       </div>
 
       {tab === "settings" ? (
@@ -124,12 +169,24 @@ export function PackPage(props: {
       ) : tab === "history" ? (
         <HistoryPage pack={pack} onNotice={props.onNotice} onError={props.onError} />
       ) : tab === "updates" ? (
-        <Updates pack={pack} updates={updates} />
+        <>
+          <WholePack
+            pack={pack}
+            disabled={updates.busy !== null}
+            onChange={(changed) => {
+              props.onChange(changed);
+              void updates.refresh();
+            }}
+            onNotice={props.onNotice}
+          />
+          <Updates pack={pack} updates={updates} />
+        </>
       ) : tab === "find" ? (
         <FindMods
           pack={pack}
           onChange={props.onChange}
           onRemove={setRemoving}
+          onOpen={open}
           onNotice={props.onNotice}
           onError={props.onError}
         />
@@ -139,12 +196,13 @@ export function PackPage(props: {
           onChange={props.onChange}
           onRemove={setRemoving}
           onFind={() => setTab("find")}
+          onOpen={open}
           onNotice={props.onNotice}
           onError={props.onError}
         />
       )}
 
-      <GoBack updates={updates} />
+      <GoBack pack={pack} updates={updates} />
       {sharing && <SharePack pack={pack} onClose={() => setSharing(false)} />}
       {removing && (
         <Confirm
@@ -168,6 +226,6 @@ export function PackPage(props: {
           onClose={() => setDeleting(false)}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -1,0 +1,17 @@
+How to start this server
+
+1. Unzip the whole file, if you haven't yet.
+2. On Windows, open start.bat. On a Mac or Linux, run: sh start.sh
+3. The first time, it asks if you agree with Minecraft's EULA. Then it downloads
+   the server, which takes a few minutes.
+4. Everyone who joins needs this pack too. In Minecraft, choose Multiplayer and
+   add a server. On this PC its address is: localhost
+   On other PCs in your home, it is this PC's own address.
+   Friends elsewhere can only join if you open port 25565 in your router.
+
+To close the server, type stop in its window.
+To use a world you already have, put a copy of its folder here and name it world.
+To give the server more memory, change 4G near the top of start.bat or start.sh.
+
+This is for your own server. Don't put it online for others to download, because
+some mods don't allow that.

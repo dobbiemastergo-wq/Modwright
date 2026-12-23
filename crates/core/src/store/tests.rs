@@ -12,19 +12,25 @@ use wiremock::{
 };
 
 use super::*;
-use crate::{Endpoints, Kind, Launcher};
+use crate::{Endpoints, Kind, Launcher, Wanted};
 
 mod adding;
 mod bring_over;
+mod choosing;
+mod exporting;
+mod faster;
 mod history;
 mod importing;
 mod loaders;
 mod modpacks;
+mod moving;
 mod origin;
+mod server_pack;
 mod servers;
 mod settings;
 mod share;
 mod updates;
+mod whole;
 
 struct World {
     server: MockServer,

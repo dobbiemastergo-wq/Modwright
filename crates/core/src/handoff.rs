@@ -1,4 +1,4 @@
-//! Playing through the official Minecraft Launcher. Modwright adds each pack to
+//! Playing through the official Minecraft Launcher. Packyard adds each pack to
 //! it as an installation with its own game folder, the same way the Fabric and
 //! NeoForge installers do, so the player only ever signs in there.
 
@@ -168,6 +168,8 @@ impl Launcher {
             Loader::NeoForge => self.install_neoforge(api, pack).await?,
             Loader::Forge => forge::install(api, pack, &self.folder, self.java()).await?,
             Loader::Quilt => self.install_quilt(api, pack).await?,
+            // The launcher gets the game itself.
+            Loader::Vanilla => pack.minecraft.clone(),
         };
         Ok((lists, version))
     }
@@ -243,7 +245,7 @@ impl Launcher {
         let version_file = self.folder.join("versions").join(&id);
         let version_file = version_file.join(format!("{id}.json"));
         // The installer writes this file early on, so a marker of our own says
-        // whether it got to the end.
+        // whether it got to the end. It has the app's old name.
         let marker = version_file.with_file_name("modwright-installed");
         if version_file.is_file() && marker.is_file() {
             return Ok(id);
@@ -256,7 +258,7 @@ impl Launcher {
             ))
         })?;
 
-        let temp = std::env::temp_dir().join(format!("modwright-{}", uuid::Uuid::new_v4()));
+        let temp = std::env::temp_dir().join(format!("packyard-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&temp)?;
         let result = async {
             let jar = temp.join("neoforge-installer.jar");
@@ -339,6 +341,8 @@ pub async fn close_launcher() -> Result<()> {
     ))
 }
 
+/// Still the app's old name: with another one, packs that players already have in
+/// the launcher would show up twice.
 fn key(pack_id: &str) -> String {
     format!("modwright-{pack_id}")
 }
@@ -361,7 +365,7 @@ fn add_profile(
     let profile = profiles
         .entry(key)
         .or_insert_with(|| json!({ "type": "custom", "created": now }));
-    // Until the player changes a setting in Modwright, what they set in the
+    // Until the player changes a setting in Packyard, what they set in the
     // launcher itself is left alone.
     if (is_new || options.chosen)
         && let Some(profile) = profile.as_object_mut()
@@ -377,7 +381,7 @@ fn add_profile(
         set("javaDir", options.java.as_ref().map(|path| json!(path)));
         set("resolution", options.window.map(|window| json!(window)));
     }
-    // An amount of memory that Modwright chose earlier grows with the pack.
+    // An amount of memory that Packyard chose earlier grows with the pack.
     if profile["javaArgs"].as_str().is_some_and(is_automatic) {
         profile["javaArgs"] = json!(options.java_args);
     }
@@ -405,8 +409,8 @@ fn edit(list: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Result<()>
         name.push(suffix);
         PathBuf::from(name)
     };
-    fs::write(beside(".modwright-backup"), &text)?;
-    let temp = beside(".modwright-tmp");
+    fs::write(beside(".packyard-backup"), &text)?;
+    let temp = beside(".packyard-tmp");
     fs::write(&temp, serde_json::to_vec_pretty(&root)?)?;
     Ok(fs::rename(temp, list)?)
 }

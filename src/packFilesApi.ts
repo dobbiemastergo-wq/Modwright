@@ -22,9 +22,20 @@ export const importPack = (onStep: (step: Step) => void) =>
   invoke<{ pack: Pack; missing: Missing[]; note: string | null } | null>("import_pack", {
     progress: reporting(onStep),
   });
-/** Resolves to the names of files that couldn't be put in. */
-export const exportPack = (id: string, format: Format) =>
-  invoke<string[] | null>("export_pack", { id, format });
+/** A file or folder of a pack that isn't a mod or a mod's settings. */
+export interface Extra {
+  name: string;
+  /** Whether it goes in when the player doesn't choose. */
+  included: boolean;
+}
+
+export const exportExtras = (id: string) => invoke<Extra[]>("export_extras", { id });
+/**
+ * Resolves to the names of files that couldn't be put in. Without `extras`, the
+ * ones that belong in every pack go in.
+ */
+export const exportPack = (id: string, format: Format, extras: string[] | null) =>
+  invoke<string[] | null>("export_pack", { id, format, extras });
 export const missingFiles = (id: string) => invoke<Missing[]>("missing_files", { id });
 export const skipMissing = (id: string, page: string) =>
   invoke<Missing[]>("skip_missing", { id, page });

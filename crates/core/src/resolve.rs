@@ -73,7 +73,11 @@ pub async fn plan_all(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Pla
             Some(kind) => kind,
             None => look_up_kind(api, &wanted).await?,
         };
-        let Some(mut version) = pick_version(api, pack, &wanted, kind).await? else {
+        let mut picked = pick_version(api, pack, &wanted, kind).await?;
+        if picked.is_none() && wanted.needed_by.is_some() {
+            picked = quilt::fallback(api, pack, wanted.project.as_deref()).await?;
+        }
+        let Some(mut version) = picked else {
             return Err(no_version(api, pack, &wanted, kind).await);
         };
         if wanted.needed_by.is_some()
@@ -116,6 +120,7 @@ pub async fn plan_all(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Pla
             sha512: file.hashes.sha512.clone(),
             size: file.size,
             automatic,
+            pinned: false,
             dependencies: version.dependencies.clone(),
         });
     }

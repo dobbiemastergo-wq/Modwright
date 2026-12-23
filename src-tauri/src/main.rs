@@ -3,14 +3,18 @@
 
 mod app_update;
 mod content;
+mod faster;
 mod history;
 mod modpacks;
+mod moving;
 mod pack_files;
+mod server_pack;
 mod servers;
 mod settings;
 mod share;
 mod skins;
 mod updates;
+mod whole;
 
 use modwright_core::{
     Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
@@ -21,13 +25,13 @@ use tauri::{Manager, State, ipc::Channel};
 use tauri_plugin_dialog::FilePath;
 use tokio::sync::Mutex;
 
-struct Modwright {
+struct Packyard {
     api: Api,
     /// Locked for the whole of any change, so two changes can't overlap.
     store: Mutex<Store>,
 }
 
-type App<'a> = State<'a, Modwright>;
+type App<'a> = State<'a, Packyard>;
 
 #[derive(Clone, Serialize)]
 struct Step {
@@ -48,6 +52,11 @@ async fn list_packs(app: App<'_>) -> Result<PackList> {
 #[tauri::command]
 async fn minecraft_versions(app: App<'_>) -> Result<Vec<String>> {
     app.api.minecraft_versions().await
+}
+
+#[tauri::command]
+async fn available_loaders(app: App<'_>, minecraft: String) -> Result<Vec<Loader>> {
+    Ok(app.api.available_loaders(&minecraft).await)
 }
 
 #[tauri::command]
@@ -132,12 +141,13 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(app_update::AppUpdate::default())
+        .manage(server_pack::LastServer::default())
         .setup(|app| {
             // Not in AppData: Windows can redirect what Microsoft Store apps, such
             // as the official launcher, write there.
-            let data = app.path().home_dir()?.join("Modwright");
+            let data = modwright_core::data_folder(&app.path().home_dir()?);
             app.manage(Skins::open(data.join("skins"))?);
-            app.manage(Modwright {
+            app.manage(Packyard {
                 api: Api::new(Endpoints::default())?,
                 store: Mutex::new(Store::open(data.join("packs"))?),
             });
@@ -146,6 +156,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             list_packs,
             minecraft_versions,
+            available_loaders,
             create_pack,
             delete_pack,
             play,
@@ -158,19 +169,31 @@ fn main() {
             content::add_content,
             content::shader_mod,
             content::switch_files,
+            content::project_page,
+            content::version_choices,
+            content::check_version,
+            content::apply_version,
+            content::pin_file,
+            content::open_link,
             pack_files::import_pack,
+            pack_files::export_extras,
             pack_files::export_pack,
             pack_files::missing_files,
             pack_files::skip_missing,
             pack_files::open_missing,
             pack_files::collect_downloads,
             pack_files::choose_download,
+            server_pack::make_server,
+            server_pack::show_server,
             updates::check_updates,
             updates::apply_updates,
             updates::last_run,
             updates::list_backups,
             updates::back_up,
             updates::restore_backup,
+            moving::check_move,
+            moving::move_pack,
+            moving::move_copy,
             skins::list_skins,
             skins::save_skin,
             skins::delete_skin,
@@ -215,9 +238,15 @@ fn main() {
             share::share_pack,
             share::read_code,
             share::install_shared,
+            faster::faster_mods,
+            faster::add_faster_mods,
+            whole::newer_versions,
+            whole::check_whole,
+            whole::compare_pack,
+            whole::apply_whole,
             app_update::find_app_update,
             app_update::install_app_update,
         ])
         .run(tauri::generate_context!())
-        .expect("Modwright couldn't start");
+        .expect("Packyard couldn't start");
 }

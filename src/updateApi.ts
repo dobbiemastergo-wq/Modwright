@@ -24,6 +24,8 @@ export interface Backup {
   created: number;
   reason: string;
   worlds: string[];
+  /** Null for older backups. */
+  minecraft: string | null;
   changes: { title: string; from: string | null; to: string }[];
 }
 

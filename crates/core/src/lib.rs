@@ -1,4 +1,4 @@
-//! Everything Modwright does that isn't user interface: storing packs and
+//! Everything Packyard does that isn't user interface: storing packs and
 //! skins, finding and downloading mods, updating them safely, and reading and
 //! writing pack files.
 
@@ -8,6 +8,7 @@ mod content;
 mod crash;
 mod curseforge;
 mod error;
+mod extras;
 mod game;
 mod handoff;
 mod jar;
@@ -25,8 +26,10 @@ mod other_packs;
 mod paths;
 mod players;
 mod privacy;
+mod project_page;
 mod resolve;
 mod rules;
+mod server_pack;
 mod settings;
 mod share_code;
 mod skins;
@@ -35,6 +38,7 @@ mod versions;
 
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
+pub use extras::Extra;
 pub use game::{playing, stop};
 pub use handoff::{Launcher, can_close_launcher, close_launcher, open_launcher};
 pub use java::Java;
@@ -42,14 +46,20 @@ pub use join::Address;
 pub use kind::Kind;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
+pub use paths::data_folder;
 pub use players::{Players, WornSkin};
+pub use project_page::{Member, PageLicense, Picture, ProjectPage, VersionChoice};
+pub use resolve::Wanted;
+pub use server_pack::ServerPack;
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Change, Collected, Cover, Imported, LastRun, LogFile, LogKind, LogText,
-    Missing, Origin, PackList, PackSettingsPage, PlayTime, RecentServer, Risk, RunState,
-    Screenshot, Server, ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store, Suspect,
-    Switched, Unchecked, Update, UpdateReport, WorldBackup, WorldInfo,
+    AddOutcome, Applied, Basics, Change, ChangeKind, Collected, Cover, Faster, Fate, Imported,
+    LastRun, LeftOut, LogFile, LogKind, LogText, Missing, MoveReport, MovedMod, NewPack,
+    NewerVersions, Origin, PackChange, PackList, PackSettingsPage, PackVersion, PlayTime,
+    RecentServer, Risk, RunState, Screenshot, Server, ShaderMod, ShareCode, SharedPack, Snapshot,
+    Source, Store, Suggestion, Suspect, Switched, Unchecked, Update, UpdateReport, WholeApplied,
+    WholeChoices, WholeReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.

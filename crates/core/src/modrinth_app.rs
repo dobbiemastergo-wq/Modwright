@@ -24,7 +24,7 @@ pub struct AppPack {
     pub folder: String,
     pub name: String,
     pub minecraft: String,
-    /// Nothing if it is plain Minecraft, or uses a loader Modwright doesn't know.
+    /// Nothing if it is plain Minecraft, or uses a loader Packyard doesn't know.
     pub loader: Option<Loader>,
     #[serde(skip)]
     pub loader_version: Option<String>,
@@ -94,6 +94,7 @@ fn query(folder: &Path, database: &Path) -> rusqlite::Result<(PathBuf, Vec<AppPa
             minecraft: row.get(2)?,
             loader: Loader::ALL
                 .into_iter()
+                .chain([Loader::Vanilla])
                 .find(|l| l.name().eq_ignore_ascii_case(&loader)),
             loader_version: row.get(4)?,
         })

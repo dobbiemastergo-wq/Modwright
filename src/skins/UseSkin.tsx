@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Dialog } from "../ui";
 import * as api from "./api";
 
-/** Modwright can't sign in yet, so the player adds the file themselves. */
+/** Packyard can't sign in yet, so the player adds the file themselves. */
 export function UseSkin({ skin, onClose }: { skin: api.Skin; onClose: () => void }) {
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState("");

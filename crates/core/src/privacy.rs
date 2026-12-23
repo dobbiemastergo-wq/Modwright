@@ -87,8 +87,8 @@ mod tests {
         let names = [whole_word("Bickr").unwrap()];
         for (from, to) in [
             (
-                r"C:\Users\Bickr\Modwright\packs",
-                r"C:\Users\(user)\Modwright\packs",
+                r"C:\Users\Bickr\Packyard\packs",
+                r"C:\Users\(user)\Packyard\packs",
             ),
             (
                 r"C:\\Users\\Jan de Boer\\x.jar",

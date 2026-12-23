@@ -25,11 +25,12 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
         .with_decode_padding_mode(DecodePaddingMode::RequireNone),
 );
 /// The place of a loader in this list is what a code holds. Only add to the end.
-const LOADERS: [Loader; 4] = [
+const LOADERS: [Loader; 5] = [
     Loader::Fabric,
     Loader::NeoForge,
     Loader::Forge,
     Loader::Quilt,
+    Loader::Vanilla,
 ];
 /// Folders, and whether the files in this group were added because a mod needs
 /// them. Changing this needs a new [`PREFIX`].
@@ -84,7 +85,7 @@ pub fn write(contents: &Contents) -> Result<String> {
     let refuse = || Error::msg("This pack can't be shared with a code. Export it instead.");
     if contents.files.len() > MAX_FILES
         || !is_version(&contents.minecraft)
-        || !is_version(&contents.loader_version)
+        || !is_loader_version(contents.loader, &contents.loader_version)
     {
         return Err(refuse());
     }
@@ -114,9 +115,9 @@ pub fn write(contents: &Contents) -> Result<String> {
 pub fn read(text: &str) -> Result<Contents> {
     let Some(start) = text.find(PREFIX) else {
         return Err(Error::msg(if has_other_prefix(text) {
-            "This code was made by a newer Modwright. Update Modwright and try again."
+            "This code was made by a newer Packyard. Update Packyard and try again."
         } else {
-            "This isn't a Modwright code. Codes start with MW1-"
+            "This isn't a Packyard code. Codes start with MW1-"
         }));
     };
     let rest = &text[start + PREFIX.len()..];
@@ -152,7 +153,10 @@ fn read_body(text: &str) -> Option<Contents> {
     let minecraft = read_text(&mut left)?;
     let loader = *LOADERS.get(usize::from(take(&mut left, 1)?[0]))?;
     let loader_version = read_text(&mut left)?;
-    if name != short_name(&name) || !is_version(&minecraft) || !is_version(&loader_version) {
+    if name != short_name(&name)
+        || !is_version(&minecraft)
+        || !is_loader_version(loader, &loader_version)
+    {
         return None;
     }
     let mut counts = [0; GROUPS.len()];
@@ -230,6 +234,13 @@ fn is_version(text: &str) -> bool {
         && !text.contains("..")
 }
 
+fn is_loader_version(loader: Loader, text: &str) -> bool {
+    match loader {
+        Loader::Vanilla => text.is_empty(),
+        _ => is_version(text),
+    }
+}
+
 /// Modrinth ids are numbers written with 62 different digits. As a plain number
 /// they are a quarter shorter.
 fn pack_id(id: &str) -> Option<[u8; ID_BYTES]> {
@@ -291,6 +302,12 @@ mod tests {
             };
             assert_eq!(read(&write(&contents).unwrap()).unwrap(), contents);
         }
+        let vanilla = Contents {
+            loader: Loader::Vanilla,
+            loader_version: String::new(),
+            ..contents()
+        };
+        assert_eq!(read(&write(&vanilla).unwrap()).unwrap(), vanilla);
     }
 
     /// Codes are kept in chats, so later versions must still read this one.
@@ -336,9 +353,9 @@ mod tests {
     #[test]
     fn tells_other_text_from_newer_codes() {
         let error = |text| read(text).unwrap_err().to_string();
-        assert!(error("MW2-abc").contains("newer Modwright"));
+        assert!(error("MW2-abc").contains("newer Packyard"));
         for text in ["", "hello", "MW-abc", "BMW 1-series"] {
-            assert!(error(text).contains("isn't a Modwright code"), "{text}");
+            assert!(error(text).contains("isn't a Packyard code"), "{text}");
         }
     }
 
@@ -363,6 +380,8 @@ mod tests {
             body("a\nb", "1.21.1", 0, "0.16.14", &none),
             body("", "1.21.1", 0, "0.16.14", &none),
             body("a", "1.21.1", 9, "0.16.14", &none),
+            body("a", "1.21.1", 0, "", &none),
+            body("a", "1.21.1", 4, "0.16.14", &none),
             // Says it has 65,535 files, has bytes left over, has an impossible id.
             body("a", "1.21.1", 0, "1", &[255; 10]),
             body("a", "1.21.1", 0, "1", &[0; 11]),

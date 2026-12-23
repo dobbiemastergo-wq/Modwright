@@ -1,6 +1,6 @@
 [package]
 name = "modwright-core"
-description = "Packs, mod downloads and .mrpack files for Modwright"
+description = "Packs, mod downloads and .mrpack files for Packyard"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

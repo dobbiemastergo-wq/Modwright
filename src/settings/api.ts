@@ -32,7 +32,7 @@ export interface PackSettingsPage {
   defaults: Defaults;
   memory: MemoryAdvice;
   mods: number;
-  /** What Modwright chooses for this pack. */
+  /** What Packyard chooses for this pack. */
   suggested: number;
   /** What a pack this size usually needs, whatever is in the PC. */
   needed: number;

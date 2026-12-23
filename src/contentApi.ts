@@ -56,6 +56,8 @@ export const addContent = (
   id: string,
   kind: Kind,
   project: string,
+  /** Null for the best one. */
+  version: string | null,
   withShaderMod: boolean,
   onStep: (step: Step) => void,
 ) =>
@@ -63,6 +65,7 @@ export const addContent = (
     id,
     kind,
     project,
+    version,
     withShaderMod,
     progress: reporting(onStep),
   });

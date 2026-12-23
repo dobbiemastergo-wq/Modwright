@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime};
 
-use modwright_core::{Collected, Error, Imported, Missing, Result};
+use modwright_core::{Collected, Error, Extra, Imported, Missing, Result};
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
@@ -36,6 +36,12 @@ pub async fn import_pack(
     Ok(Some(imported))
 }
 
+/// What the player can choose to put in a pack file.
+#[tauri::command]
+pub async fn export_extras(app: App<'_>, id: String) -> Result<Vec<Extra>> {
+    app.store.lock().await.extras(&id)
+}
+
 /// Returns the names of files that couldn't be put in, or nothing when the player
 /// closes the file picker.
 #[tauri::command]
@@ -44,6 +50,7 @@ pub async fn export_pack(
     app: App<'_>,
     id: String,
     format: Format,
+    extras: Option<Vec<String>>,
 ) -> Result<Option<Vec<String>>> {
     let name = app.store.lock().await.get(&id)?.name;
     let legal: String = name
@@ -66,10 +73,14 @@ pub async fn export_pack(
     let store = app.store.lock().await;
     Ok(Some(match format {
         Format::Modrinth => {
-            store.export(&app.api, &id, &file)?;
+            store.export_with(&app.api, &id, extras.as_deref(), &file)?;
             Vec::new()
         }
-        Format::CurseForge => store.export_curseforge(&app.api, &id, &file).await?,
+        Format::CurseForge => {
+            store
+                .export_curseforge_with(&app.api, &id, extras.as_deref(), &file)
+                .await?
+        }
     }))
 }
 

@@ -25,7 +25,7 @@ export function Setting(props: {
   );
 }
 
-/** Choosing between letting Modwright or Minecraft decide, and deciding yourself. */
+/** Choosing between letting Packyard or Minecraft decide, and deciding yourself. */
 function Automatic(props: { automatic: boolean; onChange: (automatic: boolean) => void }) {
   return (
     <div className="tabs">

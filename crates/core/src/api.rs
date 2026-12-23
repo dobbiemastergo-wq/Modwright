@@ -1,4 +1,9 @@
-use std::{collections::HashMap, path::Path, time::Duration};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use futures_util::StreamExt;
 use reqwest::{StatusCode, Url};
@@ -9,7 +14,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::{Dependency, Error, Kind, Loader, PackFile, Result};
 
-const USER_AGENT: &str = concat!("Modwright/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("Packyard/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
 /// For this Minecraft version NeoForge was still a copy of Forge, with the same
 /// kind of installer and under Forge's name.
@@ -89,6 +94,9 @@ pub struct Project {
     pub project_type: String,
     #[serde(default)]
     pub license: Option<License>,
+    /// `required`, `optional`, `unsupported` or `unknown`.
+    #[serde(default)]
+    pub server_side: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -142,6 +150,8 @@ impl Version {
 pub struct Api {
     pub(crate) http: reqwest::Client,
     pub(crate) endpoints: Endpoints,
+    /// Files that are already on this PC, by their SHA-512.
+    local: Arc<HashMap<String, PathBuf>>,
 }
 
 impl Api {
@@ -152,7 +162,19 @@ impl Api {
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(30))
             .build()?;
-        Ok(Self { http, endpoints })
+        Ok(Self {
+            http,
+            endpoints,
+            local: Arc::default(),
+        })
+    }
+
+    /// The same, but it copies these files instead of downloading them again.
+    pub(crate) fn with_local(&self, by_sha512: HashMap<String, PathBuf>) -> Self {
+        Self {
+            local: Arc::new(by_sha512),
+            ..self.clone()
+        }
     }
 
     /// Sends a request and waits for the whole answer.
@@ -261,15 +283,7 @@ impl Api {
         minecraft: &str,
         tags: &[&str],
     ) -> Result<Option<Version>> {
-        let mut versions: Vec<Version> = self
-            .get(
-                self.modrinth(&format!("/project/{project}/version")),
-                &[
-                    ("loaders", serde_json::to_string(tags)?),
-                    ("game_versions", serde_json::to_string(&[minecraft])?),
-                ],
-            )
-            .await?;
+        let mut versions: Vec<Version> = self.versions_for(project, minecraft, tags).await?;
         versions.retain(|v| v.fits(minecraft, tags));
         // Dates are ISO 8601 in UTC, so they sort correctly as text.
         versions.sort_by(|a, b| {
@@ -277,6 +291,21 @@ impl Api {
             (release(b), &b.date_published).cmp(&(release(a), &a.date_published))
         });
         Ok(versions.into_iter().next())
+    }
+
+    /// What Modrinth lists for a Minecraft version and these loader tags.
+    pub(crate) async fn versions_for<T: DeserializeOwned>(
+        &self,
+        project: &str,
+        minecraft: &str,
+        tags: &[&str],
+    ) -> Result<Vec<T>> {
+        let query = [
+            ("loaders", serde_json::to_string(tags)?),
+            ("game_versions", serde_json::to_string(&[minecraft])?),
+        ];
+        let url = self.modrinth(&format!("/project/{project}/version"));
+        self.get(url, &query).await
     }
 
     pub async fn version(&self, id: &str) -> Result<Version> {
@@ -330,6 +359,7 @@ impl Api {
             Loader::NeoForge => self.neoforge_version(minecraft).await?,
             Loader::Forge => self.forge_version(minecraft).await?,
             Loader::Quilt => self.quilt_version(minecraft).await?,
+            Loader::Vanilla => Some(String::new()),
         };
         found.ok_or_else(|| {
             Error::msg(format!(
@@ -350,7 +380,13 @@ impl Api {
             stable: bool,
         }
         let url = format!("{}/versions/loader/{minecraft}", self.endpoints.fabric);
-        let builds: Vec<Entry> = self.get(url, &[]).await?;
+        let builds: Vec<Entry> = match self.get(url, &[]).await {
+            // How Fabric's server says that it doesn't know this Minecraft version.
+            Err(Error::Network(e)) if e.status() == Some(StatusCode::BAD_REQUEST) => {
+                return Ok(None);
+            }
+            builds => builds?,
+        };
         let best = builds.iter().find(|b| b.loader.stable).or(builds.first());
         Ok(best.map(|b| b.loader.version.clone()))
     }
@@ -411,16 +447,33 @@ impl Api {
         })
     }
 
+    /// Says whether it worked. If not, the file has to be downloaded after all.
+    async fn copy_local(&self, file: &PackFile, to: &Path) -> bool {
+        let wanted = file.sha512.to_lowercase();
+        let Some(from) = self.local.get(&wanted) else {
+            return false;
+        };
+        if tokio::fs::copy(from, to).await.is_err() {
+            return false;
+        }
+        let copy = to.to_owned();
+        let hash = tokio::task::spawn_blocking(move || hash_file(&copy)).await;
+        matches!(hash, Ok(Ok((_, sha512))) if sha512 == wanted)
+    }
+
     /// Downloads a file and refuses it unless its size and hash are as expected.
     pub async fn download(&self, file: &PackFile, to: &Path) -> Result<()> {
         if !self.may_download(&file.url) {
             return Err(Error::msg(format!(
-                "{} would be downloaded from a site Modwright doesn't trust",
+                "{} would be downloaded from a site Packyard doesn't trust",
                 file.title
             )));
         }
         if let Some(parent) = to.parent() {
             tokio::fs::create_dir_all(parent).await?;
+        }
+        if self.copy_local(file, to).await {
+            return Ok(());
         }
         let mut attempt = 1;
         loop {

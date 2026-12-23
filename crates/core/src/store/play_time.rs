@@ -1,6 +1,6 @@
 //! Works out how long a pack has been played from the times in its logs. The
 //! official launcher starts the game, so it also counts games that were played
-//! while Modwright was closed.
+//! while Packyard was closed.
 
 use std::{
     collections::BTreeMap,

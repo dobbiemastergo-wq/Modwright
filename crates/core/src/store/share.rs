@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
+    path::Path,
 };
 
 use serde::Serialize;
@@ -112,28 +113,39 @@ impl Store {
         code: &str,
         progress: Progress<'_>,
     ) -> Result<Pack> {
-        let shared = api.read_code(code).await?;
-        // Pasted text can have more around the code.
-        let code = share_code::write(&share_code::read(code)?)?;
-        let mut pack = Pack {
-            id: Uuid::new_v4().to_string(),
-            name: shared.name,
-            version: "1.0.0".into(),
-            minecraft: shared.minecraft,
-            loader: shared.loader,
-            loader_version: shared.loader_version,
-            files: shared.files,
-            origin: None,
-        };
         let temp = self.temp()?;
-        let game = temp.path.join("files");
-        fs::create_dir(&game)?;
-        download_all(api, &pack.files, &game, progress).await?;
-        pack.origin = Some(Origin::save(&temp.path, Source::Code { code }).await?);
-        write_pack(&temp.path, &pack)?;
+        let pack = unpack_code(api, code, &temp.path, progress).await?;
         temp.keep_as(&self.root.join(&pack.id))?;
         Ok(pack)
     }
+}
+
+/// Downloads the mods in a code and makes a pack of them in this empty folder.
+pub(super) async fn unpack_code(
+    api: &Api,
+    code: &str,
+    folder: &Path,
+    progress: Progress<'_>,
+) -> Result<Pack> {
+    let shared = api.read_code(code).await?;
+    // Pasted text can have more around the code.
+    let code = share_code::write(&share_code::read(code)?)?;
+    let mut pack = Pack {
+        id: Uuid::new_v4().to_string(),
+        name: shared.name,
+        version: "1.0.0".into(),
+        minecraft: shared.minecraft,
+        loader: shared.loader,
+        loader_version: shared.loader_version,
+        files: shared.files,
+        origin: None,
+    };
+    let game = folder.join("files");
+    fs::create_dir(&game)?;
+    download_all(api, &pack.files, &game, progress).await?;
+    pack.origin = Some(Origin::save(folder, Source::Code { code }).await?);
+    write_pack(folder, &pack)?;
+    Ok(pack)
 }
 
 impl Api {
@@ -182,6 +194,7 @@ impl Api {
                 sha512: file.hashes.sha512.clone(),
                 size: file.size,
                 automatic: entry.automatic,
+                pinned: false,
                 dependencies: version.dependencies.clone(),
             });
         }

@@ -1,0 +1,342 @@
+//! Making a server out of a pack, and starting it.
+
+use std::{io::Read, process::Stdio};
+
+use tokio::io::AsyncWriteExt;
+
+use super::*;
+use crate::ServerPack;
+
+const JARS: [(&str, &str, &str); 5] = [
+    ("plain", "optional", r#"{"id":"plain","name":"Plain"}"#),
+    // Modrinth calls it useless on a server, but `needy` can't start without it.
+    ("library", "unsupported", r#"{"id":"library"}"#),
+    (
+        "needy",
+        "unknown",
+        r#"{"id":"needy","depends":{"library":"*","minecraft":"*"}}"#,
+    ),
+    ("menu", "unsupported", r#"{"id":"menu"}"#),
+    (
+        "looks",
+        "required",
+        r#"{"id":"looks","environment":"client"}"#,
+    ),
+];
+
+fn jar(info: &str) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    zip.start_file("fabric.mod.json", options).unwrap();
+    zip.write_all(info.as_bytes()).unwrap();
+    zip.finish().unwrap().into_inner()
+}
+
+impl World {
+    async fn serves(&self, at: &str, body: &[u8]) {
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// What making a server needs from Mojang and Fabric.
+    async fn server_services(&self) {
+        let details = format!("{}/1.21.1.json", self.server.uri());
+        let versions = json!({ "versions": [{ "id": "1.21.1", "url": details }] });
+        self.get("/minecraft.json", versions).await;
+        let java = json!({ "component": "java-runtime-delta", "majorVersion": 21 });
+        self.get("/1.21.1.json", json!({ "javaVersion": java }))
+            .await;
+        let installer = |version: &str, stable: bool| json!({ "url": "", "version": version, "stable": stable });
+        let installers = json!([installer("1.2.0", false), installer("1.1.1", true)]);
+        self.get("/versions/installer", installers).await;
+        let at = "/versions/loader/1.21.1/0.16.14/1.1.1/server/jar";
+        self.serves(at, b"fabric's own jar").await;
+    }
+
+    /// A pack with all of `JARS`, of which Modrinth knows each one.
+    async fn full_pack(&self) -> Pack {
+        let pack = self.pack().await;
+        let (mut versions, mut projects) = (serde_json::Map::new(), Vec::new());
+        fs::create_dir_all(self.file(&pack, "mods")).unwrap();
+        for (name, server_side, info) in JARS {
+            let body = jar(info);
+            let hash = hex::encode(Sha512::digest(&body));
+            fs::write(self.file(&pack, &format!("mods/{name}.jar")), &body).unwrap();
+            let mut version = self.version(name, json!([]));
+            version["files"][0]["hashes"]["sha512"] = json!(hash);
+            versions.insert(hash, version);
+            projects.push(
+                json!({ "id": name, "title": name, "icon_url": null, "server_side": server_side }),
+            );
+        }
+        self.get("/projects", json!(projects)).await;
+        Mock::given(path("/version_files"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(versions))
+            .mount(&self.server)
+            .await;
+        pack
+    }
+
+    async fn make_server(&self, pack: &Pack) -> Result<(ServerPack, PathBuf)> {
+        let to = self.dir.path().join("server.zip");
+        let made = self.store.make_server(&self.api, &pack.id, &to).await?;
+        Ok((made, to))
+    }
+}
+
+fn unzip(file: &Path, to: &Path) -> Vec<String> {
+    let mut zip = zip::ZipArchive::new(fs::File::open(file).unwrap()).unwrap();
+    let mut names = Vec::new();
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).unwrap();
+        let name = entry.name().unwrap().into_owned();
+        let target = to.join(&name);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        let mut body = Vec::new();
+        entry.read_to_end(&mut body).unwrap();
+        fs::write(target, body).unwrap();
+        names.push(name);
+    }
+    names
+}
+
+#[tokio::test]
+async fn puts_in_what_a_server_needs_and_nothing_personal() {
+    let w = World::new().await;
+    w.server_services().await;
+    let pack = w.full_pack().await;
+    for (at, body) in [
+        ("mods/off.jar.disabled", "switched off"),
+        ("mods/by-hand.jar", "not a real jar"),
+        ("config/plain.toml", "a = 1"),
+        ("kubejs/server_scripts/a.js", ""),
+        ("resourcepacks/pretty.zip", ""),
+        ("shaderpacks/shiny.zip", ""),
+        ("saves/World/level.dat", "my world"),
+        ("screenshots/me.png", ""),
+        ("logs/latest.log", ""),
+        ("options.txt", ""),
+        ("servers.dat", ""),
+    ] {
+        let at = w.file(&pack, at);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(at, body).unwrap();
+    }
+
+    let (made, zip) = w.make_server(&pack).await.unwrap();
+    assert_eq!(made.left_out, ["looks", "menu"]);
+    assert_eq!(made.unsure, ["library", "mods/by-hand.jar", "needy"]);
+    let folder = w.dir.path().join("server");
+    assert_eq!(
+        unzip(&zip, &folder),
+        [
+            "How to start.txt",
+            "start.bat",
+            "start.sh",
+            "fabric-server.jar",
+            "mods/by-hand.jar",
+            "mods/library.jar",
+            "mods/needy.jar",
+            "mods/plain.jar",
+            "config/plain.toml",
+            "kubejs/server_scripts/a.js",
+        ]
+    );
+    let read = |name: &str| fs::read_to_string(folder.join(name)).unwrap();
+    assert_eq!(read("fabric-server.jar"), "fabric's own jar");
+    let (bat, sh) = (read("start.bat"), read("start.sh"));
+    assert!(bat.contains("\\java-runtime-delta\\bin"), "{bat}");
+    assert!(bat.contains("java -Xmx%MEMORY% -jar fabric-server.jar nogui\r\n"));
+    assert!(sh.contains("\"$found\" -lt 21"), "{sh}");
+    for script in [&bat, &sh] {
+        for left in ["{java}", "{wrong}", "{component}", "{install}", "{run}"] {
+            assert!(!script.contains(left), "{left} in {script}");
+        }
+    }
+    assert_eq!(bat.matches('\n').count(), bat.matches("\r\n").count());
+    let beside = fs::read_dir(w.dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name());
+    assert!(
+        !beside
+            .into_iter()
+            .any(|n| n.to_string_lossy().contains(".part"))
+    );
+}
+
+#[tokio::test]
+async fn refuses_versions_that_would_be_commands() {
+    let w = World::new().await;
+    w.server_services().await;
+    let mut pack = w.full_pack().await;
+    pack.loader_version = "0.16.14&calc".into();
+    let folder = w.dir.path().join("packs").join(&pack.id);
+    write_pack(&folder, &pack).unwrap();
+    let error = w.make_server(&pack).await.unwrap_err().to_string();
+    assert!(error.contains("can't make a server for version"), "{error}");
+    assert!(!w.dir.path().join("server.zip").exists());
+}
+
+/// Runs the script for this PC, with something typed in.
+async fn start(folder: &Path, typed: &str, path_first: &Path) -> String {
+    let mut command = if cfg!(windows) {
+        let mut command = tokio::process::Command::new("cmd");
+        command.arg("/c").arg("start.bat");
+        command
+    } else {
+        let mut command = tokio::process::Command::new("sh");
+        command.arg("start.sh");
+        command
+    };
+    let old = std::env::var_os("PATH").unwrap_or_default();
+    let all = std::iter::once(path_first.to_owned()).chain(std::env::split_paths(&old));
+    command
+        .current_dir(folder)
+        .env("PATH", std::env::join_paths(all).unwrap())
+        .env_remove("JAVA_HOME")
+        .env_remove("JAVA_TOOL_OPTIONS")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let mut child = command.spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    // It may have stopped without reading this.
+    let _ = stdin.write_all(typed.as_bytes()).await;
+    drop(stdin);
+    let limit = std::time::Duration::from_secs(480);
+    let output = tokio::time::timeout(limit, child.wait_with_output());
+    let output = output.await.expect("the server didn't stop").unwrap();
+    let text = [output.stdout, output.stderr].map(|o| String::from_utf8_lossy(&o).into_owned());
+    text.join("\n")
+}
+
+/// Only a yes from whoever runs the server counts as agreeing with the EULA.
+#[cfg(unix)]
+#[tokio::test]
+async fn asks_about_the_eula_and_checks_java() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let w = World::new().await;
+    w.server_services().await;
+    let pack = w.full_pack().await;
+    let (_, zip) = w.make_server(&pack).await.unwrap();
+    let folder = w.dir.path().join("server");
+    unzip(&zip, &folder);
+
+    let java = w.dir.path().join("java");
+    fs::create_dir(&java).unwrap();
+    let use_java = |version: &str| {
+        let text = format!(
+            "#!/bin/sh\nif [ \"$1\" = -version ]; then echo 'openjdk version \"{version}\" 2024' >&2; else echo \"ran $*\"; fi\n"
+        );
+        fs::write(java.join("java"), text).unwrap();
+        fs::set_permissions(java.join("java"), fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    use_java("1.8.0_392");
+    let said = start(&folder, "yes\n", &java).await;
+    assert!(said.contains("needs Java 21"), "{said}");
+
+    use_java("21.0.4");
+    for no in ["", "no\n", "\n"] {
+        let said = start(&folder, no, &java).await;
+        assert!(said.contains("https://aka.ms/MinecraftEULA"), "{said}");
+        assert!(!said.contains("ran "), "{said}");
+        assert!(!folder.join("eula.txt").exists());
+    }
+    let said = start(&folder, "yes\n", &java).await;
+    assert!(
+        said.contains("ran -Xmx4G -jar fabric-server.jar nogui"),
+        "{said}"
+    );
+    assert_eq!(
+        fs::read_to_string(folder.join("eula.txt")).unwrap(),
+        "eula=true\n"
+    );
+    let again = start(&folder, "", &java).await;
+    assert!(!again.contains("Type yes"), "{again}");
+}
+
+/// The folder with this Java on GitHub's build machines, or else just any Java.
+fn java_folder(version: u32) -> PathBuf {
+    let home = std::env::var_os(format!("JAVA_HOME_{version}_X64"));
+    let home = home.or_else(|| std::env::var_os("JAVA_HOME"));
+    home.map(|h| PathBuf::from(h).join("bin"))
+        .unwrap_or_default()
+}
+
+/// Goes through the whole script with the real downloads, up to where the server
+/// itself refuses to go on. Agreeing with the EULA isn't up to a test, so it is
+/// told that nobody did.
+async fn live_server(minecraft: &str, loader: Loader, java: u32, mods: &[&str]) -> ServerPack {
+    let dir = TempDir::new().unwrap();
+    let api = Api::new(Endpoints::default()).unwrap();
+    let store = Store::open(dir.path().join("packs")).unwrap();
+    let pack = store.create(&api, "Live", minecraft, loader).await.unwrap();
+    for project in mods {
+        store
+            .add(&api, &pack.id, Kind::Mod, project, false, &quiet)
+            .await
+            .unwrap();
+    }
+    let zip = dir.path().join("server.zip");
+    let made = store.make_server(&api, &pack.id, &zip).await.unwrap();
+    let what = format!("{} {} for {minecraft}", loader.name(), pack.loader_version);
+    println!("{what}: {made:?}");
+
+    let folder = dir.path().join("a server");
+    unzip(&zip, &folder);
+    let before = fs::read_dir(&folder).unwrap().count();
+    let said = start(&folder, "no\n", &java_folder(java)).await;
+    assert!(said.contains("can't run without that"), "{what}: {said}");
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), before);
+
+    fs::write(folder.join("eula.txt"), "eula=false\n").unwrap();
+    let said = start(&folder, "", &java_folder(java)).await;
+    assert!(
+        said.contains("You need to agree to the EULA"),
+        "{what}: {said}"
+    );
+    println!("{what}: the server started");
+    made
+}
+
+const SODIUM: &str = "AANobbMI";
+const LITHIUM: &str = "gvQqBUqZ";
+const JEI: &str = "u6dRKJwZ";
+
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_start_a_fabric_server() {
+    let made = live_server("1.21.1", Loader::Fabric, 21, &[SODIUM, LITHIUM, JEI]).await;
+    assert_eq!(made.left_out, ["Sodium"]);
+}
+
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_start_a_quilt_server() {
+    live_server("1.21.1", Loader::Quilt, 21, &[LITHIUM]).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_start_a_neoforge_server() {
+    let made = live_server("1.21.1", Loader::NeoForge, 21, &[SODIUM, JEI]).await;
+    assert_eq!(made.left_out, ["Sodium"]);
+}
+
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_start_a_forge_server() {
+    live_server("1.20.1", Loader::Forge, 17, &[JEI]).await;
+}
+
+/// This one makes a jar instead of a script.
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_start_an_old_forge_server() {
+    live_server("1.16.5", Loader::Forge, 8, &[JEI]).await;
+}

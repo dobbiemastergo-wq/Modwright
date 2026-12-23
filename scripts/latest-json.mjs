@@ -1,4 +1,4 @@
-// Writes latest.json, the file installed copies of Modwright read to find a new
+// Writes latest.json, the file installed copies of Packyard read to find a new
 // version. It goes next to the installer that `tauri build` made.
 //
 //   node scripts/latest-json.mjs <version> <public key> <download folder URL>
@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 const [version, publicKey, url] = process.argv.slice(2);
 const folder = "target/release/bundle/nsis";
-const installer = `Modwright_${version}_x64-setup.exe`;
+const installer = `Packyard_${version}_x64-setup.exe`;
 const signature = readFileSync(join(folder, `${installer}.sig`), "utf8").trim();
 
 /** Keys and signatures name the key pair they belong to, in the same place. */

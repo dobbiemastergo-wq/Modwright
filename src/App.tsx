@@ -96,7 +96,7 @@ export function App() {
       <header className="bar">
         <button className="brand" onClick={() => go("packs")}>
           <Logo />
-          Modwright
+          Packyard
         </button>
         <nav className="tabs">
           <button aria-pressed={page === "packs"} onClick={() => go("packs")}>
@@ -127,6 +127,11 @@ export function App() {
             onDeleted={() => {
               setOpenId(null);
               void reload();
+            }}
+            onAdded={async (pack, text) => {
+              await reload();
+              setOpenId(pack.id);
+              setNotice({ text });
             }}
             onNotice={setNotice}
             onError={fail}

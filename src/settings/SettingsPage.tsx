@@ -31,7 +31,7 @@ export function SettingsPage({ onError }: { onError: (error: unknown) => void })
             value={defaults.memory}
             advice={memory}
             suggested={Math.min(usualMemory, memory.most)}
-            automaticText="Modwright picks what suits each pack and this PC."
+            automaticText="Packyard picks what suits each pack and this PC."
             onChange={(memory) => set({ memory })}
           />
         </Setting>
