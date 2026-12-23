@@ -2,7 +2,7 @@
 
 An open-source launcher for Minecraft: Java Edition on Windows that makes modpacks easy to build and safe to update.
 
-> **Status:** early development. You can make packs, add mods, resource packs and shaders from Modrinth, install Modrinth modpacks, bring packs over from the Modrinth App, update packs safely, import and export pack files, share a pack's mods with a code, play through the official Minecraft Launcher, and make and save skins. There is no release to download yet.
+> **Status:** early development. You can make packs, add mods, resource packs and shaders from Modrinth, install Modrinth modpacks, bring packs over from the Modrinth App, update packs safely, import and export pack files, share a pack's mods with a code, play through the official Minecraft Launcher, look after each pack's worlds, screenshots and logs, and make and save skins. There is no release to download yet.
 
 ## Planned features
 

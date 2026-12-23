@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -412,6 +413,63 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Stop").click();
     await button("Play").waitFor();
     assert.equal(await closed, 0, "the game closed by itself and wasn't killed");
+  });
+
+  await t.test("put a world back, look at a screenshot, and copy a clean log", async () => {
+    const files = join(packs, id, "files");
+    const region = join(files, "saves", "Home", "region", "r.0.0.mca");
+    for (const folder of [join("saves", "Home", "region"), "screenshots", "logs"]) {
+      mkdirSync(join(files, folder), { recursive: true });
+    }
+    writeFileSync(join(files, "saves", "Home", "level.dat"), "not a real one");
+    writeFileSync(region, "old");
+    copyFileSync(
+      join("src-tauri", "icons", "128x128.png"),
+      join(files, "screenshots", "2026-12-23_10.00.00.png"),
+    );
+    writeFileSync(
+      join(files, "logs", "latest.log"),
+      `[10:00:00] [main/INFO]: In ${homedir()}\\Modwright\n[10:30:00] [main/WARN]: Bye\n`,
+    );
+
+    await button("Worlds and logs").click();
+    await page.getByText("Played for 30 minutes", { exact: false }).waitFor();
+    await button("Back up Home").click();
+    await page.getByText("Home was backed up").waitFor();
+    writeFileSync(region, "new");
+    await button("More for Home").click();
+    await page.getByRole("button", { name: /^Go back to/ }).click();
+    await button("Go back").click();
+    await page.getByText("Home is back to how it was", { exact: false }).waitFor();
+    assert.equal(readFileSync(region, "utf8"), "old");
+
+    await button("More for Home").click();
+    await button("Delete world").click();
+    await button("Delete world").click();
+    await page.getByText("Home was moved to the Recycle Bin").waitFor();
+    assert.ok(!existsSync(region));
+    // The newest backup is the world as it was before going back.
+    await button("Bring back Home").click();
+    await page.getByRole("button", { name: /^Bring back to/ }).first().click();
+    await button("Bring back").click();
+    await button("Back up Home").waitFor();
+    assert.equal(readFileSync(region, "utf8"), "new");
+
+    await page.getByRole("button", { name: /^Screenshot of/ }).click();
+    // The picture is drawn at its own size once it is loaded.
+    await page.locator('.wide-dialog canvas[width="128"]').waitFor();
+    // A notice has a Close button too.
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await page.screenshot({ path: join(screenshots, "worlds.png"), fullPage: true });
+
+    await button("Read Last game").click();
+    await page.getByLabel("Log", { exact: true }).getByText("Bye").waitFor();
+    await page.screenshot({ path: join(screenshots, "log.png") });
+    await button("Copy to share").click();
+    await button("Copied").waitFor();
+    const clipboard = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"]);
+    assert.match(clipboard.toString(), /Users\\\(user\)\\Modwright/);
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   });
 
   await t.test("update an old mod, see a crash, and undo it", async () => {

@@ -16,6 +16,7 @@ use crate::{Endpoints, Kind, Launcher};
 
 mod adding;
 mod bring_over;
+mod history;
 mod importing;
 mod loaders;
 mod modpacks;

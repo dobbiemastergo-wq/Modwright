@@ -14,6 +14,7 @@ mod jar;
 mod java;
 mod join;
 mod kind;
+mod level;
 mod loaders;
 mod model;
 mod modpacks;
@@ -23,6 +24,7 @@ mod nbt;
 mod other_packs;
 mod paths;
 mod players;
+mod privacy;
 mod resolve;
 mod rules;
 mod settings;
@@ -44,9 +46,10 @@ pub use players::{Players, WornSkin};
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Change, Collected, Cover, Imported, LastRun, Missing, Origin, PackList,
-    PackSettingsPage, RecentServer, Risk, RunState, Server, ShaderMod, ShareCode, SharedPack,
-    Snapshot, Source, Store, Suspect, Switched, Unchecked, Update, UpdateReport,
+    AddOutcome, Applied, Change, Collected, Cover, Imported, LastRun, LogFile, LogKind, LogText,
+    Missing, Origin, PackList, PackSettingsPage, PlayTime, RecentServer, Risk, RunState,
+    Screenshot, Server, ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store, Suspect,
+    Switched, Unchecked, Update, UpdateReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.
