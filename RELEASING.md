@@ -6,20 +6,15 @@ Installed copies of Modwright look at the newest release here on GitHub. When it
 
 Modwright only installs updates signed with our key. **If the key is lost, installed copies can never update again**, and everyone has to download a new installer by hand. If someone else gets it, they can sign fake updates.
 
-1. Open PowerShell on Windows and run:
+1. Open PowerShell on Windows and paste this line. It makes the key, puts it on your clipboard and opens the right page on GitHub.
 
    ```powershell
-   cd $HOME
-   curl.exe -L -o tauri.zip https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-pc-windows-msvc.zip
-   Expand-Archive tauri.zip tauri-tool
-   .\tauri-tool\cargo-tauri.exe signer generate --ci -w modwright-update.key
-   Get-Content modwright-update.key -Raw | Set-Clipboard
+   irm https://raw.githubusercontent.com/dobbiemastergo-wq/Modwright/main/scripts/make-signing-key.ps1 | iex
    ```
 
-   The private key is now on your clipboard.
-2. Add a [new repository secret](https://github.com/dobbiemastergo-wq/Modwright/settings/secrets/actions/new) named `TAURI_SIGNING_PRIVATE_KEY`, and paste the key as its value.
-3. Back up `modwright-update.key` from your user folder somewhere private, such as a password manager. Never put it in this repository or in a message.
-4. Put the contents of `modwright-update.key.pub` in `src-tauri/tauri.conf.json` as `plugins.updater.pubkey`. This one is public.
+2. On that page, name the secret `TAURI_SIGNING_PRIVATE_KEY`, paste the key and click **Add secret**. Then press Enter in PowerShell.
+3. The public key is now on your clipboard. It goes in `src-tauri/tauri.conf.json` as `plugins.updater.pubkey`.
+4. Back up the `Modwright signing key` folder from your documents somewhere private. Never put the private key in this repository or in a message.
 
 ## Each release
 
