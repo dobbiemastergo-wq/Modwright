@@ -7,6 +7,7 @@ import { Logo } from "./icons";
 import { Library } from "./Library";
 import { PackPage } from "./PackPage";
 import { SettingsPage } from "./settings/SettingsPage";
+import * as packFiles from "./packFilesApi";
 
 // The 3D parts are large, so they load when someone opens this page.
 const SkinsPage = lazy(() => import("./skins/SkinsPage"));
@@ -65,11 +66,13 @@ export function App() {
   async function importPack() {
     setImporting({ step: null });
     try {
-      const pack = await api.importPack((step) => setImporting({ step }));
-      if (pack) {
+      const imported = await packFiles.importPack((step) => setImporting({ step }));
+      if (imported) {
+        const { pack, note } = imported;
         await reload();
         setOpenId(pack.id);
-        setNotice({ text: `${pack.name} was imported` });
+        const text = `${pack.name} was imported`;
+        setNotice(note ? { text: `${text}. ${note}`, stay: true } : { text });
       }
     } catch (error) {
       fail(error);

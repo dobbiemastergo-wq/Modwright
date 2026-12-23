@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
 import { Cover } from "./Cover";
+import { ExportPack } from "./ExportPack";
 import { FindMods } from "./FindMods";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
+import { MissingFiles } from "./MissingFiles";
 import { PlayButton } from "./PlayButton";
 import { PackServers } from "./servers/Servers";
 import { PackSettings } from "./settings/PackSettings";
@@ -32,7 +34,6 @@ export function PackPage(props: {
   const [tab, setTab] = useState<"mods" | "find" | "updates" | "servers" | "settings">(pack.files.length ? "mods" : "find");
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [exporting, setExporting] = useState(false);
 
   const updates = useUpdates(props);
 
@@ -45,17 +46,6 @@ export function PackPage(props: {
       props.onNotice({ text: `${file.title} was moved to the Recycle Bin` });
     } catch (error) {
       props.onError(error);
-    }
-  }
-
-  async function exportPack() {
-    setExporting(true);
-    try {
-      if (await api.exportPack(pack.id)) props.onNotice({ text: `${pack.name} was exported` });
-    } catch (error) {
-      props.onError(error);
-    } finally {
-      setExporting(false);
     }
   }
 
@@ -90,16 +80,19 @@ export function PackPage(props: {
             <button className="quiet big" onClick={() => setDeleting(true)}>
               Delete
             </button>
-            <button className="big" onClick={() => void exportPack()} disabled={exporting}>
-              <Glyph name="export" />
-              {exporting ? "Exporting…" : "Export"}
-            </button>
+            <ExportPack pack={pack} onNotice={props.onNotice} onError={props.onError} />
             <PlayButton pack={pack} onNotice={props.onNotice} onError={props.onError} />
           </div>
         </div>
       </section>
 
       <CrashReport updates={updates} />
+      <MissingFiles
+        pack={pack}
+        onChange={props.onChange}
+        onNotice={props.onNotice}
+        onError={props.onError}
+      />
 
       <div className="tabs">
         <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>
