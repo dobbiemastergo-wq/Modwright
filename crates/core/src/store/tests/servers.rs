@@ -36,7 +36,7 @@ impl World {
     fn old_log(&self, pack: &Pack, name: &str, log: &str) {
         let mut zip = GzEncoder::new(Vec::new(), Compression::fast());
         zip.write_all(log.as_bytes()).unwrap();
-        self.write(pack, &format!("logs/{name}"), &zip.finish().unwrap());
+        self.write(pack, &format!("logs/{name}"), zip.finish().unwrap());
     }
 }
 
@@ -52,7 +52,7 @@ async fn lists_the_servers_that_were_played_on_first() {
         ("Minecraft Server", "direct.example.net", true),
         ("Trick", "--demo", false),
     ];
-    w.write(&pack, "servers.dat", &list(&servers));
+    w.write(&pack, "servers.dat", list(&servers));
     let log = [
         join("direct.example.net", 25565, "10:00:00"),
         join("192.168.1.9", 51234, "10:30:00"),
