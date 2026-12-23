@@ -125,6 +125,7 @@ pub async fn import(
         loader,
         loader_version,
         files: Vec::new(),
+        origin: None,
     };
     list_rest(api, &mut pack.files, game, loader).await?;
     let found = find::add(api, &mut pack, wanted.entries, game, progress).await?;
