@@ -1,0 +1,260 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Notice } from "../App";
+import { Cover } from "../Cover";
+import { Glyph } from "../icons";
+import { Confirm } from "../ui";
+import * as api from "./api";
+import { ArmChoice } from "./ArmChoice";
+import { Editor } from "./Editor";
+import { NewSkin } from "./NewSkin";
+import { withArms } from "./pixels";
+import { decode, encode, importImage } from "./png";
+import { SkinPicture, SkinView, usePixels } from "./SkinView";
+import { UseSkin } from "./UseSkin";
+import "./skins.css";
+
+type Open = "new" | "use" | "delete" | null;
+
+const byName = (a: api.Skin, b: api.Skin) => a.name.localeCompare(b.name);
+
+export default function SkinsPage(props: {
+  onNotice: (notice: Notice) => void;
+  onError: (error: unknown) => void;
+}) {
+  const { onNotice, onError } = props;
+  const [skins, setSkins] = useState<api.Skin[] | null>(null);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState<Open>(null);
+  const files = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api.listSkins().then(
+      (list) => {
+        setSkins(list.skins);
+        if (list.unreadable.length) {
+          onError(
+            `${list.unreadable.length} skin(s) couldn't be read and aren't shown. Their files are still on your PC.`,
+          );
+        }
+      },
+      (error) => {
+        setSkins([]);
+        onError(error);
+      },
+    );
+  }, [onError]);
+
+  const put = useCallback((skin: api.Skin) => {
+    setSkins((all) => [...(all ?? []).filter((s) => s.id !== skin.id), skin].sort(byName));
+  }, []);
+
+  const chosen = skins?.find((s) => s.id === chosenId) ?? skins?.[0];
+
+  /** Saves a skin, shows it, and reports a problem instead of failing. */
+  async function save(id: string | null, name: string, arms: api.Arms, png: string) {
+    try {
+      const skin = await api.saveSkin(id, name, arms, png);
+      put(skin);
+      setChosenId(skin.id);
+      return true;
+    } catch (error) {
+      onError(error);
+      return false;
+    }
+  }
+
+  async function importFiles(list: File[]) {
+    for (const file of list) {
+      try {
+        const { pixels, arms } = await importImage(file);
+        await save(null, file.name.replace(/\.png$/i, ""), arms, encode(pixels));
+      } catch (error) {
+        onError(`${file.name}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
+  async function changeArms(skin: api.Skin, arms: api.Arms) {
+    if (arms === skin.arms) return;
+    try {
+      await save(skin.id, skin.name, arms, encode(withArms(await decode(skin), arms)));
+    } catch (error) {
+      onError(error);
+    }
+  }
+
+  async function remove(skin: api.Skin) {
+    setOpen(null);
+    try {
+      await api.deleteSkin(skin.id);
+      setSkins((all) => all?.filter((s) => s.id !== skin.id) ?? null);
+      onNotice({ text: `${skin.name} was moved to the Recycle Bin` });
+    } catch (error) {
+      onError(error);
+    }
+  }
+
+  if (!skins) return null;
+  if (editing && chosen) {
+    return (
+      <Editor
+        key={chosen.id}
+        skin={chosen}
+        onSaved={put}
+        onBack={() => setEditing(false)}
+        onError={onError}
+      />
+    );
+  }
+
+  const buttons = (
+    <div className="buttons">
+      <button onClick={() => files.current?.click()}>
+        <Glyph name="import" />
+        Import a skin
+      </button>
+      <button className="primary" onClick={() => setOpen("new")}>
+        <Glyph name="plus" />
+        New skin
+      </button>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="heading">
+        <h1>Your skins</h1>
+        {skins.length > 0 && buttons}
+      </div>
+      <input
+        ref={files}
+        type="file"
+        accept="image/png"
+        multiple
+        hidden
+        onChange={(e) => {
+          void importFiles([...(e.target.files ?? [])]);
+          e.target.value = ""; // so that the same file can be chosen again
+        }}
+      />
+      {chosen ? (
+        <div className="skins">
+          <div className="skin-grid">
+            {skins.map((skin) => (
+              <button
+                key={skin.id}
+                className="card"
+                aria-pressed={skin === chosen}
+                onClick={() => setChosenId(skin.id)}
+              >
+                <SkinPicture skin={skin} onError={onError} />
+                <strong>{skin.name}</strong>
+              </button>
+            ))}
+          </div>
+          <Details
+            key={chosen.id}
+            skin={chosen}
+            onError={onError}
+            onRename={(name) => save(chosen.id, name, chosen.arms, chosen.png)}
+            onArms={(arms) => void changeArms(chosen, arms)}
+            onEdit={() => {
+              setChosenId(chosen.id);
+              setEditing(true);
+            }}
+            onUse={() => setOpen("use")}
+            onDuplicate={() => void save(null, `${chosen.name} copy`, chosen.arms, chosen.png)}
+            onDelete={() => setOpen("delete")}
+          />
+        </div>
+      ) : (
+        <div className="empty">
+          <h2>No skins yet</h2>
+          <p>Make your own, or import a skin file (.png) you already have.</p>
+          {buttons}
+        </div>
+      )}
+      {open === "new" && (
+        <NewSkin
+          onClose={() => setOpen(null)}
+          onCreate={async (name, arms, pixels) => {
+            if (await save(null, name, arms, encode(pixels))) setEditing(true);
+            setOpen(null);
+          }}
+        />
+      )}
+      {open === "use" && chosen && <UseSkin skin={chosen} onClose={() => setOpen(null)} />}
+      {open === "delete" && chosen && (
+        <Confirm
+          title={`Delete ${chosen.name}?`}
+          text="The skin goes to the Recycle Bin. If you are wearing it in Minecraft, that doesn't change."
+          action="Delete"
+          onConfirm={() => void remove(chosen)}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function Details(props: {
+  skin: api.Skin;
+  onError: (error: unknown) => void;
+  onRename: (name: string) => Promise<boolean>;
+  onArms: (arms: api.Arms) => void;
+  onEdit: () => void;
+  onUse: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}) {
+  const { skin } = props;
+  const [name, setName] = useState(skin.name);
+  const read = usePixels(skin, props.onError);
+
+  async function rename() {
+    if (name.trim() === skin.name) return setName(skin.name);
+    if (!name.trim() || !(await props.onRename(name))) setName(skin.name);
+  }
+
+  return (
+    <section className="skin-details" aria-label={skin.name}>
+      <div className="skin-scene">
+        <Cover id="skins" />
+        {read && <SkinView pixels={read.pixels} arms={read.arms} />}
+      </div>
+      <input
+        className="skin-name"
+        aria-label="Name"
+        value={name}
+        maxLength={80}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => void rename()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+      />
+      <div className="skin-row">
+        <span>Arms</span>
+        <ArmChoice arms={skin.arms} onChange={props.onArms} />
+      </div>
+      <div className="buttons">
+        <button className="primary" onClick={props.onUse}>
+          Use in Minecraft
+        </button>
+        <button onClick={props.onEdit}>
+          <Glyph name="draw" />
+          Paint
+        </button>
+      </div>
+      <div className="buttons">
+        <button className="quiet" onClick={props.onDuplicate}>
+          Duplicate
+        </button>
+        <button className="quiet" onClick={props.onDelete}>
+          Delete
+        </button>
+      </div>
+    </section>
+  );
+}

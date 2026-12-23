@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import * as api from "./api";
 import { CreatePack } from "./CreatePack";
 import { Logo } from "./icons";
 import { Library } from "./Library";
 import { PackPage } from "./PackPage";
+
+// The 3D parts are large, so they load when someone opens this page.
+const SkinsPage = lazy(() => import("./skins/SkinsPage"));
 
 export interface Notice {
   text: string;
@@ -15,6 +18,7 @@ export interface Notice {
 export function App() {
   const [packs, setPacks] = useState<api.Pack[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [page, setPage] = useState<"packs" | "skins">("packs");
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [importing, setImporting] = useState<{ step: api.Step | null } | null>(null);
@@ -68,18 +72,35 @@ export function App() {
     }
   }
 
+  function go(to: "packs" | "skins") {
+    setPage(to);
+    setOpenId(null);
+  }
+
   const open = packs?.find((p) => p.id === openId);
 
   return (
     <>
       <header className="bar">
-        <button className="brand" onClick={() => setOpenId(null)}>
+        <button className="brand" onClick={() => go("packs")}>
           <Logo />
           Modwright
         </button>
+        <nav className="tabs">
+          <button aria-pressed={page === "packs"} onClick={() => go("packs")}>
+            Packs
+          </button>
+          <button aria-pressed={page === "skins"} onClick={() => go("skins")}>
+            Skins
+          </button>
+        </nav>
       </header>
       <main>
-        {open ? (
+        {page === "skins" ? (
+          <Suspense>
+            <SkinsPage onNotice={setNotice} onError={fail} />
+          </Suspense>
+        ) : open ? (
           <PackPage
             key={open.id}
             pack={open}

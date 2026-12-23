@@ -67,8 +67,17 @@ input::placeholder { color: var(--muted); opacity: 1; }
 }
 .big .glyph { width: 24px; }
 
-.bar { position: sticky; top: 0; z-index: 1; background: var(--back); }
-.bar > * { margin-left: max(24px, 50vw - 584px); }
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 max(24px, 50vw - 584px);
+  background: var(--back);
+}
+.bar .tabs { gap: 4px; margin: 0; }
 .brand { gap: 12px; margin-block: 14px; padding: 0 8px; background: none; font-size: 20px; font-weight: 700; }
 .logo { width: 36px; stroke-width: 7; stroke-linejoin: round; fill: var(--accent); stroke: var(--accent); }
 .logo .piece { fill: var(--text); stroke: var(--text); }
