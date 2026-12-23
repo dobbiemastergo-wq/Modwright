@@ -86,9 +86,13 @@ impl Shop {
         let mut pack = self
             .w
             .store
-            .create(&self.w.api, "Pack", "1.21.1", self.loader)
+            .create(&self.w.api, "Pack", "1.21.1", Loader::Fabric)
             .await
             .unwrap();
+        pack.loader = self.loader;
+        if self.loader == Loader::NeoForge {
+            pack.loader_version = "21.1.77".into();
+        }
         for project in projects {
             let version = self.newest[*project].clone();
             let file = &version["files"][0];
@@ -462,6 +466,96 @@ async fn checks_neoforge_mods_and_the_mods_inside_them() {
         let reasons: Vec<&str> = report.updates[0].reasons.iter().map(|r| &**r).collect();
         assert_eq!(reasons, reason.into_iter().collect::<Vec<_>>());
     }
+}
+
+#[tokio::test]
+async fn checks_quilt_mods() {
+    let quilt = |id: &str, version: &str, more: Value| {
+        let mut info = json!({ "id": id, "version": version, "metadata": { "name": "Name" } });
+        let map = info.as_object_mut().unwrap();
+        map.extend(more.as_object().unwrap().clone());
+        // Quilt ignores the Fabric file when there is one of its own.
+        jar(&[
+            (
+                "quilt.mod.json",
+                json!({ "quilt_loader": info }).to_string().as_bytes(),
+            ),
+            (
+                "fabric.mod.json",
+                br#"{"id":"x","version":"1","depends":{"nothing":"*"}}"#,
+            ),
+        ])
+    };
+    // Like Quilted Fabric API, "a" stands in for another mod with its own version.
+    let provides = json!({ "provides": [{ "id": "fabric-api", "version": "0.100.0" }, "old_a"] });
+    let missing = "B needs lost, which isn't in this pack.";
+    for (depends, breaks, reason) in [
+        (
+            json!(["a", "org.example:old_a", "quilt_loader"]),
+            json!([]),
+            None,
+        ),
+        (
+            json!([{ "id": "fabric-api", "versions": ">=0.99" }]),
+            json!([]),
+            None,
+        ),
+        (json!([{ "id": "a", "versions": "7.1" }]), json!([]), None),
+        (
+            json!([{ "id": "a", "versions": "6.0" }]),
+            json!([]),
+            Some("B needs A ^6.0. This pack would have 7.5.0."),
+        ),
+        (
+            json!([{ "id": "a", "versions": { "all": [">=7", { "any": ["<7.2", ">=7.5"] }] } }]),
+            json!([]),
+            None,
+        ),
+        (
+            json!([{ "id": "fabric-api", "versions": { "all": [">=0.99", "<0.100"] } }]),
+            json!([]),
+            Some("B needs A >=0.99 <0.100. This pack would have 0.100.0."),
+        ),
+        (json!(["lost"]), json!([]), Some(missing)),
+        (json!([["lost", "a"]]), json!([]), None),
+        (json!([{ "id": "lost", "unless": "a" }]), json!([]), None),
+        (json!([{ "id": "lost", "optional": true }]), json!([]), None),
+        (
+            json!([]),
+            json!([{ "id": "a", "versions": "<8" }]),
+            Some("B doesn't work with A older than 8. This pack would have 7.5.0."),
+        ),
+        (json!([]), json!([{ "id": "a", "unless": "b" }]), None),
+    ] {
+        let mut s = Shop::new(Loader::Quilt).await;
+        s.sell("a", 1, quilt("a", "7.5.0", provides.clone()), json!([]))
+            .await;
+        s.sell("b", 1, quilt("b", "1.0", json!({})), json!([]))
+            .await;
+        let pack = s.pack_with(&["a", "b"]).await;
+        let rules = json!({ "depends": depends, "breaks": breaks });
+        s.sell("b", 2, quilt("b", "2.0", rules.clone()), json!([]))
+            .await;
+        s.open().await;
+        let report = s.check(&pack).await;
+        assert_eq!(report.already_broken, [""; 0]);
+        let reasons: Vec<&str> = report.updates[0].reasons.iter().map(|r| &**r).collect();
+        assert_eq!(reasons, reason.into_iter().collect::<Vec<_>>(), "{rules}");
+    }
+}
+
+#[tokio::test]
+async fn says_so_when_a_mod_has_no_readable_rules() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    s.sell("a", 1, jar(&[("mcmod.info", b"old")]), json!([]))
+        .await;
+    let pack = s.pack_with(&["a"]).await;
+    s.sell("a", 2, jar(&[("mcmod.info", b"new")]), json!([]))
+        .await;
+    s.open().await;
+    let report = s.check(&pack).await;
+    assert_eq!(risks(&report), [("A", Risk::NeedsALook)]);
+    assert!(report.updates[0].reasons[0].contains("wasn't checked"));
 }
 
 #[tokio::test]
