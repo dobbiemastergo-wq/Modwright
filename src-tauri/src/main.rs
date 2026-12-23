@@ -3,6 +3,7 @@
 
 mod app_update;
 mod content;
+mod culprit;
 mod faster;
 mod history;
 mod modpacks;
@@ -232,6 +233,12 @@ fn main() {
             share::share_pack,
             share::read_code,
             share::install_shared,
+            culprit::current_search,
+            culprit::start_search,
+            culprit::answer_search,
+            culprit::undo_answer,
+            culprit::resume_search,
+            culprit::end_search,
             faster::faster_mods,
             faster::add_faster_mods,
             whole::newer_versions,

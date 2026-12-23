@@ -12,6 +12,7 @@ use crate::{Api, Error, Loader, Pack, PackFile, Progress, Result, paths::safe_re
 mod adding;
 mod backups;
 mod bring_over;
+mod culprit;
 mod exporting;
 mod importing;
 mod last_run;
@@ -33,6 +34,7 @@ mod worlds;
 pub use adding::{AddOutcome, ShaderMod};
 pub use backups::{Change, Snapshot};
 pub(crate) use bring_over::LEFT_BEHIND;
+pub use culprit::{Search, SearchStep, SearchedMod};
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
 pub use logs::{LogFile, LogKind, LogText};

@@ -14,7 +14,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 use walkdir::WalkDir;
 
-use super::{Store, TEMP_PREFIX, read_pack, write_pack};
+use super::{Store, TEMP_PREFIX, culprit::is_searching, read_pack, write_pack};
 use crate::{Error, Pack, Result, game::playing, mrpack::SHARED_FOLDERS};
 
 pub(super) const BACKUPS: &str = "backups";
@@ -109,6 +109,17 @@ impl Store {
 
     /// The pack's folder, once it is certain that it can be changed.
     pub(super) fn ready(&self, id: &str) -> Result<PathBuf> {
+        let folder = self.unused(id)?;
+        if is_searching(&folder) {
+            return Err(Error::msg(
+                "First finish or stop finding the broken mod. Part of this pack is set aside for that.",
+            ));
+        }
+        Ok(folder)
+    }
+
+    /// The same, also while part of the pack is set aside to find a broken mod.
+    pub(super) fn unused(&self, id: &str) -> Result<PathBuf> {
         let folder = self.folder(id)?;
         if playing().iter().any(|p| p == id) {
             return Err(Error::msg("Close Minecraft first. It is using this pack."));

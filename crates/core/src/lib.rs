@@ -10,6 +10,7 @@ mod curseforge;
 mod error;
 mod extras;
 mod game;
+mod halving;
 mod handoff;
 mod jar;
 mod java;
@@ -39,6 +40,7 @@ pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
 pub use extras::Extra;
 pub use game::{playing, stop};
+pub use halving::Answer;
 pub use handoff::{Launcher, can_close_launcher, close_launcher, open_launcher};
 pub use java::Java;
 pub use join::Address;
@@ -53,9 +55,9 @@ pub use store::{
     AddOutcome, Applied, Basics, Change, ChangeKind, Collected, Cover, Faster, Fate, Imported,
     LastRun, LeftOut, LogFile, LogKind, LogText, Missing, MoveReport, MovedMod, NewPack,
     NewerVersions, Origin, PackChange, PackList, PackSettingsPage, PackVersion, PlayTime,
-    RecentServer, Risk, RunState, Screenshot, Server, ShaderMod, ShareCode, SharedPack, Snapshot,
-    Source, Store, Suggestion, Suspect, Switched, Unchecked, Update, UpdateReport, WholeApplied,
-    WholeChoices, WholeReport, WorldBackup, WorldInfo,
+    RecentServer, Risk, RunState, Screenshot, Search, SearchStep, SearchedMod, Server, ShaderMod,
+    ShareCode, SharedPack, Snapshot, Source, Store, Suggestion, Suspect, Switched, Unchecked,
+    Update, UpdateReport, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.
