@@ -10,12 +10,12 @@ use std::{
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Map, Value, json};
-use sysinfo::{ProcessesToUpdate, System};
+use sysinfo::{Pid, Process, ProcessesToUpdate, System};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
-    Address, Api, Error, Java, LaunchOptions, Loader, Pack, Result, java, join, loaders::forge,
-    paths::safe_file_name, settings::is_automatic,
+    Address, Api, Error, Java, LaunchOptions, Loader, Pack, Result, api::FIRST_NEOFORGE, game,
+    java, join, loaders::forge, paths::safe_file_name, settings::is_automatic,
 };
 
 /// The website and Microsoft Store editions each keep their own list.
@@ -24,6 +24,7 @@ const PROFILE_FILES: [&str; 2] = [
     "launcher_profiles_microsoft_store.json",
 ];
 const LAUNCHER_PROCESSES: [&str; 2] = ["Minecraft.exe", "MinecraftLauncher.exe"];
+const LAUNCHER_SECONDS: u32 = 15;
 const STORE_PACKAGE: &str = "Microsoft.4297127D64EC6_8wekyb3d8bbwe";
 /// The one installation that joins a server. It is used again for the next server.
 const JOIN_KEY: &str = "modwright-join";
@@ -161,6 +162,9 @@ impl Launcher {
         }
         let version = match pack.loader {
             Loader::Fabric => self.install_fabric(api, pack).await?,
+            Loader::NeoForge if pack.minecraft == FIRST_NEOFORGE => {
+                forge::install(api, pack, &self.folder, self.java()).await?
+            }
             Loader::NeoForge => self.install_neoforge(api, pack).await?,
             Loader::Forge => forge::install(api, pack, &self.folder, self.java()).await?,
             Loader::Quilt => self.install_quilt(api, pack).await?,
@@ -192,6 +196,10 @@ impl Launcher {
 
     /// Fabric publishes a ready-made version file. The launcher downloads the rest.
     async fn install_fabric(&self, api: &Api, pack: &Pack) -> Result<String> {
+        let id = format!("fabric-loader-{}-{}", pack.loader_version, pack.minecraft);
+        if self.has_version(&id)? {
+            return Ok(id);
+        }
         let profile = api
             .fabric_profile(&pack.minecraft, &pack.loader_version)
             .await?;
@@ -201,8 +209,22 @@ impl Launcher {
     /// Quilt does the same.
     async fn install_quilt(&self, api: &Api, pack: &Pack) -> Result<String> {
         let version = safe_file_name(&pack.loader_version)?;
+        let id = format!("quilt-loader-{version}-{}", pack.minecraft);
+        if self.has_version(&id)? {
+            return Ok(id);
+        }
         let profile = api.quilt_profile(&pack.minecraft, version).await?;
         self.write_version(&profile)
+    }
+
+    /// Whether a version file was downloaded before, so that playing again also
+    /// works when the server can't be reached.
+    fn has_version(&self, id: &str) -> Result<bool> {
+        let id = safe_file_name(id)?;
+        let file = self.folder.join("versions").join(id);
+        let text = fs::read(file.join(format!("{id}.json"))).unwrap_or_default();
+        // A crash can leave half a file, which has to be downloaded again.
+        Ok(serde_json::from_slice::<Value>(&text).is_ok_and(|profile| profile["id"] == id))
     }
 
     fn write_version(&self, profile: &Value) -> Result<String> {
@@ -278,16 +300,43 @@ impl Launcher {
 }
 
 fn is_running() -> bool {
+    !processes().is_empty()
+}
+
+fn processes() -> Vec<Pid> {
     let Ok(mut system) = System::new() else {
-        return false;
+        return Vec::new();
     };
     system.refresh_processes(ProcessesToUpdate::All, true);
-    system.processes().values().any(|p| {
+    let is_launcher = |p: &&Process| {
         let name = p.name().to_string_lossy();
         LAUNCHER_PROCESSES
             .iter()
             .any(|l| l.eq_ignore_ascii_case(&name))
-    })
+    };
+    let all = system.processes().values();
+    all.filter(is_launcher).map(Process::pid).collect()
+}
+
+/// Whether the official launcher is open and may be closed. While any Minecraft
+/// is running, it is left alone.
+pub fn can_close_launcher() -> bool {
+    is_running() && !game::any_running()
+}
+
+/// Closes the official launcher, like clicking the X on its window.
+pub async fn close_launcher() -> Result<()> {
+    if game::any_running() {
+        return Err(Error::msg(
+            "Minecraft is running, so the Minecraft Launcher was left open. Close the game first.",
+        ));
+    }
+    if game::close(processes, LAUNCHER_SECONDS).await? {
+        return Ok(());
+    }
+    Err(Error::msg(
+        "The Minecraft Launcher is still open. Close it yourself, then press Play here again.",
+    ))
 }
 
 fn key(pack_id: &str) -> String {

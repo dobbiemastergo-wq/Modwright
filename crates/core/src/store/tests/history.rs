@@ -19,7 +19,7 @@ impl World {
         fs::read_to_string(self.file(pack, &format!("saves/{folder}/region/r.0.0.mca"))).ok()
     }
 
-    fn write(&self, pack: &Pack, file: &str, body: impl AsRef<[u8]>) {
+    pub(super) fn write(&self, pack: &Pack, file: &str, body: impl AsRef<[u8]>) {
         let path = self.file(pack, file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, body).unwrap();

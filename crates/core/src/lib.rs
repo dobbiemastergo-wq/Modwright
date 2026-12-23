@@ -36,7 +36,7 @@ mod versions;
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
 pub use game::{playing, stop};
-pub use handoff::{Launcher, open_launcher};
+pub use handoff::{Launcher, can_close_launcher, close_launcher, open_launcher};
 pub use java::Java;
 pub use join::Address;
 pub use kind::Kind;

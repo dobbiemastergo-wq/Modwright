@@ -58,7 +58,7 @@ impl Store {
         with_shader_mod: bool,
         progress: Progress<'_>,
     ) -> Result<AddOutcome> {
-        let folder = self.folder(id)?;
+        let folder = self.ready(id)?;
         let mut pack = read_pack(&folder)?;
         if resolve::installed(&pack, project) {
             return Err(Error::msg(format!(
@@ -100,6 +100,8 @@ impl Store {
         }
         let temp = self.temp()?;
         download_all(api, &plan.files, &temp.path, progress).await?;
+        // The game may have been started while the download ran.
+        self.ready(id)?;
 
         let others = plan.files.iter();
         let others = others.filter(|f| f.project_id.as_deref() != Some(project));

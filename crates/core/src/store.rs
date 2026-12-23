@@ -139,12 +139,12 @@ impl Store {
 
     /// Moves a pack to the Recycle Bin.
     pub fn delete(&self, id: &str) -> Result<()> {
-        discard(&self.folder(id)?)
+        discard(&self.ready(id)?)
     }
 
     /// Takes a file out of the pack and moves it to the Recycle Bin.
     pub fn remove_file(&self, id: &str, path: &str) -> Result<Pack> {
-        let folder = self.folder(id)?;
+        let folder = self.ready(id)?;
         let mut pack = read_pack(&folder)?;
         let index = pack
             .files

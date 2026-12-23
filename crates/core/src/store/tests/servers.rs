@@ -33,12 +33,6 @@ fn join(host: &str, port: u16, clock: &str) -> String {
 }
 
 impl World {
-    fn write(&self, pack: &Pack, relative: &str, body: &[u8]) {
-        let file = self.file(pack, relative);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, body).unwrap();
-    }
-
     fn old_log(&self, pack: &Pack, name: &str, log: &str) {
         let mut zip = GzEncoder::new(Vec::new(), Compression::fast());
         zip.write_all(log.as_bytes()).unwrap();
