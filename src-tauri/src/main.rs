@@ -1,6 +1,7 @@
 // Don't open a console window next to the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_update;
 mod modpacks;
 mod skins;
 mod updates;
@@ -168,6 +169,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(app_update::AppUpdate::default())
         .setup(|app| {
             // Not in AppData: Windows can redirect what Microsoft Store apps, such
             // as the official launcher, write there.
@@ -209,6 +212,8 @@ fn main() {
             modpacks::install_modpack,
             modpacks::modrinth_app_packs,
             modpacks::bring_over,
+            app_update::find_app_update,
+            app_update::install_app_update,
         ])
         .run(tauri::generate_context!())
         .expect("Modwright couldn't start");

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import * as api from "./api";
+import { AppUpdate } from "./AppUpdate";
 import { CreatePack } from "./CreatePack";
 import { FindPacks } from "./FindPacks";
 import { Logo } from "./icons";
@@ -97,6 +98,7 @@ export function App() {
             Skins
           </button>
         </nav>
+        <AppUpdate onError={fail} />
       </header>
       <main>
         {page === "skins" ? (
@@ -118,7 +120,7 @@ export function App() {
           />
         ) : finding ? (
           <FindPacks
-            onBack={goHome}
+            onBack={() => setFinding(false)}
             onAdded={async (pack, text) => {
               await reload();
               setFinding(false);

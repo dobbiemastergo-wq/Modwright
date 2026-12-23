@@ -1,0 +1,63 @@
+import { useEffect, useState } from "react";
+import * as api from "./api";
+import { Glyph } from "./icons";
+import { Dialog } from "./ui";
+
+const CHECK_EVERY = 6 * 60 * 60 * 1000;
+
+/** A button that appears once a newer Modwright is downloaded and ready to install. */
+export function AppUpdate({ onError }: { onError: (error: unknown) => void }) {
+  const [found, setFound] = useState<Awaited<ReturnType<typeof api.findAppUpdate>>>(null);
+  const [asking, setAsking] = useState(false);
+  const [installing, setInstalling] = useState(false);
+
+  useEffect(() => {
+    async function check() {
+      // Being offline is no reason to bother the player. The next check tries again.
+      const update = await api.findAppUpdate().catch(() => null);
+      if (update) setFound(update);
+    }
+    void check();
+    const timer = setInterval(() => void check(), CHECK_EVERY);
+    return () => clearInterval(timer);
+  }, []);
+
+  async function install() {
+    setInstalling(true);
+    try {
+      await api.installAppUpdate();
+    } catch (error) {
+      setAsking(false);
+      onError(error);
+    } finally {
+      setInstalling(false);
+    }
+  }
+
+  if (!found) return null;
+  return (
+    <>
+      <button className="app-update" onClick={() => setAsking(true)}>
+        <Glyph name="import" />
+        Update Modwright
+      </button>
+      {asking && (
+        <Dialog
+          title={`Modwright ${found.version} is ready`}
+          onClose={() => !installing && setAsking(false)}
+        >
+          {found.notes && <p className="release-notes">{found.notes}</p>}
+          <p>Modwright closes for a moment and opens again. Your packs stay as they are.</p>
+          <div className="buttons">
+            <button disabled={installing} onClick={() => setAsking(false)}>
+              Later
+            </button>
+            <button className="primary" disabled={installing} onClick={() => void install()}>
+              {installing ? "Updating…" : "Restart and update"}
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}

@@ -27,6 +27,8 @@ cargo test             # run the other tests
 npm run tauri build    # make a Windows installer
 ```
 
+Installed copies update themselves from this repository's releases. [RELEASING.md](RELEASING.md) explains how to make one.
+
 ## Accounts and game files
 
 Modwright has no sign-in of its own. It adds each pack to the official Minecraft Launcher as an installation with its own game folder, and you sign in and press Play there. Game files are never included in this repository.
