@@ -743,7 +743,7 @@ fn plan(before: Pack, target: Pack, folder: BTreeSet<String>, movers: &[Mover]) 
         changes.push(change(None, "Minecraft", from, &target.minecraft));
     }
     let from = (before.loader == target.loader).then_some(before.loader_version.as_str());
-    if from != Some(&target.loader_version) {
+    if target.loader != Loader::Vanilla && from != Some(&target.loader_version) {
         let name = target.loader.name();
         changes.push(change(None, name, from, &target.loader_version));
     }

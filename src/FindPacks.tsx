@@ -212,7 +212,7 @@ function FromApp(props: { packs: packsApi.AppPack[]; busy: Busy; run: Run }) {
                 {props.busy?.key === pack.folder ? "Copying…" : "Copy"}
               </button>
             ) : (
-              <span className="no-loader">No mod loader</span>
+              <span className="no-loader">Unknown mod loader</span>
             )}
           </li>
         ))}

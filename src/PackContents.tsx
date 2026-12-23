@@ -52,7 +52,13 @@ export function PackContents(props: Props) {
   }
 
   if (pack.files.length === 0) {
-    return (
+    return pack.loader === "vanilla" ? (
+      <div className="empty">
+        <h2>This pack has no mod loader</h2>
+        <p>It plays Minecraft without mods, with its own worlds and settings.</p>
+        <button onClick={props.onFind}>Find resource packs</button>
+      </div>
+    ) : (
       <div className="empty">
         <h2>This pack is empty</h2>
         <button className="primary" onClick={props.onFind}>

@@ -33,7 +33,7 @@ export function PackPage(props: {
   const { pack } = props;
   const [tab, setTab] = useState<
     "mods" | "find" | "updates" | "servers" | "history" | "settings"
-  >(pack.files.length ? "mods" : "find");
+  >(pack.files.length || pack.loader === "vanilla" ? "mods" : "find");
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -128,12 +128,14 @@ export function PackPage(props: {
         <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>
           Pack settings
         </button>
-        <MakeFaster
-          pack={pack}
-          onChange={props.onChange}
-          onBackup={() => void updates.refresh()}
-          onNotice={props.onNotice}
-        />
+        {pack.loader !== "vanilla" && (
+          <MakeFaster
+            pack={pack}
+            onChange={props.onChange}
+            onBackup={() => void updates.refresh()}
+            onNotice={props.onNotice}
+          />
+        )}
       </div>
 
       {tab === "settings" ? (

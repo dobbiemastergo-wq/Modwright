@@ -8,6 +8,7 @@ use super::{MANIFEST, MANIFEST_TYPE, MOD_LIST, Manifest, ManifestFile, Minecraft
 use crate::{
     Api, Loader, Pack, Result,
     content::{CONTENT, hash_content, recognise},
+    extras,
     kind::OFF,
     mrpack::write_zip,
     store::Missing,
@@ -41,6 +42,7 @@ pub async fn export(
     pack: &Pack,
     missing: &[Missing],
     game: &Path,
+    extras: &[String],
     to: &Path,
 ) -> Result<Vec<String>> {
     let hashed = hash_content(game)?;
@@ -96,10 +98,10 @@ pub async fn export(
     let manifest = Manifest {
         minecraft: Minecraft {
             version: pack.minecraft.clone(),
-            mod_loaders: vec![ModLoader {
-                id: loader_id(pack),
-                primary: true,
-            }],
+            mod_loaders: loader_id(pack)
+                .map(|id| ModLoader { id, primary: true })
+                .into_iter()
+                .collect(),
         },
         manifest_type: MANIFEST_TYPE.into(),
         manifest_version: 1,
@@ -113,7 +115,16 @@ pub async fn export(
         (MANIFEST, serde_json::to_vec_pretty(&manifest)?),
         (MOD_LIST, format!("<ul>\n{list}</ul>\n").into_bytes()),
     ];
-    write_zip(&texts, game, |path| may_go_in(path, &allowed), to)?;
+    // Extra folders such as global_packs hold other people's packs too. Nobody
+    // looked up whether those may be shared.
+    let packed = extras::packed_files(game, extras)?;
+    left_out.extend(
+        packed
+            .iter()
+            .map(|path| path.to_string_lossy().replace('\\', "/")),
+    );
+    let keep = |path: &Path| may_go_in(path, &allowed) && !packed.contains(path);
+    write_zip(&texts, game, extras, keep, to)?;
     left_out.sort_by_key(|name| name.to_lowercase());
     Ok(left_out)
 }
@@ -137,14 +148,18 @@ fn may_share(licence: &str) -> bool {
         && (SHAREABLE.iter().any(|s| licence.starts_with(s)) || ALSO_SHAREABLE.contains(&licence))
 }
 
-fn loader_id(pack: &Pack) -> String {
+/// Nothing for a pack without a mod loader.
+fn loader_id(pack: &Pack) -> Option<String> {
+    if pack.loader == Loader::Vanilla {
+        return None;
+    }
     let name = pack.loader.name().to_lowercase();
     // The first NeoForge still counted along with Forge.
     let between = match pack.loader {
         Loader::NeoForge if pack.minecraft == "1.20.1" => "-1.20.1",
         _ => "",
     };
-    format!("{name}{between}-{}", pack.loader_version)
+    Some(format!("{name}{between}-{}", pack.loader_version))
 }
 
 fn escape(text: &str) -> String {

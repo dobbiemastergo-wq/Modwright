@@ -83,13 +83,6 @@ impl Store {
         Ok(imported)
     }
 
-    /// Returns the names of files that couldn't be put in.
-    pub async fn export_curseforge(&self, api: &Api, id: &str, to: &Path) -> Result<Vec<String>> {
-        let folder = self.folder(id)?;
-        let (pack, missing) = (read_pack(&folder)?, self.missing(id)?);
-        curseforge::export(api, &pack, &missing, &folder.join("files"), to).await
-    }
-
     pub fn missing(&self, id: &str) -> Result<Vec<Missing>> {
         match fs::read(self.folder(id)?.join(MISSING)) {
             Ok(text) => Ok(serde_json::from_slice(&text)?),

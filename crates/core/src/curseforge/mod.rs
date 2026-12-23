@@ -155,7 +155,9 @@ pub async fn import(
 /// The version is left out when the pack asks for the recommended one.
 fn read_loader(all: &[ModLoader], minecraft: &str) -> Result<(Loader, Option<String>)> {
     let main = all.iter().find(|l| l.primary).or(all.first());
-    let main = main.ok_or_else(|| Error::msg("This pack doesn't use a mod loader"))?;
+    let Some(main) = main else {
+        return Ok((Loader::Vanilla, None));
+    };
     let (name, version) = main.id.split_once('-').unwrap_or((&main.id, ""));
     let loader = Loader::ALL
         .into_iter()
@@ -194,6 +196,6 @@ mod tests {
         );
         assert_eq!(read("forge-recommended").unwrap(), (Loader::Forge, None));
         assert!(read("liteloader-1").is_err());
-        assert!(read_loader(&[], "1.20.1").is_err());
+        assert_eq!(read_loader(&[], "1.20.1").unwrap(), (Loader::Vanilla, None));
     }
 }

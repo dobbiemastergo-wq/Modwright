@@ -9,9 +9,12 @@ pub enum Loader {
     NeoForge,
     Forge,
     Quilt,
+    /// No mod loader: the game as Mojang makes it.
+    Vanilla,
 }
 
 impl Loader {
+    /// Everything that loads mods, so without [`Loader::Vanilla`].
     pub const ALL: [Loader; 4] = [
         Loader::Fabric,
         Loader::NeoForge,
@@ -25,16 +28,18 @@ impl Loader {
             Loader::NeoForge => "NeoForge",
             Loader::Forge => "Forge",
             Loader::Quilt => "Quilt",
+            Loader::Vanilla => "Vanilla",
         }
     }
 
     /// The key used for this loader in `modrinth.index.json`.
-    pub fn mrpack_key(self) -> &'static str {
+    pub fn mrpack_key(self) -> Option<&'static str> {
         match self {
-            Loader::Fabric => "fabric-loader",
-            Loader::NeoForge => "neoforge",
-            Loader::Forge => "forge",
-            Loader::Quilt => "quilt-loader",
+            Loader::Fabric => Some("fabric-loader"),
+            Loader::NeoForge => Some("neoforge"),
+            Loader::Forge => Some("forge"),
+            Loader::Quilt => Some("quilt-loader"),
+            Loader::Vanilla => None,
         }
     }
 
@@ -46,6 +51,7 @@ impl Loader {
             Loader::Forge => &["forge"],
             // Quilt also loads Fabric mods.
             Loader::Quilt => &["quilt", "fabric"],
+            Loader::Vanilla => &[],
         }
     }
 }
@@ -98,6 +104,7 @@ pub struct Pack {
     pub version: String,
     pub minecraft: String,
     pub loader: Loader,
+    /// Empty for [`Loader::Vanilla`].
     pub loader_version: String,
     pub files: Vec<PackFile>,
     /// Where it was installed from. Nothing if the player made it, or if that

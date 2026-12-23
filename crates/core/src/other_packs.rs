@@ -14,6 +14,7 @@ use crate::{
 };
 
 pub const PRISM: &str = "mmc-pack.json";
+const LITELOADER: &str = "com.mumfrey.liteloader";
 /// What a launcher keeps in `.minecraft`. The first can hold sign-ins, and none
 /// of it is part of a pack.
 const LAUNCHER_FILES: [&str; 9] = [
@@ -55,6 +56,11 @@ pub async fn import_prism(
     };
     let minecraft = version("net.minecraft")
         .ok_or_else(|| Error::msg("This pack doesn't say which Minecraft version it needs"))?;
+    if info.components.iter().any(|c| c.uid == LITELOADER) {
+        return Err(Error::msg(
+            "This pack uses LiteLoader, which Modwright doesn't support",
+        ));
+    }
     let (loader, loader_version) = [
         (Loader::Fabric, "net.fabricmc.fabric-loader"),
         (Loader::NeoForge, "net.neoforged"),
@@ -63,7 +69,7 @@ pub async fn import_prism(
     ]
     .into_iter()
     .find_map(|(loader, uid)| Some((loader, version(uid)?)))
-    .ok_or_else(|| Error::msg("This pack has no mod loader that Modwright knows"))?;
+    .unwrap_or((Loader::Vanilla, String::new()));
     let config = zip
         .read(&format!("{root}instance.cfg"))?
         .unwrap_or_default();

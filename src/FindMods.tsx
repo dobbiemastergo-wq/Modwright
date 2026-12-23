@@ -26,12 +26,15 @@ interface Props {
 }
 
 export function FindMods(props: Props) {
-  const [kind, setKind] = useState<content.Kind>("mod");
+  // Without a mod loader, only resource packs do something.
+  const kinds = props.pack.loader === "vanilla" ? (["resourcepack"] as const) : content.allKinds;
+  const [picked, setPicked] = useState<content.Kind>("mod");
+  const kind = kinds.find((k) => k === picked) ?? kinds[0];
   return (
     <>
       <div className="tabs kinds" role="group" aria-label="What to find">
-        {content.allKinds.map((k) => (
-          <button key={k} aria-pressed={k === kind} onClick={() => setKind(k)}>
+        {kinds.map((k) => (
+          <button key={k} aria-pressed={k === kind} onClick={() => setPicked(k)}>
             {content.kinds[k].title}
           </button>
         ))}

@@ -111,6 +111,12 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
   await t.test("make a pack and add a mod", async () => {
     await button("New pack").click();
     await page.getByLabel("Name").fill("First pack");
+    // Only Forge was ever made for this one.
+    await page.getByLabel("Minecraft version").selectOption("1.12.2");
+    await page.getByText("Not made for 1.12.2").first().waitFor();
+    assert.ok(await page.getByRole("radio", { name: "Fabric" }).isDisabled());
+    assert.ok(await page.getByRole("radio", { name: "Forge", exact: false }).last().isChecked());
+    await page.screenshot({ path: join(screenshots, "new-pack.png") });
     await page.getByLabel("Minecraft version").selectOption("1.21.1");
     await button("Create pack").click();
     await page.getByRole("searchbox").fill("Mod Menu");
@@ -189,7 +195,13 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
   await t.test("export the pack, import it as a friend would, and delete that one", async () => {
     const file = join(shared, "First pack.mrpack");
+    const game = join(packs, id, "files");
+    writeFileSync(join(game, "options.txt"), "fov:0.5\nlastServer:play.example.com\n");
+    mkdirSync(join(game, "saves", "World"), { recursive: true });
+    writeFileSync(join(game, "saves", "World", "level.dat"), "my world");
     await button("Export").click();
+    assert.ok(await page.getByLabel("Game settings and keys").isChecked());
+    assert.ok(!(await page.getByLabel("Your worlds").isChecked()));
     await button("Modrinth pack").click();
     chooseFile(file);
     await page.getByText("First pack was exported").waitFor();
@@ -201,6 +213,9 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByText("First pack was imported").waitFor();
     const copy = readdirSync(packs).find((name) => name !== id);
     assert.deepEqual(modsIn(copy), modsIn(id));
+    assert.equal(readFileSync(join(packs, copy, "files", "options.txt"), "utf8"), "fov:0.5\n");
+    assert.ok(!existsSync(join(packs, copy, "files", "saves")));
+    rmSync(join(game, "saves"), { recursive: true });
     await page.screenshot({ path: join(screenshots, "imported.png") });
 
     await button("Delete").click();

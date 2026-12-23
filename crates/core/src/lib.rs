@@ -8,6 +8,7 @@ mod content;
 mod crash;
 mod curseforge;
 mod error;
+mod extras;
 mod game;
 mod handoff;
 mod jar;
@@ -35,6 +36,7 @@ mod versions;
 
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
+pub use extras::Extra;
 pub use game::{playing, stop};
 pub use handoff::{Launcher, can_close_launcher, close_launcher, open_launcher};
 pub use java::Java;

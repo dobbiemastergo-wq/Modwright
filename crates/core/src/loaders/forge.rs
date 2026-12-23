@@ -257,7 +257,7 @@ pub async fn install(
 }
 
 fn marker_text(pack: &Pack) -> String {
-    let loader = pack.loader.mrpack_key();
+    let loader = pack.loader.mrpack_key().unwrap_or_default();
     format!("{loader} {} {}", pack.minecraft, pack.loader_version)
 }
 
