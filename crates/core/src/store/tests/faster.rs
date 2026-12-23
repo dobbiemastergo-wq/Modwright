@@ -137,7 +137,8 @@ async fn live_makes_packs_faster() {
     for (loader, minecraft, expected) in [
         (Loader::Fabric, "1.21.1", &modern[..]),
         (Loader::NeoForge, "1.21.1", &modern[..]),
-        (Loader::Quilt, "1.21.1", &modern[..]),
+        // On Quilt, Dynamic FPS needs Quilted Fabric API, which stopped at 1.21.
+        (Loader::Quilt, "1.21.1", &modern[..6]),
         (Loader::Forge, "1.20.1", &["Embeddium", "FerriteCore"][..]),
     ] {
         let pack = store.create(&api, "Fast", minecraft, loader).await.unwrap();
