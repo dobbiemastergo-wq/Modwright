@@ -44,7 +44,7 @@ pub use error::{Error, Result};
 pub use extras::Extra;
 pub use game::{playing, stop};
 pub use halt::Stop;
-pub use handoff::{Launcher, can_close_launcher, close_launcher, open_launcher};
+pub use handoff::{Launcher, UnusedVersion, can_close_launcher, close_launcher, open_launcher};
 pub use java::Java;
 pub use join::Address;
 pub use kind::Kind;
@@ -62,10 +62,11 @@ pub use store::{
     AddOutcome, AddedFiles, Adding, Applied, Basics, ByHand, Change, ChangeKind, Claimed,
     Collected, Cover, Faster, Fate, Imported, LastRun, LeftOut, Listed, LogFile, LogKind, LogText,
     Missing, MoveReport, MovedMod, NewPack, NewPackSettings, NewerVersions, Origin, PackChange,
-    PackInfo, PackList, PackSettingsPage, PackVersion, PlayTime, PlayedWorld, RecentServer,
-    Removal, Risk, RunState, Screenshot, Server, SettingsCopy, ShaderMod, ShareCode, SharedPack,
-    Snapshot, Source, StartFrom, Store, Suggestion, Suspect, Switched, Trial, Unchecked, Update,
-    UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldInfo,
+    PackInfo, PackList, PackScreenshot, PackSettingsPage, PackVersion, PlayTime, PlayedWorld,
+    RecentServer, Removal, Risk, RunState, Screenshot, Server, SettingsCopy, ShaderMod, ShareCode,
+    SharedPack, Snapshot, Source, StartFrom, Store, StoredBackup, StoredPack, Suggestion, Suspect,
+    Switched, Trial, Unchecked, Update, UpdateReport, Waiting, WholeApplied, WholeChoices,
+    WholeReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.

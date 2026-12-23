@@ -32,3 +32,4 @@ dialog form p.careful { margin: 0; color: var(--careful); }
 .log-text .error { color: var(--danger); }
 .log-text .warning { color: var(--careful); }
 .log-text .skipped { color: var(--muted); }
+.heading .shots-pack { width: auto; max-width: 100%; }

@@ -22,6 +22,7 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 - **Your own server:** makes a zip that runs a Minecraft server for a pack, without the mods that only players need. It downloads the server from Mojang after you agree with Minecraft's EULA.
 - **Share codes:** a code holds the mod list itself, so sharing needs no server or account. Settings and mods that aren't on Modrinth are left out.
 - **Whole modpacks:** update a pack to a newer version from Modrinth or a friend while your worlds, settings and own mods stay. Compare your mods with a friend's and match them in one go.
+- **Storage:** see how much space each pack and backup takes, and delete old backups and loader versions that no pack uses.
 - **Skins:** a skin library with a 3D preview and a built-in editor. Import a file or copy the skin a player wears. You add the skin in the official launcher, until Packyard has its own sign-in.
 
 Packyard is only a launcher. In-game features such as a HUD come from the mods you install.

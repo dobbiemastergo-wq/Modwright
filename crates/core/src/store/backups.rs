@@ -133,7 +133,7 @@ fn put_back(
     swap.finish(pack)
 }
 
-fn list(folder: &Path) -> Result<Vec<Snapshot>> {
+pub(super) fn list(folder: &Path) -> Result<Vec<Snapshot>> {
     let mut all = Vec::new();
     for name in folders_in(&folder.join(BACKUPS))? {
         let info = fs::read(folder.join(BACKUPS).join(&name).join(INFO));

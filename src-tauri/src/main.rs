@@ -17,6 +17,7 @@ mod servers;
 mod settings;
 mod share;
 mod skins;
+mod storage;
 mod trying;
 mod updates;
 mod whole;
@@ -267,6 +268,11 @@ fn main() {
             share::share_pack,
             share::read_code,
             share::install_shared,
+            storage::storage,
+            storage::delete_backups,
+            storage::unused_versions,
+            storage::delete_versions,
+            storage::all_screenshots,
             faster::faster_mods,
             faster::add_faster_mods,
             trying::try_mod,

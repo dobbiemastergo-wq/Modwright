@@ -16,7 +16,29 @@ pub struct Screenshot {
     pub taken: u64,
 }
 
+/// A screenshot, with the pack it was taken in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PackScreenshot {
+    pub pack: String,
+    #[serde(flatten)]
+    pub screenshot: Screenshot,
+}
+
 impl Store {
+    /// The screenshots of every pack together, newest first.
+    pub fn all_screenshots(&self) -> Result<Vec<PackScreenshot>> {
+        let mut all = Vec::new();
+        for pack in self.list()?.packs {
+            let shots = self.screenshots(&pack.id)?.into_iter();
+            all.extend(shots.map(|screenshot| PackScreenshot {
+                pack: pack.id.clone(),
+                screenshot,
+            }));
+        }
+        all.sort_by_key(|s| std::cmp::Reverse(s.screenshot.taken));
+        Ok(all)
+    }
+
     /// Newest first.
     pub fn screenshots(&self, id: &str) -> Result<Vec<Screenshot>> {
         let mut all = Vec::new();

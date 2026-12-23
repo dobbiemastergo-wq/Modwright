@@ -11,6 +11,8 @@ import { Library } from "./Library";
 import { PackPage } from "./PackPage";
 import * as packFiles from "./packFilesApi";
 import { SettingsPage } from "./settings/SettingsPage";
+import { ScreenshotsPage } from "./storage/ScreenshotsPage";
+import { StoragePage } from "./storage/StoragePage";
 import { TrialQuestion, useTrials } from "./trying/Trials";
 import { UseCode } from "./UseCode";
 
@@ -28,7 +30,7 @@ export interface Notice {
 /** See `expectPack` in the app. */
 export type ExpectPack = () => (pack: api.Pack, notice: Notice) => Promise<void>;
 
-type Page = "packs" | "skins" | "settings";
+type Page = "packs" | "skins" | "screenshots" | "settings" | "storage";
 
 export function App() {
   const [packs, setPacks] = useState<api.Pack[] | null>(null);
@@ -149,7 +151,13 @@ export function App() {
           <button aria-pressed={page === "skins"} onClick={() => go("skins")}>
             Skins
           </button>
-          <button aria-pressed={page === "settings"} onClick={() => go("settings")}>
+          <button aria-pressed={page === "screenshots"} onClick={() => go("screenshots")}>
+            Screenshots
+          </button>
+          <button
+            aria-pressed={page === "settings" || page === "storage"}
+            onClick={() => go("settings")}
+          >
             Settings
           </button>
         </nav>
@@ -167,8 +175,12 @@ export function App() {
           <Suspense>
             <SkinsPage onNotice={setNotice} onError={fail} />
           </Suspense>
+        ) : page === "screenshots" ? (
+          <ScreenshotsPage packs={packs ?? []} onNotice={setNotice} onError={fail} />
+        ) : page === "storage" ? (
+          <StoragePage onBack={() => go("settings")} onNotice={setNotice} onError={fail} />
         ) : page === "settings" ? (
-          <SettingsPage onError={fail} />
+          <SettingsPage onStorage={() => go("storage")} onError={fail} />
         ) : open ? (
           <PackPage
             key={open.id}

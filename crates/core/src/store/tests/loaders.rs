@@ -28,7 +28,7 @@ impl World {
     }
 
     /// Quilt's server listing these versions, and having only the last one.
-    async fn quilt_builds(&self, versions: &[&str]) {
+    pub(super) async fn quilt_builds(&self, versions: &[&str]) {
         let builds = versions
             .iter()
             .map(|v| json!({ "loader": { "version": v } }));
@@ -72,7 +72,7 @@ impl World {
         (folder.clone(), Launcher::at(folder, true))
     }
 
-    async fn pack_for(&self, loader: Loader) -> Pack {
+    pub(super) async fn pack_for(&self, loader: Loader) -> Pack {
         let created = self.store.create(&self.api, "P", "1.21.1", loader);
         created.await.unwrap()
     }

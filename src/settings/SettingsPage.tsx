@@ -8,11 +8,14 @@ import { useSaved } from "./useSaved";
 const usualMemory = 4;
 
 /** What every pack uses, unless it has its own setting. */
-export function SettingsPage({ onError }: { onError: (error: unknown) => void }) {
+export function SettingsPage(props: {
+  onStorage: () => void;
+  onError: (error: unknown) => void;
+}) {
   const [page, setPage] = useSaved(
     api.appSettings,
     (next) => api.saveAppSettings(next.defaults),
-    onError,
+    props.onError,
   );
   if (!page) return null;
 
@@ -47,7 +50,12 @@ export function SettingsPage({ onError }: { onError: (error: unknown) => void })
             onChange={(java_args) => set({ java_args })}
           />
         </Setting>
-        <NewPacks onError={onError} />
+        <NewPacks onError={props.onError} />
+        <Setting title="Storage" text="See what takes up space, and delete old backups.">
+          <div className="buttons">
+            <button onClick={props.onStorage}>Open storage</button>
+          </div>
+        </Setting>
       </div>
     </>
   );
