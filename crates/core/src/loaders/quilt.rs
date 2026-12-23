@@ -1,13 +1,17 @@
 //! Quilt works like Fabric and runs most Fabric mods, but has its own version
 //! of Fabric API for Minecraft versions before 26.1.
 
-use serde::Deserialize;
+use std::cmp::Reverse;
 
-use crate::{Api, Loader, Pack, Result, Version};
+use serde::{Deserialize, de::IgnoredAny};
+
+use crate::{Api, Error, Loader, Pack, Result, Version};
 
 const FABRIC_API: &str = "P7dR8mSH";
 /// Quilted Fabric API, which contains Fabric API. A pack can't have both.
 const QUILTED_FABRIC_API: &str = "qvIfYCYJ";
+/// Quilt's server also lists versions it has no version file for.
+const PROFILE_TRIES: usize = 5;
 
 impl Api {
     pub(crate) async fn quilt_version(&self, minecraft: &str) -> Result<Option<String>> {
@@ -20,11 +24,26 @@ impl Api {
             version: String,
         }
         let url = format!("{}/versions/loader/{minecraft}", self.endpoints.quilt);
-        match self.get::<Vec<Entry>>(url, &[]).await {
-            Ok(builds) => Ok(newest(builds.into_iter().map(|b| b.loader.version))),
-            Err(error) if error.is_not_found() => Ok(None),
-            Err(error) => Err(error),
+        let builds: Vec<Entry> = match self.get(url, &[]).await {
+            Err(error) if error.is_not_found() => return Ok(None),
+            builds => builds?,
+        };
+        let builds = builds.into_iter().map(|b| b.loader.version).collect();
+        for version in best_first(builds).into_iter().take(PROFILE_TRIES) {
+            match self
+                .get::<IgnoredAny>(self.quilt_profile_url(minecraft, &version), &[])
+                .await
+            {
+                Err(error) if error.is_not_found() => {}
+                found => return found.map(|_| Some(version)),
+            }
         }
+        Ok(None)
+    }
+
+    fn quilt_profile_url(&self, minecraft: &str, loader: &str) -> String {
+        let quilt = &self.endpoints.quilt;
+        format!("{quilt}/versions/loader/{minecraft}/{loader}/profile/json")
     }
 
     /// The version file the official launcher needs to start Quilt.
@@ -33,22 +52,28 @@ impl Api {
         minecraft: &str,
         loader: &str,
     ) -> Result<serde_json::Value> {
-        let url = format!(
-            "{}/versions/loader/{minecraft}/{loader}/profile/json",
-            self.endpoints.quilt
-        );
-        self.get(url, &[]).await
+        let url = self.quilt_profile_url(minecraft, loader);
+        self.get(url, &[]).await.map_err(|error| {
+            if error.is_not_found() {
+                Error::msg(format!(
+                    "Quilt {loader} can't be downloaded for Minecraft {minecraft} right now"
+                ))
+            } else {
+                error
+            }
+        })
     }
 }
 
-/// The newest full release, or the newest beta if there is no full release.
-/// Quilt's server lists versions in no particular order.
-fn newest(versions: impl Iterator<Item = String>) -> Option<String> {
-    versions.max_by_key(|version| {
+/// Full releases from new to old, then betas. Quilt's server lists versions in no
+/// particular order.
+fn best_first(mut versions: Vec<String>) -> Vec<String> {
+    versions.sort_by_cached_key(|version| {
         let numbers = version.split(|c: char| !c.is_ascii_digit());
         let numbers: Vec<u32> = numbers.filter_map(|n| n.parse().ok()).collect();
-        (!version.contains('-'), numbers)
-    })
+        Reverse((!version.contains('-'), numbers))
+    });
+    versions
 }
 
 /// Whether having one of these projects in a pack means the other isn't needed.
@@ -71,18 +96,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn picks_the_newest_release_from_an_unordered_list() {
-        let pick = |all: &[&str]| newest(all.iter().map(|v| (*v).to_owned()));
-        let all = [
-            "0.9.0",
-            "0.30.0-beta.2",
-            "0.29.2",
-            "0.29.10",
-            "0.4.2+build.132",
-        ];
-        assert_eq!(pick(&all).as_deref(), Some("0.29.10"));
-        let betas = ["0.30.0-beta.2", "0.30.0-beta.10"];
-        assert_eq!(pick(&betas).as_deref(), Some("0.30.0-beta.10"));
-        assert_eq!(pick(&[]), None);
+    fn puts_an_unordered_list_in_order() {
+        let sorted = |all: &[&str]| best_first(all.iter().map(|v| (*v).to_owned()).collect());
+        assert_eq!(
+            sorted(&[
+                "0.9.0",
+                "0.30.0-beta.2",
+                "0.29.2",
+                "0.30.0-beta.10",
+                "0.29.10"
+            ]),
+            [
+                "0.29.10",
+                "0.29.2",
+                "0.9.0",
+                "0.30.0-beta.10",
+                "0.30.0-beta.2"
+            ]
+        );
+        assert_eq!(
+            sorted(&["0.4.2+build.9", "0.4.2+build.132"])[0],
+            "0.4.2+build.132"
+        );
     }
 }

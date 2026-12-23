@@ -27,6 +27,22 @@ impl World {
             .await;
     }
 
+    /// Quilt's server listing these versions, and having only the last one.
+    async fn quilt_builds(&self, versions: &[&str]) {
+        let builds = versions
+            .iter()
+            .map(|v| json!({ "loader": { "version": v } }));
+        let builds: Vec<Value> = builds.collect();
+        self.get("/quilt/versions/loader/1.21.1", json!(builds))
+            .await;
+        let version = versions.last().unwrap();
+        self.get(
+            &format!("/quilt/versions/loader/1.21.1/{version}/profile/json"),
+            json!({ "id": format!("quilt-loader-{version}-1.21.1"), "inheritsFrom": "1.21.1" }),
+        )
+        .await;
+    }
+
     async fn forge_builds(&self, minecraft: &str, full: &str) {
         self.get(
             "/forge/promotions_slim.json",
@@ -77,8 +93,8 @@ fn chosen_version(folder: &Path, pack: &Pack) -> String {
 #[tokio::test]
 async fn makes_and_plays_a_quilt_pack() {
     let w = World::new().await;
-    let builds = ["0.30.0-beta.1", "0.29.2", "0.29.10"].map(|v| json!({"loader": {"version": v}}));
-    w.get("/quilt/versions/loader/1.21.1", json!(builds)).await;
+    w.quilt_builds(&["0.30.0-beta.1", "0.29.2", "0.29.11", "0.29.10"])
+        .await;
     let pack = w.pack_for(Loader::Quilt).await;
     assert_eq!(pack.loader_version, "0.29.10");
     let old = w.store.create(&w.api, "P", "1.8.9", Loader::Quilt).await;
@@ -86,22 +102,21 @@ async fn makes_and_plays_a_quilt_pack() {
     assert_eq!(says, "Quilt doesn't support Minecraft 1.8.9");
 
     let id = "quilt-loader-0.29.10-1.21.1";
-    w.get(
-        "/quilt/versions/loader/1.21.1/0.29.10/profile/json",
-        json!({ "id": id, "inheritsFrom": "1.21.1" }),
-    )
-    .await;
     let (folder, launcher) = w.launcher();
     w.play(&launcher, &pack).await.unwrap();
     assert_eq!(chosen_version(&folder, &pack), id);
     assert!(folder.join(format!("versions/{id}/{id}.json")).is_file());
+
+    let mut other = pack.clone();
+    other.loader_version = "0.29.11".into();
+    let says = w.play(&launcher, &other).await.unwrap_err().to_string();
+    assert!(says.contains("can't be downloaded"), "{says}");
 }
 
 #[tokio::test]
 async fn gives_quilt_packs_its_own_fabric_api() {
     let w = World::new().await;
-    let builds = json!([{ "loader": { "version": "0.29.2" } }]);
-    w.get("/quilt/versions/loader/1.21.1", builds).await;
+    w.quilt_builds(&["0.29.2"]).await;
     let (fabric, quilted) = ("P7dR8mSH", "qvIfYCYJ");
     w.publish(fabric, json!([])).await;
     w.publish("a", json!([needs(fabric)])).await;
@@ -123,8 +138,7 @@ async fn gives_quilt_packs_its_own_fabric_api() {
     assert_eq!(mods(&added.pack), ["a", fabric, "b"]);
 
     let w = World::new().await;
-    let builds = json!([{ "loader": { "version": "0.29.2" } }]);
-    w.get("/quilt/versions/loader/1.21.1", builds).await;
+    w.quilt_builds(&["0.29.2"]).await;
     w.publish(fabric, json!([])).await;
     w.publish(quilted, json!([])).await;
     w.publish("a", json!([needs(fabric)])).await;
@@ -318,10 +332,43 @@ async fn refuses_a_forge_that_is_damaged_or_does_not_exist() {
     assert!(!folder.join("versions").exists());
 }
 
-/// Installs real versions of Forge and Quilt, old and new.
+type Try = (Loader, &'static str, Option<&'static str>);
+
+/// The newest Minecraft version a loader supports.
+const NEWEST: &str = "newest";
+
 #[tokio::test]
 #[ignore = "needs the internet"]
-async fn live_install_forge_and_quilt() {
+async fn live_install_quilt() {
+    let tries = [
+        (Loader::Quilt, "1.20.1", Some("Mod Menu")),
+        (Loader::Quilt, "1.21.1", Some("Mod Menu")),
+        (Loader::Quilt, NEWEST, None),
+    ];
+    live_install(&tries).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_install_forge() {
+    let tries = [
+        (Loader::Forge, "1.20.1", Some("Jade")),
+        (Loader::Forge, "1.21.1", None),
+        (Loader::Forge, NEWEST, None),
+    ];
+    live_install(&tries).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_install_old_forge() {
+    let old = ["1.7.10", "1.12.2", "1.16.5"];
+    live_install(&old.map(|minecraft| (Loader::Forge, minecraft, None))).await;
+}
+
+/// Installs real versions in the official launcher's folder, and checks that the
+/// launcher can get the rest.
+async fn live_install(tries: &[Try]) {
     let dir = TempDir::new().unwrap();
     let api = Api::new(Endpoints::default()).unwrap();
     let store = Store::open(dir.path().join("packs")).unwrap();
@@ -331,25 +378,16 @@ async fn live_install_forge_and_quilt() {
     let launcher = Launcher::at(folder.clone(), true);
     let http = reqwest::Client::new();
 
-    let mut tries = vec![
-        (Loader::Quilt, "1.20.1".to_owned(), Some("Sodium")),
-        (Loader::Quilt, "1.21.1".to_owned(), Some("Mod Menu")),
-        (Loader::Forge, "1.7.10".to_owned(), None),
-        (Loader::Forge, "1.12.2".to_owned(), None),
-        (Loader::Forge, "1.16.5".to_owned(), None),
-        (Loader::Forge, "1.20.1".to_owned(), Some("Jade")),
-        (Loader::Forge, "1.21.1".to_owned(), None),
-    ];
-    // The newest Minecraft version each of them supports.
-    for loader in [Loader::Forge, Loader::Quilt] {
-        for minecraft in api.minecraft_versions().await.unwrap() {
-            if api.loader_version(loader, &minecraft).await.is_ok() {
-                tries.push((loader, minecraft, None));
-                break;
+    for &(loader, minecraft, wanted) in tries {
+        let mut minecraft = minecraft.to_owned();
+        if minecraft == NEWEST {
+            for version in api.minecraft_versions().await.unwrap() {
+                if api.loader_version(loader, &version).await.is_ok() {
+                    minecraft = version;
+                    break;
+                }
             }
         }
-    }
-    for (loader, minecraft, wanted) in tries {
         let mut pack = store
             .create(&api, "Live", &minecraft, loader)
             .await
