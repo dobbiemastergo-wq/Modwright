@@ -176,7 +176,7 @@ function Report(props: {
   const [out, look, works] = [of("left_out"), of("needs_a_look"), of("works")];
   const total = out.length + look.length + works.length;
   const staying = total - out.length;
-  // Not every world has something of these mods in it, but Modwright can't tell.
+  // Not every world has something of these mods in it, but Packyard can't tell.
   const lost =
     hasWorlds && out.length > 0
       ? "Blocks and items from mods that are left out disappear from worlds."
@@ -231,7 +231,7 @@ function Report(props: {
         )}
         {lost && <p>{lost}</p>}
         <p>
-          Modwright backs up the pack{hasWorlds && " and its worlds"} first, so you can go back.
+          Packyard backs up the pack{hasWorlds && " and its worlds"} first, so you can go back.
         </p>
         <div className="buttons">
           <button onClick={() => setStep("look")}>Back</button>

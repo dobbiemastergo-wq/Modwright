@@ -437,7 +437,7 @@ async fn find_versions(api: &Api, before: &Pack, target: &Pack, game: &Path) -> 
             // Only the file itself can tell whether it works.
             mover.keep = true;
             mover.new = Some(mover.old.clone());
-            let text = "It isn't on Modrinth, so Modwright only went by what the file says.";
+            let text = "It isn't on Modrinth, so Packyard only went by what the file says.";
             mover.doubts.push(text.into());
         } else {
             mover.no_version = true;
@@ -636,7 +636,7 @@ impl<'a> Check<'a> {
                 continue;
             }
             if silent {
-                let text = "It doesn't say what it needs in a way Modwright can read, so it wasn't checked.";
+                let text = "It doesn't say what it needs in a way Packyard can read, so it wasn't checked.";
                 doubts.push((i, text.to_owned()));
             }
             // Files that are switched off can't cause trouble.
