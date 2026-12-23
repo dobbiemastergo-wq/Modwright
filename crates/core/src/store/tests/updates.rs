@@ -428,6 +428,12 @@ async fn checks_neoforge_mods_and_the_mods_inside_them() {
     for (rules, reason) in [
         (rule("neoforge", "required", "[21.1.60,)"), None),
         (rule("lib", "required", "[1.0,)"), None),
+        // NeoForge for 1.21.1 also takes mods made for 1.21.
+        (rule("minecraft", "required", "[1.21,1.21.1)"), None),
+        (
+            rule("minecraft", "required", "[1.21.2,)"),
+            Some("B needs Minecraft 1.21.2 or newer. This pack would have 1.21.1."),
+        ),
         (rule("missing", "optional", "[1.0,)"), None),
         (
             rule("neoforge", "required", "[21.1.90,)"),
@@ -668,6 +674,8 @@ async fn live_update_an_old_pack() {
         println!("  already broken: {:?}", report.already_broken);
         println!("  not checked: {:?}", report.unchecked);
         assert!(!report.updates.is_empty());
+        // These mods are known to work together, so anything found is a mistake.
+        assert_eq!(report.already_broken, [""; 0]);
         let usable: Vec<String> = report
             .updates
             .iter()

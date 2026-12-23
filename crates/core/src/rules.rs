@@ -123,6 +123,9 @@ impl Setup<'_> {
             }
             Loader::Forge => built_in("forge", "Forge", version),
         }
+        for (id, title, version) in self.stand_ins() {
+            built_in(id, title, Some(version));
+        }
         for file in &self.installed {
             for m in file.mods.iter().flat_map(|m| m.iter()) {
                 let ids = std::iter::once(&m.id).chain(&m.provides);
@@ -136,6 +139,32 @@ impl Setup<'_> {
             }
         }
         map
+    }
+
+    /// Older versions that count as present too. When a small Minecraft update broke
+    /// next to nothing, NeoForge and Forge also accept mods made for the version
+    /// before it. This is the list in their `VersionSupportMatrix`.
+    fn stand_ins(&self) -> &'static [(&'static str, &'static str, &'static str)] {
+        match (self.loader, self.minecraft) {
+            (Loader::NeoForge, "1.21.1") => &[
+                ("minecraft", "Minecraft", "1.21"),
+                ("neoforge", "NeoForge", "21.0.166"),
+            ],
+            (Loader::NeoForge, "1.21.8") => &[
+                ("minecraft", "Minecraft", "1.21.7"),
+                ("neoforge", "NeoForge", "21.7.26-beta"),
+            ],
+            (Loader::Forge, "1.21.1") => &[
+                ("minecraft", "Minecraft", "1.21"),
+                ("forge", "Forge", "51.0.33"),
+            ],
+            (Loader::Forge, "1.20.1") => &[("forge", "Forge", "47.1.79")],
+            (Loader::Forge, "1.19.2") => &[
+                ("minecraft", "Minecraft", "1.19.1"),
+                ("forge", "Forge", "42.0.9"),
+            ],
+            _ => &[],
+        }
     }
 
     /// Which copy of each mod is used when there are several: the newest.
