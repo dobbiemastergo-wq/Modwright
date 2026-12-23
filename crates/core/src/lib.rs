@@ -5,6 +5,7 @@
 mod api;
 mod crash;
 mod error;
+mod game;
 mod handoff;
 mod jar;
 mod model;
@@ -17,6 +18,7 @@ mod versions;
 
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
+pub use game::{playing, stop};
 pub use handoff::{Launcher, open_launcher};
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use store::{

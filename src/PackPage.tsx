@@ -5,6 +5,7 @@ import { Cover } from "./Cover";
 import { FindMods } from "./FindMods";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
+import { PlayButton } from "./PlayButton";
 import { Confirm, Icon } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
 
@@ -15,38 +16,6 @@ function neededBy(pack: api.Pack, file: api.PackFile) {
     ((d.project_id !== null && d.project_id === file.project_id) ||
       (d.version_id !== null && d.version_id === file.version_id));
   return pack.files.filter((f) => f.path !== file.path && f.dependencies.some(needs));
-}
-
-/** Hands the pack to the official launcher. Used here and on the library page. */
-export function PlayButton(props: {
-  pack: api.Pack;
-  onNotice: (notice: Notice) => void;
-  onError: (error: unknown) => void;
-}) {
-  const { pack } = props;
-  const [starting, setStarting] = useState(false);
-
-  async function play() {
-    setStarting(true);
-    try {
-      await api.play(pack.id);
-      props.onNotice({
-        text: `The Minecraft Launcher is opening. Pick ${pack.name} next to its Play button, then press Play.`,
-        stay: true,
-      });
-    } catch (error) {
-      props.onError(error);
-    } finally {
-      setStarting(false);
-    }
-  }
-
-  return (
-    <button className="primary big" disabled={starting} onClick={() => void play()}>
-      <Glyph name="play" />
-      {starting ? "Getting ready…" : "Play"}
-    </button>
-  );
 }
 
 export function PackPage(props: {

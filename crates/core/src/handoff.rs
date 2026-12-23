@@ -32,6 +32,7 @@ pub struct Launcher {
     folder: PathBuf,
     /// Folders the launcher may have downloaded Java to.
     java: Vec<PathBuf>,
+    installed: bool,
 }
 
 impl Launcher {
@@ -41,22 +42,33 @@ impl Launcher {
             .ok_or_else(|| Error::msg("Playing only works on Windows for now"))?;
         let folder = data.join(".minecraft");
         let mut java = vec![folder.join("runtime")];
+        let mut installed = false;
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             let package = Path::new(&local).join("Packages").join(STORE_PACKAGE);
+            installed = package.is_dir();
             java.push(package.join("LocalCache/Local/runtime"));
         }
-        if let Some(installed) = classic_folder() {
-            java.push(installed.join("runtime"));
+        if let Some(classic) = classic_folder() {
+            installed = true;
+            java.push(classic.join("runtime"));
         }
         java.extend(std::env::var_os("JAVA_HOME").map(PathBuf::from));
-        Ok(Self { folder, java })
+        Ok(Self {
+            folder,
+            java,
+            installed,
+        })
     }
 
     #[cfg(test)]
-    pub fn at(folder: PathBuf) -> Self {
+    pub fn at(folder: PathBuf, installed: bool) -> Self {
         let java = std::env::var_os("JAVA_HOME").map(PathBuf::from);
         let java = java.into_iter().collect();
-        Self { folder, java }
+        Self {
+            folder,
+            java,
+            installed,
+        }
     }
 
     /// Adds the pack to the launcher, or updates it if it is already there, and
@@ -69,9 +81,12 @@ impl Launcher {
         }
         let lists = self.lists();
         if lists.is_empty() {
-            return Err(Error::msg(
-                "The Minecraft Launcher wasn't found. Install it, open it once and sign in, then try again.",
-            ));
+            // The launcher makes its list the first time it is used.
+            return Err(Error::msg(if self.installed {
+                "The Minecraft Launcher hasn't been set up yet. Open it, sign in, close it, then press Play here again."
+            } else {
+                "The Minecraft Launcher isn't installed. Get it from minecraft.net/download, open it, sign in, close it, then press Play here again."
+            }));
         }
         let version = match pack.loader {
             Loader::Fabric => self.install_fabric(api, pack).await?,
