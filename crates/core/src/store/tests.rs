@@ -446,9 +446,12 @@ async fn hands_a_pack_to_the_official_launcher() {
     .await;
     let folder = w.dir.path().join(".minecraft");
     fs::create_dir(&folder).unwrap();
-    let launcher = Launcher::at(folder.clone());
-    let missing = launcher.add(&w.api, &pack, &game).await.unwrap_err();
-    assert!(missing.to_string().contains("wasn't found"));
+    for (installed, says) in [(false, "isn't installed"), (true, "hasn't been set up")] {
+        let launcher = Launcher::at(folder.clone(), installed);
+        let error = launcher.add(&w.api, &pack, &game).await.unwrap_err();
+        assert!(error.to_string().contains(says), "{error}");
+    }
+    let launcher = Launcher::at(folder.clone(), true);
 
     let list = folder.join("launcher_profiles_microsoft_store.json");
     let before = json!({ "profiles": { "mine": { "name": "Mine" } }, "settings": { "a": 1 } });
@@ -521,7 +524,7 @@ async fn live_make_share_and_import_a_pack() {
         let list = folder.join("launcher_profiles.json");
         fs::write(&list, r#"{"profiles":{}}"#).unwrap();
         let game = store.game_folder(&pack.id).unwrap();
-        Launcher::at(folder.clone())
+        Launcher::at(folder.clone(), true)
             .add(&api, &pack, &game)
             .await
             .unwrap();
