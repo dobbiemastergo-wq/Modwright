@@ -15,7 +15,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
     Address, Api, Error, Java, LaunchOptions, Loader, Pack, Result, java, join, loaders::forge,
-    paths::safe_file_name,
+    paths::safe_file_name, settings::is_automatic,
 };
 
 /// The website and Microsoft Store editions each keep their own list.
@@ -327,6 +327,10 @@ fn add_profile(
         };
         set("javaDir", options.java.as_ref().map(|path| json!(path)));
         set("resolution", options.window.map(|window| json!(window)));
+    }
+    // An amount of memory that Modwright chose earlier grows with the pack.
+    if profile["javaArgs"].as_str().is_some_and(is_automatic) {
+        profile["javaArgs"] = json!(options.java_args);
     }
     profile["name"] = json!(pack.name);
     profile["gameDir"] = json!(game);

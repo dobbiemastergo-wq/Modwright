@@ -6,6 +6,7 @@ mod modpacks;
 mod pack_files;
 mod servers;
 mod settings;
+mod share;
 mod skins;
 mod updates;
 
@@ -194,6 +195,9 @@ fn main() {
             settings::remove_pack_picture,
             settings::list_javas,
             settings::choose_java,
+            share::share_pack,
+            share::read_code,
+            share::install_shared,
             app_update::find_app_update,
             app_update::install_app_update,
         ])

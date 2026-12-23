@@ -153,6 +153,14 @@ pub(crate) fn java_args(memory: u32, extra: &str) -> String {
     args
 }
 
+/// Whether these are exactly what Modwright writes when nothing is set.
+pub(crate) fn is_automatic(args: &str) -> bool {
+    let memory = args.strip_prefix("-Xmx").and_then(|a| a.split_once('G'));
+    memory
+        .and_then(|(gb, _)| gb.parse().ok())
+        .is_some_and(|gb| args == java_args(gb, ""))
+}
+
 /// What is known about the memory on this PC, in GB.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct MemoryAdvice {
@@ -246,6 +254,10 @@ mod tests {
             assert!(check_java_args(good).is_ok(), "{good}");
         }
         assert_eq!(java_args(4, " "), "-Xmx4G -XX:+UseG1GC");
+        assert!(is_automatic("-Xmx4G -XX:+UseG1GC"));
+        for theirs in ["", "-Xmx8G", "-Xmx4G -XX:+UseG1GC -Da=b", "-Xmx4096M"] {
+            assert!(!is_automatic(theirs), "{theirs}");
+        }
         assert_eq!(java_args(4, "-XX:+UseZGC"), "-Xmx4G -XX:+UseZGC");
         assert_eq!(java_args(6, "-Xss2M"), "-Xmx6G -XX:+UseG1GC -Xss2M");
     }

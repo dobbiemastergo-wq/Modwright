@@ -25,6 +25,7 @@ mod players;
 mod resolve;
 mod rules;
 mod settings;
+mod share_code;
 mod skins;
 mod store;
 mod versions;
@@ -42,8 +43,8 @@ pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, PackList, PackSettingsPage,
-    RecentServer, Risk, RunState, Server, Snapshot, Store, Suspect, Unchecked, Update,
-    UpdateReport,
+    RecentServer, Risk, RunState, Server, ShareCode, SharedPack, Snapshot, Store, Suspect,
+    Unchecked, Update, UpdateReport,
 };
 
 /// Called with (files finished, files in total) while downloads run.

@@ -10,6 +10,7 @@ import { MissingFiles } from "./MissingFiles";
 import { PlayButton } from "./PlayButton";
 import { PackServers } from "./servers/Servers";
 import { PackSettings } from "./settings/PackSettings";
+import { SharePack } from "./SharePack";
 import { Confirm, Icon } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
 
@@ -31,9 +32,12 @@ export function PackPage(props: {
   onError: (error: unknown) => void;
 }) {
   const { pack } = props;
-  const [tab, setTab] = useState<"mods" | "find" | "updates" | "servers" | "settings">(pack.files.length ? "mods" : "find");
+  const [tab, setTab] = useState<"mods" | "find" | "updates" | "servers" | "settings">(
+    pack.files.length ? "mods" : "find",
+  );
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const updates = useUpdates(props);
 
@@ -80,6 +84,10 @@ export function PackPage(props: {
             <button className="quiet big" onClick={() => setDeleting(true)}>
               Delete
             </button>
+            <button className="big" onClick={() => setSharing(true)}>
+              <Glyph name="share" />
+              Share
+            </button>
             <ExportPack pack={pack} onNotice={props.onNotice} onError={props.onError} />
             <PlayButton pack={pack} onNotice={props.onNotice} onError={props.onError} />
           </div>
@@ -122,6 +130,7 @@ export function PackPage(props: {
         <FindMods
           pack={pack}
           onChange={props.onChange}
+          onRemove={setRemoving}
           onNotice={props.onNotice}
           onError={props.onError}
         />
@@ -153,6 +162,7 @@ export function PackPage(props: {
       )}
 
       <GoBack updates={updates} />
+      {sharing && <SharePack pack={pack} onClose={() => setSharing(false)} />}
       {removing && (
         <Confirm
           title={`Remove ${removing.title}?`}

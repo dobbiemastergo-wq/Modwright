@@ -18,6 +18,7 @@ mod last_run;
 mod modpacks;
 mod servers;
 mod settings;
+mod share;
 mod updates;
 
 pub use backups::{Change, Snapshot};
@@ -26,6 +27,7 @@ pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
 pub use servers::{RecentServer, Server};
 pub use settings::PackSettingsPage;
+pub use share::{ShareCode, SharedPack};
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
 
 const PARALLEL_DOWNLOADS: usize = 6;

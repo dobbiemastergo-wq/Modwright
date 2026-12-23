@@ -3,12 +3,13 @@ import * as api from "./api";
 import "./findPacks.css";
 import { Glyph } from "./icons";
 import * as packsApi from "./packsApi";
-import { Icon, Progress } from "./ui";
+import { Icon, RowProgress } from "./ui";
 
 const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 /** Runs one thing at a time that ends in a new pack. */
 type Run = (label: string, key: string, work: Work) => void;
+type Busy = { label: string; key: string; step: api.Step | null } | null;
 type Work = (onStep: (step: api.Step) => void) => Promise<api.Pack>;
 
 export function FindPacks(props: {
@@ -19,9 +20,7 @@ export function FindPacks(props: {
   const { onError } = props;
   const [tab, setTab] = useState<"modrinth" | "app">("modrinth");
   const [appPacks, setAppPacks] = useState<packsApi.AppPack[]>([]);
-  const [busy, setBusy] = useState<{ label: string; key: string; step: api.Step | null } | null>(
-    null,
-  );
+  const [busy, setBusy] = useState<Busy>(null);
 
   useEffect(() => {
     packsApi.modrinthAppPacks().then(setAppPacks, onError);
@@ -52,18 +51,17 @@ export function FindPacks(props: {
           </button>
         )}
       </div>
-      {busy && <Progress label={busy.label} step={busy.step} />}
       {/* Kept while the other tab shows, so the search is still there after a look around. */}
       <div hidden={tab !== "modrinth"}>
-        <OnModrinth busy={busy?.key ?? null} run={run} onError={onError} />
+        <OnModrinth busy={busy} run={run} onError={onError} />
       </div>
-      {tab === "app" && <FromApp packs={appPacks} busy={busy?.key ?? null} run={run} />}
+      {tab === "app" && <FromApp packs={appPacks} busy={busy} run={run} />}
     </>
   );
 }
 
 function OnModrinth(props: {
-  busy: string | null;
+  busy: Busy;
   run: Run;
   onError: (error: unknown) => void;
 }) {
@@ -145,9 +143,13 @@ function OnModrinth(props: {
             <div className="what">
               <strong>{hit.title}</strong>
               <span className="description">{hit.description}</span>
-              <span>
-                {hit.author} · {count.format(hit.downloads)} downloads
-              </span>
+              {props.busy?.key === hit.project_id ? (
+                <RowProgress label={props.busy.label} step={props.busy.step} />
+              ) : (
+                <span>
+                  {hit.author} · {count.format(hit.downloads)} downloads
+                </span>
+              )}
             </div>
             <button
               className="primary"
@@ -159,7 +161,7 @@ function OnModrinth(props: {
                 )
               }
             >
-              {props.busy === hit.project_id ? "Installing…" : "Install"}
+              {props.busy?.key === hit.project_id ? "Installing…" : "Install"}
             </button>
           </li>
         ))}
@@ -173,7 +175,7 @@ function OnModrinth(props: {
   );
 }
 
-function FromApp(props: { packs: packsApi.AppPack[]; busy: string | null; run: Run }) {
+function FromApp(props: { packs: packsApi.AppPack[]; busy: Busy; run: Run }) {
   return (
     <>
       <p className="none">
@@ -186,11 +188,15 @@ function FromApp(props: { packs: packsApi.AppPack[]; busy: string | null; run: R
             <Icon url={null} title={pack.name} />
             <div className="what">
               <strong>{pack.name}</strong>
-              <span>
-                {pack.loader ? api.loaderNames[pack.loader] : "Minecraft"} {pack.minecraft}
-                {/* Packs can share a name, but never a folder. */}
-                {pack.folder !== pack.name && ` · folder ${pack.folder}`}
-              </span>
+              {props.busy?.key === pack.folder ? (
+                <RowProgress label={props.busy.label} step={props.busy.step} />
+              ) : (
+                <span>
+                  {pack.loader ? api.loaderNames[pack.loader] : "Minecraft"} {pack.minecraft}
+                  {/* Packs can share a name, but never a folder. */}
+                  {pack.folder !== pack.name && ` · folder ${pack.folder}`}
+                </span>
+              )}
             </div>
             {pack.loader ? (
               <button
@@ -203,7 +209,7 @@ function FromApp(props: { packs: packsApi.AppPack[]; busy: string | null; run: R
                   )
                 }
               >
-                {props.busy === pack.folder ? "Copying…" : "Copy"}
+                {props.busy?.key === pack.folder ? "Copying…" : "Copy"}
               </button>
             ) : (
               <span className="no-loader">No mod loader</span>
