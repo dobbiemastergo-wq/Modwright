@@ -1,5 +1,15 @@
+import type { Notice } from "./App";
 import { loaderNames, type Pack, type Step } from "./api";
-import { Art, Progress } from "./ui";
+import { Cover } from "./Cover";
+import { Glyph } from "./icons";
+import { lastPack } from "./lastPack";
+import { PlayButton } from "./PackPage";
+import { Progress } from "./ui";
+
+function describe(pack: Pack) {
+  const mods = pack.files.length === 1 ? "1 mod" : `${pack.files.length} mods`;
+  return `${loaderNames[pack.loader]} ${pack.minecraft}, ${mods}`;
+}
 
 export function Library(props: {
   packs: Pack[];
@@ -7,45 +17,79 @@ export function Library(props: {
   onOpen: (id: string) => void;
   onCreate: () => void;
   onImport: () => void;
+  onNotice: (notice: Notice) => void;
+  onError: (error: unknown) => void;
 }) {
+  const { packs } = props;
+  const recent = lastPack();
+  const featured = packs.find((pack) => pack.id === recent) ?? packs[0];
+  const others = packs.filter((pack) => pack !== featured);
+
   const buttons = (
     <div className="buttons">
       <button onClick={props.onImport} disabled={props.importing !== null}>
+        <Glyph name="import" />
         Import a pack
       </button>
-      <button className="primary" onClick={props.onCreate}>
+      <button className={featured ? "" : "primary"} onClick={props.onCreate}>
+        <Glyph name="plus" />
         New pack
       </button>
     </div>
   );
+  const progress = props.importing && (
+    <Progress label="Importing the pack" step={props.importing.step} />
+  );
+
+  if (!featured) {
+    return (
+      <>
+        {progress}
+        <section className="feature">
+          <Cover id="first pack" />
+          <div className="feature-body">
+            <div>
+              <h1>No packs yet</h1>
+              <p>Start a new one, or import a .mrpack file from Modrinth or a friend.</p>
+            </div>
+            {buttons}
+          </div>
+        </section>
+      </>
+    );
+  }
 
   return (
     <>
-      <div className="heading">
-        <h1>Your packs</h1>
-        {props.packs.length > 0 && buttons}
-      </div>
-      {props.importing && <Progress label="Importing the pack" step={props.importing.step} />}
-      {props.packs.length === 0 ? (
-        <div className="empty">
-          <h2>No packs yet</h2>
-          <p>Start a new one, or import a .mrpack file from Modrinth or a friend.</p>
-          {buttons}
-        </div>
-      ) : (
-        <div className="grid">
-          {props.packs.map((pack) => (
-            <button key={pack.id} className="card" onClick={() => props.onOpen(pack.id)}>
-              <Art id={pack.id} name={pack.name} size="large" />
-              <strong>{pack.name}</strong>
-              <span>
-                {loaderNames[pack.loader]} {pack.minecraft}
-              </span>
-              <span>{pack.files.length === 1 ? "1 mod" : `${pack.files.length} mods`}</span>
+      <section className="feature">
+        <Cover id={featured.id} />
+        <div className="feature-body">
+          <div>
+            <h1>{featured.name}</h1>
+            <p>{describe(featured)}</p>
+          </div>
+          <div className="buttons">
+            <button className="big" onClick={() => props.onOpen(featured.id)}>
+              Open pack
             </button>
-          ))}
+            <PlayButton pack={featured} onNotice={props.onNotice} onError={props.onError} />
+          </div>
         </div>
-      )}
+      </section>
+      <div className="heading">
+        <h2>{others.length ? "Your other packs" : "Add another pack"}</h2>
+        {buttons}
+      </div>
+      {progress}
+      <div className="grid">
+        {others.map((pack) => (
+          <button key={pack.id} className="card" onClick={() => props.onOpen(pack.id)}>
+            <Cover id={pack.id} />
+            <strong>{pack.name}</strong>
+            <span>{describe(pack)}</span>
+          </button>
+        ))}
+      </div>
     </>
   );
 }

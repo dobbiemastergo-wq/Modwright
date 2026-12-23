@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
-import { Icon, Progress } from "./ui";
+import { Glyph } from "./icons";
+import { Icon, Progress, Status } from "./ui";
 
 const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
@@ -73,14 +74,16 @@ export function FindMods(props: {
 
   return (
     <>
-      <input
-        className="search"
-        type="search"
-        aria-label="Search mods"
-        placeholder={`Search ${api.loaderNames[loader]} mods for ${minecraft} on Modrinth`}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
+      <div className="search">
+        <Glyph name="search" />
+        <input
+          type="search"
+          aria-label="Search mods"
+          placeholder={`Search ${api.loaderNames[loader]} mods for ${minecraft} on Modrinth`}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </div>
       {adding && <Progress label={`Adding ${adding.title}`} step={adding.step} />}
       {page?.hits.length === 0 && !searching && (
         <p className="none">No mods found for this Minecraft version and loader.</p>
@@ -97,7 +100,7 @@ export function FindMods(props: {
               </span>
             </div>
             {have.has(hit.project_id) ? (
-              <span className="added">Added</span>
+              <Status kind="safe" text="In your pack" />
             ) : (
               <button
                 className="primary"

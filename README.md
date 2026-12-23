@@ -37,3 +37,5 @@ Packs are kept in the `Modwright` folder in your user folder.
 [GNU General Public License, version 3](LICENSE).
 
 Modwright is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.
+
+The interface uses the [Rubik](https://github.com/googlefonts/rubik) typeface, under the SIL Open Font License 1.1.

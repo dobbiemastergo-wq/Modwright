@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
+import { Cover } from "./Cover";
 import { FindMods } from "./FindMods";
-import { Art, Confirm, Icon } from "./ui";
+import { Glyph } from "./icons";
+import { rememberPack } from "./lastPack";
+import { Confirm, Icon } from "./ui";
 
 /** Files in the pack that say they can't work without this one. */
 function neededBy(pack: api.Pack, file: api.PackFile) {
@@ -11,6 +14,38 @@ function neededBy(pack: api.Pack, file: api.PackFile) {
     ((d.project_id !== null && d.project_id === file.project_id) ||
       (d.version_id !== null && d.version_id === file.version_id));
   return pack.files.filter((f) => f.path !== file.path && f.dependencies.some(needs));
+}
+
+/** Hands the pack to the official launcher. Used here and on the library page. */
+export function PlayButton(props: {
+  pack: api.Pack;
+  onNotice: (notice: Notice) => void;
+  onError: (error: unknown) => void;
+}) {
+  const { pack } = props;
+  const [starting, setStarting] = useState(false);
+
+  async function play() {
+    setStarting(true);
+    try {
+      await api.play(pack.id);
+      props.onNotice({
+        text: `The Minecraft Launcher is opening. Pick ${pack.name} next to its Play button, then press Play.`,
+        stay: true,
+      });
+    } catch (error) {
+      props.onError(error);
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  return (
+    <button className="primary big" disabled={starting} onClick={() => void play()}>
+      <Glyph name="play" />
+      {starting ? "Getting ready…" : "Play"}
+    </button>
+  );
 }
 
 export function PackPage(props: {
@@ -26,7 +61,8 @@ export function PackPage(props: {
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [starting, setStarting] = useState(false);
+
+  useEffect(() => rememberPack(pack.id), [pack.id]);
 
   async function remove(file: api.PackFile) {
     setRemoving(null);
@@ -35,21 +71,6 @@ export function PackPage(props: {
       props.onNotice({ text: `${file.title} was moved to the Recycle Bin` });
     } catch (error) {
       props.onError(error);
-    }
-  }
-
-  async function play() {
-    setStarting(true);
-    try {
-      await api.play(pack.id);
-      props.onNotice({
-        text: `The Minecraft Launcher is opening. Pick ${pack.name} next to its Play button, then press Play.`,
-        stay: true,
-      });
-    } catch (error) {
-      props.onError(error);
-    } finally {
-      setStarting(false);
     }
   }
 
@@ -79,28 +100,30 @@ export function PackPage(props: {
   return (
     <>
       <button className="quiet back" onClick={props.onBack}>
-        ← Your packs
+        <Glyph name="back" />
+        Your packs
       </button>
-      <div className="pack-head">
-        <Art id={pack.id} name={pack.name} size="small" />
-        <div>
-          <h1>{pack.name}</h1>
-          <p>
-            Minecraft {pack.minecraft} · {api.loaderNames[pack.loader]} {pack.loader_version}
-          </p>
+      <section className="feature compact">
+        <Cover id={pack.id} />
+        <div className="feature-body">
+          <div>
+            <h1>{pack.name}</h1>
+            <p>
+              Minecraft {pack.minecraft} · {api.loaderNames[pack.loader]} {pack.loader_version}
+            </p>
+          </div>
+          <div className="buttons">
+            <button className="quiet big" onClick={() => setDeleting(true)}>
+              Delete
+            </button>
+            <button className="big" onClick={() => void exportPack()} disabled={exporting}>
+              <Glyph name="export" />
+              {exporting ? "Exporting…" : "Export"}
+            </button>
+            <PlayButton pack={pack} onNotice={props.onNotice} onError={props.onError} />
+          </div>
         </div>
-        <div className="buttons">
-          <button className="quiet" onClick={() => setDeleting(true)}>
-            Delete
-          </button>
-          <button onClick={() => void exportPack()} disabled={exporting}>
-            {exporting ? "Exporting…" : "Export"}
-          </button>
-          <button className="primary" disabled={starting} onClick={() => void play()}>
-            {starting ? "Getting ready…" : "Play"}
-          </button>
-        </div>
-      </div>
+      </section>
 
       <div className="tabs">
         <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>
