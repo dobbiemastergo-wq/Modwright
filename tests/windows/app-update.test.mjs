@@ -16,6 +16,7 @@ import { chromium } from "playwright-core";
 assert.ok(process.env.CI, "This test changes the PC it runs on. Run it on a build machine.");
 
 const PORT = 9333;
+const POLICY = "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
 const NEW = process.env.NEW;
 const exe = join(process.env.LOCALAPPDATA, "Modwright", "modwright.exe");
 const keepsake = join(homedir(), "Modwright", "packs", "keepsake.txt");
@@ -52,12 +53,11 @@ const running = () =>
 const updateButton = () => page.getByRole("button", { name: "Update Modwright", exact: true });
 
 async function open() {
-  app = spawn(exe, {
-    env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
-    },
-  });
+  app = spawn(exe, { stdio: "ignore" });
+  await connect();
+}
+
+async function connect() {
   browser = await until("the app to open", () =>
     chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null),
   );
@@ -73,12 +73,19 @@ before(async () => {
   const setup = readdirSync("old").find((name) => name.endsWith("-setup.exe"));
   execFileSync(join("old", setup), ["/S"]);
   assert.notEqual(installedVersion(), NEW);
+  // Lets the test control the window. Build machines run everything as an
+  // administrator, and then WebView2 ignores the environment variable for this.
+  execFileSync("reg", [
+    ...["add", POLICY, "/v", "modwright.exe", "/f"],
+    ...["/d", `--remote-debugging-port=${PORT}`],
+  ]);
 });
 
 after(async () => {
   await page?.screenshot({ path: join(screenshots, "update-end.png") }).catch(() => {});
   await browser?.close().catch(() => {});
-  app?.kill();
+  powershell("Get-Process modwright -ErrorAction SilentlyContinue | Stop-Process -Force");
+  execFileSync("reg", ["delete", POLICY, "/v", "modwright.exe", "/f"]);
   server.closeAllConnections();
   server.close();
 });
@@ -111,9 +118,12 @@ test("Modwright updates itself", async (t) => {
       const now = running();
       return now && now !== old && now;
     });
-    await sleep(5000);
+    await browser.close();
+    await connect();
+    await page.getByRole("button", { name: "New pack", exact: true }).waitFor();
+    await sleep(3000);
     assert.equal(running(), id, "the new version stays open");
+    assert.equal(await updateButton().count(), 0, "there is nothing newer");
     assert.equal(readFileSync(keepsake, "utf8"), "still here");
-    execFileSync("taskkill", ["/F", "/PID", id]);
   });
 });
