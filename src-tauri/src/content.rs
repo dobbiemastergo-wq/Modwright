@@ -38,6 +38,18 @@ pub async fn add_content(
         version,
         ..Wanted::new(kind, &project)
     };
+    add(&app, &id, wanted, with_shader_mod, false, progress).await
+}
+
+/// Adds something, on trial or not. Only the last part of it changes the pack.
+pub async fn add(
+    app: &App<'_>,
+    id: &str,
+    wanted: Wanted,
+    with_shader_mod: bool,
+    on_trial: bool,
+    progress: Channel<Step>,
+) -> Result<AddOutcome> {
     let store = app.store.lock().await.clone();
     let report = reporter(progress.clone());
     let work = async {
@@ -46,7 +58,7 @@ pub async fn add_content(
             let ready = store
                 .prepare_add(
                     &app.api,
-                    &id,
+                    id,
                     wanted.clone(),
                     with_shader_mod,
                     adding,
@@ -54,9 +66,16 @@ pub async fn add_content(
                 )
                 .await?;
             // Only this part changes the pack, and it can't be stopped halfway.
-            if let Some(added) = app.store.lock().await.finish_add(&ready)? {
+            let store = app.store.lock().await;
+            let added = if on_trial {
+                store.finish_try(&ready)?
+            } else {
+                store.finish_add(&ready)?
+            };
+            if let Some(added) = added {
                 return Ok(added);
             }
+            drop(store);
             adding = Some(ready);
         }
     };

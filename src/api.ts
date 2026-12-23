@@ -91,7 +91,6 @@ export const closeLauncher = () => invoke<void>("close_launcher");
 /** Ids of the packs whose game is running. */
 export const playing = () => invoke<string[]>("playing");
 export const stop = (id: string) => invoke<void>("stop", { id });
-export const removeFile = (id: string, path: string) => invoke<Pack>("remove_file", { id, path });
 /** Looks for a newer Packyard and downloads it. */
 export const findAppUpdate = () =>
   invoke<{ version: string; notes: string | null } | null>("find_app_update");

@@ -156,14 +156,26 @@ function Results(props: Props & { kind: content.Kind }) {
                   Remove
                 </button>
               ) : (
-                <button
-                  className="primary"
-                  aria-label={`Add ${hit.title}`}
-                  disabled={busy}
-                  onClick={() => void start(hit)}
-                >
-                  {busy ? "Adding…" : "Add"}
-                </button>
+                <>
+                  {kind === "mod" && (
+                    <button
+                      className="try"
+                      aria-label={`Try ${hit.title}`}
+                      disabled={busy}
+                      onClick={() => void start(hit, true)}
+                    >
+                      Try
+                    </button>
+                  )}
+                  <button
+                    className="primary"
+                    aria-label={`Add ${hit.title}`}
+                    disabled={busy}
+                    onClick={() => void start(hit)}
+                  >
+                    {busy ? "Adding…" : "Add"}
+                  </button>
+                </>
               )}
             </li>
           );

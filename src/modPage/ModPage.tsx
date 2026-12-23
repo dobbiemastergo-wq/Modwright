@@ -165,17 +165,31 @@ export function ModPage(props: {
               Remove
             </button>
           ) : (
-            <button
-              className="primary big"
-              disabled={working || versions?.length === 0}
-              onClick={() => {
-                setChosen(null);
-                void start({ project_id: project, title, icon_url: viewing.icon_url });
-              }}
-            >
-              <Glyph name="plus" />
-              {isAdding ? "Adding…" : "Add to pack"}
-            </button>
+            <>
+              {kind === "mod" && (
+                <button
+                  className="big"
+                  disabled={working || versions?.length === 0}
+                  onClick={() => {
+                    setChosen(null);
+                    void start({ project_id: project, title, icon_url: viewing.icon_url }, true);
+                  }}
+                >
+                  Try it
+                </button>
+              )}
+              <button
+                className="primary big"
+                disabled={working || versions?.length === 0}
+                onClick={() => {
+                  setChosen(null);
+                  void start({ project_id: project, title, icon_url: viewing.icon_url });
+                }}
+              >
+                <Glyph name="plus" />
+                {isAdding ? "Adding…" : "Add to pack"}
+              </button>
+            </>
           )}
         </div>
         {file && (

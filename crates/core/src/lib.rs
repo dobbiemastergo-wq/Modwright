@@ -61,10 +61,10 @@ pub use store::{
     AddOutcome, AddedFiles, Adding, Applied, Basics, ByHand, Change, ChangeKind, Claimed,
     Collected, Cover, Faster, Fate, Imported, LastRun, LeftOut, Listed, LogFile, LogKind, LogText,
     Missing, MoveReport, MovedMod, NewPack, NewerVersions, Origin, PackChange, PackInfo, PackList,
-    PackSettingsPage, PackVersion, PlayTime, RecentServer, Risk, RunState, Screenshot, Server,
-    ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store, Suggestion, Suspect, Switched,
-    Unchecked, Update, UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup,
-    WorldInfo,
+    PackSettingsPage, PackVersion, PlayTime, PlayedWorld, RecentServer, Removal, Risk, RunState,
+    Screenshot, Server, ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store, Suggestion,
+    Suspect, Switched, Trial, Unchecked, Update, UpdateReport, Waiting, WholeApplied, WholeChoices,
+    WholeReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.

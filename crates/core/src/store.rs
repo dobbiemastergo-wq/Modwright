@@ -27,11 +27,14 @@ mod modpacks;
 mod moving;
 mod origin;
 mod play_time;
+mod removing;
 mod screenshots;
 mod servers;
 mod settings;
 mod share;
+mod since;
 mod switching;
+mod trying;
 mod updates;
 mod whole;
 mod worlds;
@@ -49,11 +52,13 @@ pub use merge::{ChangeKind, PackChange};
 pub use moving::{Fate, MoveReport, MovedMod};
 pub use origin::{Origin, Source};
 pub use play_time::PlayTime;
+pub use removing::{PlayedWorld, Removal};
 pub use screenshots::Screenshot;
 pub use servers::{RecentServer, Server};
 pub use settings::{Cover, PackSettingsPage};
 pub use share::{ShareCode, SharedPack};
 pub use switching::Switched;
+pub use trying::Trial;
 pub use updates::{
     Applied, Faster, LeftOut, Risk, Suggestion, Unchecked, Update, UpdateReport, Waiting,
 };
@@ -238,9 +243,13 @@ fn read_pack(folder: &Path) -> Result<Pack> {
 
 /// Writes to a second file first, so a crash can't leave half a `pack.json`.
 fn write_pack(folder: &Path, pack: &Pack) -> Result<()> {
+    let before = read_pack(folder).ok();
     let temp = folder.join("pack.json.tmp");
     fs::write(&temp, serde_json::to_vec_pretty(pack)?)?;
-    Ok(fs::rename(temp, folder.join("pack.json"))?)
+    fs::rename(temp, folder.join("pack.json"))?;
+    // Without this the pack still works. There may be a warning too many later.
+    let _ = since::note(folder, before.as_ref(), pack);
+    Ok(())
 }
 
 #[cfg(not(test))]

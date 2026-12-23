@@ -31,9 +31,9 @@ pub struct AddOutcome {
 
 /// Downloaded files that aren't in the pack yet. They are deleted with this.
 pub struct Adding {
-    project: String,
+    pub(super) project: String,
     /// The pack that this was worked out for.
-    before: Pack,
+    pub(super) before: Pack,
     files: Vec<PackFile>,
     /// Places in the pack of files that have to be switched on.
     switch_on: Vec<usize>,

@@ -5,6 +5,7 @@ import * as content from "./contentApi";
 import { downloads, useJobs } from "./downloads/downloads";
 import { isActive } from "./downloads/queue";
 import { ShaderQuestion } from "./ShaderQuestion";
+import { tryMod } from "./trying/api";
 
 /** Where to switch something on in the game, which only the player can do. */
 const inGame: Record<content.Kind, string | null> = {
@@ -39,8 +40,9 @@ export function useAddContent(props: {
     shaderMod: content.ShaderMod;
   } | null>(null);
 
-  async function start(wanted: Wanted) {
-    if (kind !== "shader") return add(wanted, false);
+  /** On trial, the player is asked to keep or undo it after playing. Only for mods. */
+  async function start(wanted: Wanted, onTrial = false) {
+    if (kind !== "shader") return add(wanted, false, onTrial);
     setChecking(wanted.project_id);
     try {
       const shaderMod = await content.shaderMod(id);
@@ -53,20 +55,23 @@ export function useAddContent(props: {
     }
   }
 
-  function add(wanted: Wanted, withShaderMod: boolean) {
+  function add(wanted: Wanted, withShaderMod: boolean, onTrial = false) {
     const { project_id, title, version, icon_url } = wanted;
     setAsking(null);
     downloads.run({
-      label: `Adding ${title}`,
+      label: `${onTrial ? "Trying" : "Adding"} ${title}`,
       pack,
       icon: icon_url,
       key: `add ${project_id}`,
       work: (onStep) =>
-        content.addContent(id, kind, project_id, version ?? null, withShaderMod, onStep),
+        onTrial
+          ? tryMod(id, project_id, onStep)
+          : content.addContent(id, kind, project_id, version ?? null, withShaderMod, onStep),
       done: (result) => {
         props.onChange(result.pack);
         const also = result.also_added.length ? `, with ${result.also_added.join(" and ")}` : "";
         const text = [`Added ${title}${also}.`, ...result.notes, inGame[kind]];
+        if (onTrial) text.push("Play the pack, then choose if you keep it.");
         props.onNotice({ text: text.filter(Boolean).join(" ") });
       },
     });

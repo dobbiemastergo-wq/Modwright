@@ -118,12 +118,12 @@ pub(super) fn java_crash_details() -> String {
     "Java itself crashed. That is often caused by the graphics driver or too little memory.".into()
 }
 
-fn changed_since(path: &Path, since: SystemTime) -> bool {
+pub(super) fn changed_since(path: &Path, since: SystemTime) -> bool {
     let changed = fs::metadata(path).and_then(|m| m.modified());
     changed.is_ok_and(|time| time >= since)
 }
 
-fn newest(folder: &Path, start: &str, end: &str, since: SystemTime) -> Option<PathBuf> {
+pub(super) fn newest(folder: &Path, start: &str, end: &str, since: SystemTime) -> Option<PathBuf> {
     let entries = fs::read_dir(folder).ok()?;
     let fits = |path: &PathBuf| {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -135,7 +135,7 @@ fn newest(folder: &Path, start: &str, end: &str, since: SystemTime) -> Option<Pa
         .max_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
 }
 
-fn read_text(path: &Path) -> Result<String> {
+pub(super) fn read_text(path: &Path) -> Result<String> {
     let mut data = Vec::new();
     File::open(path)?
         .take(MAX_LOG_BYTES)

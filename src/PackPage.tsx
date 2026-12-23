@@ -3,7 +3,6 @@ import type { ExpectPack, Notice } from "./App";
 import * as api from "./api";
 import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
-import { neededBy } from "./contentApi";
 import { downloads } from "./downloads/downloads";
 import { ExportPack } from "./ExportPack";
 import { DropFiles } from "./files/DropFiles";
@@ -20,12 +19,15 @@ import { PlayButton } from "./PlayButton";
 import { PackServers } from "./servers/Servers";
 import { PackSettings } from "./settings/PackSettings";
 import { SharePack } from "./SharePack";
+import { RemoveFile } from "./trying/RemoveFile";
+import { PackTrials, type Trials } from "./trying/Trials";
 import { Confirm } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
 import { WholePack } from "./whole/WholePack";
 
 export function PackPage(props: {
   pack: api.Pack;
+  trials: Trials;
   onChange: (pack: api.Pack) => void;
   onBack: () => void;
   onDeleted: () => void;
@@ -58,16 +60,6 @@ export function PackPage(props: {
 
   useEffect(() => rememberPack(pack.id), [pack.id]);
 
-  async function remove(file: api.PackFile) {
-    setRemoving(null);
-    try {
-      props.onChange(await api.removeFile(pack.id, file.path));
-      props.onNotice({ text: `${file.title} was moved to the Recycle Bin` });
-    } catch (error) {
-      props.onError(error);
-    }
-  }
-
   async function deletePack() {
     setDeleting(false);
     try {
@@ -78,8 +70,6 @@ export function PackPage(props: {
       props.onError(error);
     }
   }
-
-  const dependents = removing ? neededBy(pack, removing).map((f) => f.title) : [];
 
   return (
     // The rest is hidden behind a mod's page, not gone, so a search is still there afterwards.
@@ -131,6 +121,7 @@ export function PackPage(props: {
       </section>
 
       <CrashReport updates={updates} />
+      <PackTrials pack={pack} trials={props.trials} />
       <MissingFiles
         pack={pack}
         onChange={props.onChange}
@@ -219,15 +210,12 @@ export function PackPage(props: {
       <GoBack pack={pack} updates={updates} />
       {sharing && <SharePack pack={pack} onClose={() => setSharing(false)} />}
       {removing && (
-        <Confirm
-          title={`Remove ${removing.title}?`}
-          text={
-            dependents.length
-              ? `${dependents.join(", ")} won't work without it.`
-              : "Nothing else in this pack says it needs it."
-          }
-          action="Remove"
-          onConfirm={() => void remove(removing)}
+        <RemoveFile
+          pack={pack}
+          file={removing}
+          onChange={props.onChange}
+          onNotice={props.onNotice}
+          onError={props.onError}
           onClose={() => setRemoving(null)}
         />
       )}

@@ -11,6 +11,7 @@ import { Library } from "./Library";
 import { PackPage } from "./PackPage";
 import * as packFiles from "./packFilesApi";
 import { SettingsPage } from "./settings/SettingsPage";
+import { TrialQuestion, useTrials } from "./trying/Trials";
 import { UseCode } from "./UseCode";
 
 // The 3D parts are large, so they load when someone opens this page.
@@ -131,6 +132,7 @@ export function App() {
     setFinding(false);
   }
 
+  const trials = useTrials(packs, fail);
   const open = packs?.find((p) => p.id === openId);
 
   return (
@@ -171,6 +173,7 @@ export function App() {
           <PackPage
             key={open.id}
             pack={open}
+            trials={trials}
             onChange={update}
             onBack={() => setOpenId(null)}
             onDeleted={() => {
@@ -218,6 +221,15 @@ export function App() {
       )}
       {usingCode && (
         <UseCode onClose={() => setUsingCode(false)} expectPack={expectPack} />
+      )}
+      {packs && (
+        <TrialQuestion
+          packs={packs}
+          trials={trials}
+          onChange={update}
+          onNotice={setNotice}
+          onError={fail}
+        />
       )}
       {notice && (
         <div className={`notice ${notice.bad ? "bad" : ""}`} role={notice.bad ? "alert" : "status"}>
