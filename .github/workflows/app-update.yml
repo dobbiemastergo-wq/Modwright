@@ -32,23 +32,24 @@ jobs:
         shell: bash
     env:
       NEW: 99.0.0
-      # Two builds, so skip the slow step that only makes the program smaller.
-      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - uses: actions/cache@v4
+      - name: Look up the Rust version
+        id: rust
+        run: echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # The libraries that build.yml compiled for the app on main.
+      - uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
             target
-          key: update-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            update-${{ runner.os }}-
-            cargo-${{ runner.os }}-
+          key: app-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: app-${{ steps.rust.outputs.version }}-
       - run: npm ci
       - name: Make a key for this run only, the way RELEASING.md does
         shell: pwsh
