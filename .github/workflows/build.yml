@@ -1,9 +1,14 @@
+# A pull request gets the fast checks. The slow tests, here and in app-update.yml,
+# need the "full tests" label, main, or the Run workflow button. Nothing goes into
+# main without them: add the label to the pull request that is about to be merged.
 name: Build
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,8 +18,56 @@ concurrency:
   # On main, let a running build finish, so quick merges can't keep it from ever passing.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+env:
+  CARGO_INCREMENTAL: 0
+
+# Two machines side by side. Each keeps its own cache of compiled libraries,
+# which only main saves: every branch can read main's, and none push it out.
 jobs:
-  windows:
+  code:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # Test failures still name the file and line.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Look up the Rust version
+        id: rust
+        shell: bash
+        run: echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: code-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          # Not on main, so that old libraries don't pile up in what it saves.
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('code-{0}-', steps.rust.outputs.version) || '' }}
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: Test against the real Modrinth and mod loader services
+        if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full tests')
+        run: cargo test --workspace --locked -- --ignored --nocapture live
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  app:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full tests')
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -23,23 +76,25 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Look up the Rust version
+        id: rust
+        shell: bash
+        run: echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
         id: cache
         with:
           path: |
             ~/.cargo/registry
             target
-          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-
+          key: app-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('app-{0}-', steps.rust.outputs.version) || '' }}
       - run: npm ci
-      - run: npm run build
-      - run: npm test
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-      - name: Test against the real Modrinth and mod loader services
-        run: cargo test --locked -p modwright-core -- --ignored --nocapture live
-      - run: npx tauri build
+      - name: Build the installer
+        shell: bash
+        run: |
+          # The cache can hold an installer from an earlier build, with another name.
+          rm -rf target/release/bundle
+          npx tauri build
       - uses: actions/upload-artifact@v4
         with:
           name: Modwright-installer
@@ -48,7 +103,7 @@ jobs:
       # Saved before the last test, so a failure there doesn't make the next
       # build start from nothing.
       - uses: actions/cache/save@v4
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry
