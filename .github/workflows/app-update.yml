@@ -1,30 +1,24 @@
 # Installs an older Modwright on Windows and lets it update itself to a newer one.
 name: Update test
 
+# build.yml explains when.
 on:
   pull_request:
-    paths:
-      - .github/workflows/app-update.yml
-      - .github/workflows/release.yml
-      - scripts/*
-      - Cargo.lock
-      - package-lock.json
-      - src-tauri/*
-      - src-tauri/src/main.rs
-      - src-tauri/src/app_update.rs
-      - src/App.tsx
-      - src/AppUpdate.tsx
-      - tests/windows/app-update.*
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   windows:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full tests')
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -34,21 +28,24 @@ jobs:
       NEW: 99.0.0
       # Two builds, so skip the slow step that only makes the program smaller.
       CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - uses: actions/cache@v4
+      - name: Look up the Rust version
+        id: rust
+        run: echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: cache
         with:
           path: |
             ~/.cargo/registry
             target
-          key: update-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            update-${{ runner.os }}-
-            cargo-${{ runner.os }}-
+          key: update-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('update-{0}-', steps.rust.outputs.version) || '' }}
       - run: npm ci
       - name: Make a key for this run only, the way RELEASING.md does
         shell: pwsh
@@ -67,6 +64,13 @@ jobs:
           mv target/release/bundle/nsis old
           build "{\"version\":\"$NEW\",\"plugins\":{\"updater\":{\"pubkey\":\"$PUBLIC_KEY\"}}}"
           NOTES="Made for the update test." node scripts/latest-json.mjs "$NEW" "$PUBLIC_KEY" http://127.0.0.1:9444
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - run: node --test tests/windows/app-update.test.mjs
         timeout-minutes: 6
       - uses: actions/upload-artifact@v4
