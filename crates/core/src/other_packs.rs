@@ -109,6 +109,7 @@ fn new_pack(name: &str, minecraft: String, loader: Loader, loader_version: Strin
         loader,
         loader_version,
         files: Vec::new(),
+        origin: None,
     }
 }
 

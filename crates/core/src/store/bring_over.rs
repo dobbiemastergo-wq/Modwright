@@ -54,6 +54,7 @@ impl Store {
             loader,
             loader_version,
             files: known.into_iter().map(|(file, _)| file).collect(),
+            origin: None,
         };
 
         let temp = self.temp()?;

@@ -19,6 +19,7 @@ mod exporting;
 mod importing;
 mod loaders;
 mod modpacks;
+mod origin;
 mod share;
 mod updates;
 
