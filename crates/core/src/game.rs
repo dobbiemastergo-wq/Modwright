@@ -63,14 +63,34 @@ fn pack_of(game: &Path) -> Option<String> {
     (in_packs && Uuid::try_parse(id).is_ok()).then(|| id.to_owned())
 }
 
+/// Sends every window of the game the message that clicking its X sends. The
+/// `taskkill` command does the same on paper, but doesn't reach Java's windows.
 #[cfg(windows)]
 fn ask_to_close(pid: Pid) -> Result<()> {
-    use std::os::windows::process::CommandExt;
-    // Without /F this only sends the window a request to close.
-    std::process::Command::new("taskkill")
-        .args(["/PID", &pid.to_string()])
-        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-        .output()?;
+    use windows_sys::{
+        Win32::{
+            Foundation::{HWND, LPARAM},
+            UI::WindowsAndMessaging::{
+                EnumWindows, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
+            },
+        },
+        core::BOOL,
+    };
+
+    unsafe extern "system" fn close_if_theirs(window: HWND, pid: LPARAM) -> BOOL {
+        let mut owner = 0;
+        // SAFETY: Windows passes a valid window, and `owner` outlives the call.
+        unsafe {
+            GetWindowThreadProcessId(window, &mut owner);
+            if owner as LPARAM == pid && IsWindowVisible(window) != 0 {
+                PostMessageW(window, WM_CLOSE, 0, 0);
+            }
+        }
+        1 // Go on to the next window.
+    }
+
+    // SAFETY: the callback has the right signature and only uses its arguments.
+    unsafe { EnumWindows(Some(close_if_theirs), pid.as_u32() as LPARAM) };
     Ok(())
 }
 
