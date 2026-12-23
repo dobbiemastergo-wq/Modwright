@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -37,7 +38,7 @@ const skins = join(homedir(), "Modwright", "skins");
 const screenshots = "test-screenshots";
 const shared = mkdtempSync(join(tmpdir(), "modwright-"));
 
-let app, browser, page, game;
+let app, browser, page, game, launcher;
 
 async function until(what, check, seconds = 60) {
   for (let i = 0; i < seconds * 2; i++) {
@@ -98,6 +99,7 @@ before(async () => {
 after(async () => {
   await page?.screenshot({ path: join(screenshots, "end.png") }).catch(() => {});
   game?.kill();
+  launcher?.kill();
   await browser?.close();
   app?.kill();
   execFileSync("reg", ["delete", POLICY, "/v", "modwright.exe", "/f"]);
@@ -258,6 +260,31 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(existsSync(join(minecraft, "versions", version, `${version}.json`)));
   });
 
+  await t.test("close the official launcher when it is in the way", async () => {
+    // Windows goes by the name of the program.
+    const java = join(process.env.JAVA_HOME, "bin");
+    const program = join(java, "MinecraftLauncher.exe");
+    copyFileSync(join(java, "java.exe"), program);
+    launcher = spawn(program, ["tests/windows/FakeGame.java"]);
+    const closed = new Promise((resolve) => launcher.once("exit", resolve));
+    await sleep(5000); // Its window opens a moment after the program starts.
+    await button("Play").click();
+    const question = page.getByRole("dialog", { name: "Close the Minecraft Launcher?" });
+    await question.waitFor();
+    await page.screenshot({ path: join(screenshots, "close-launcher.png") });
+    await question.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(launcher.exitCode, null, "it stays open until the player agrees");
+    const before = entries()[`modwright-${id}`].lastUsed;
+
+    await button("Play").click();
+    await button("Close it and play").click();
+    assert.equal(await closed, 0, "the launcher closed by itself and wasn't killed");
+    await until("the pack to be handed over", () => {
+      return entries()[`modwright-${id}`].lastUsed !== before;
+    });
+    await button("Play").waitFor();
+  });
+
   await t.test("show Playing, and stop the game", async () => {
     const { gameDir } = entries()[`modwright-${id}`];
     game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir]);
@@ -278,6 +305,11 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Updates").click();
     await button("Back up now").click();
     await page.getByText("Close Minecraft first", { exact: false }).waitFor();
+    const mods = modsIn(id);
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await button("Stop").waitFor();
+    assert.deepEqual(modsIn(id), mods);
 
     await button("Stop").click();
     await button("Play").waitFor();
@@ -389,6 +421,21 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Skins").click();
     await button("Test skin").waitFor();
     assert.ok(entries()[`modwright-${id}`]);
+  });
+
+  await t.test("show the open window when Modwright is opened again", async () => {
+    const work = join(packs, ".tmp-unfinished");
+    mkdirSync(work);
+    const second = spawn(join(installed, "modwright.exe"));
+    const code = await Promise.race([
+      new Promise((resolve) => second.once("exit", resolve)),
+      sleep(20_000, "still open"),
+    ]);
+    second.kill();
+    assert.equal(code, 0);
+    assert.ok(existsSync(work), "unfinished work of the first window is left alone");
+    rmSync(work, { recursive: true });
+    assert.equal(app.exitCode, null);
   });
 
   await t.test("install a modpack from Modrinth", async () => {

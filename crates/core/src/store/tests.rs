@@ -297,6 +297,98 @@ async fn refuses_a_download_with_the_wrong_contents() {
     w.assert_tidy();
 }
 
+/// Gives these answers one by one, and hangs up after each.
+fn answer(answers: Vec<&'static str>) -> String {
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", server.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for answer in answers {
+            let (mut client, _) = server.accept().unwrap();
+            let _ = std::io::Read::read(&mut client, &mut [0; 4096]);
+            client.write_all(answer.as_bytes()).unwrap();
+        }
+    });
+    address
+}
+
+const HALF: &str = "HTTP/1.1 200 OK\r\ncontent-length: 8\r\nconnection: close\r\n\r\njar";
+const WHOLE: &str = "HTTP/1.1 200 OK\r\ncontent-length: 8\r\nconnection: close\r\n\r\njar of a";
+
+#[tokio::test]
+async fn starts_a_download_over_when_the_connection_is_lost() {
+    let w = World::new().await;
+    w.publish("a", json!([])).await;
+    w.titles(&["a"]).await;
+    let pack = w.pack().await;
+    let mut file = w.add(&pack, "a").await.unwrap().pack.files.remove(0);
+    let to = w.dir.path().join("a.jar");
+
+    file.url = answer(vec![HALF, HALF, WHOLE]);
+    w.api.download(&file, &to).await.unwrap();
+    assert_eq!(fs::read_to_string(&to).unwrap(), "jar of a");
+    let body = w.api.fetch(w.api.http.get(answer(vec![HALF, WHOLE])));
+    assert_eq!(body.await.unwrap(), b"jar of a");
+
+    file.url = answer(vec![HALF; 3]);
+    let error = w.api.download(&file, &to).await.unwrap_err().to_string();
+    assert!(error.contains("lost halfway"), "{error}");
+}
+
+#[tokio::test]
+async fn only_blames_the_internet_when_that_can_be_it() {
+    let w = World::new().await;
+    for (at, status, body) in [("/broken", 500, "{}"), ("/odd", 200, "<html>")] {
+        Mock::given(path(at))
+            .respond_with(ResponseTemplate::new(status).set_body_string(body))
+            .mount(&w.server)
+            .await;
+    }
+    let here = w.server.uri();
+    for (url, says) in [
+        (format!("{here}/gone"), "doesn't have this"),
+        (format!("{here}/broken"), "a problem of its own"),
+        (format!("{here}/odd"), "doesn't understand"),
+        ("http://127.0.0.1:1/".into(), "Check your internet"),
+    ] {
+        let error = w.api.get::<Value>(url, &[]).await.unwrap_err().to_string();
+        assert!(error.contains(says), "{error}");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn leaves_a_pack_alone_while_its_game_runs() {
+    let w = World::new().await;
+    w.publish("a", json!([])).await;
+    w.publish("b", json!([])).await;
+    w.titles(&["a", "b"]).await;
+    let pack = w.pack().await;
+    let pack = w.add(&pack, "a").await.unwrap().pack;
+    let mut game = std::process::Command::new("sh")
+        .args(["-c", "read wait; true", "sh", "--gameDir"])
+        .arg(w.store.game_folder(&pack.id).unwrap())
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    while !crate::playing().contains(&pack.id) {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let refused = [
+        w.store.delete(&pack.id).unwrap_err(),
+        w.store.remove_file(&pack.id, "mods/a.jar").unwrap_err(),
+        w.add(&pack, "b").await.unwrap_err(),
+    ];
+    for error in refused {
+        assert!(error.to_string().contains("Close Minecraft first"));
+    }
+    assert_eq!(w.store.get(&pack.id).unwrap(), pack);
+    assert!(w.file(&pack, "mods/a.jar").exists());
+
+    game.kill().unwrap();
+    game.wait().unwrap();
+    w.store.delete(&pack.id).unwrap();
+}
+
 #[tokio::test]
 async fn prefers_releases_over_newer_betas() {
     let w = World::new().await;
@@ -486,6 +578,12 @@ async fn hands_a_pack_to_the_official_launcher() {
     fs::write(&list, edited.to_string()).unwrap();
     launcher.add(&w.api, &pack, &game).await.unwrap();
     assert_eq!(read()["profiles"][&key]["javaArgs"], "-Xmx8G");
+
+    // Playing again needs no server, unless a crash left half a version file.
+    w.server.reset().await;
+    launcher.add(&w.api, &pack, &game).await.unwrap();
+    fs::write(folder.join(format!("versions/{id}/{id}.json")), "{").unwrap();
+    assert!(launcher.add(&w.api, &pack, &game).await.is_err());
 
     launcher.remove(&pack.id).unwrap();
     assert_eq!(read(), before);

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use reqwest::{Client, Response, StatusCode};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{Arms, Error, Result, skins::LARGEST_PNG};
 
@@ -64,6 +64,10 @@ struct Metadata {
     model: Option<String>,
 }
 
+async fn json<T: DeserializeOwned>(response: Response) -> Result<T> {
+    serde_json::from_slice(&response.bytes().await?).map_err(Error::BadReply)
+}
+
 impl Players {
     pub fn new() -> Result<Self> {
         Ok(Self {
@@ -92,9 +96,9 @@ impl Players {
         }
 
         let found = self.get(&self.names, name).await?;
-        let player: Player = found.ok_or_else(unknown)?.json().await?;
+        let player: Player = json(found.ok_or_else(unknown)?).await?;
         let found = self.get(&self.profiles, &player.id).await?;
-        let profile: Profile = found.ok_or_else(unknown)?.json().await?;
+        let profile: Profile = json(found.ok_or_else(unknown)?).await?;
 
         let unreadable = || Error::msg("Mojang's answer about this player couldn't be understood");
         let textures = profile.properties.iter().find(|p| p.name == "textures");

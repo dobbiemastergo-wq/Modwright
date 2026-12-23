@@ -130,7 +130,7 @@ impl Store {
 
     /// Moves a pack to the Recycle Bin.
     pub fn delete(&self, id: &str) -> Result<()> {
-        discard(&self.folder(id)?)
+        discard(&self.ready(id)?)
     }
 
     /// Adds a mod and everything it needs. Either all of it is added or nothing.
@@ -141,7 +141,7 @@ impl Store {
         project: &str,
         progress: Progress<'_>,
     ) -> Result<AddOutcome> {
-        let folder = self.folder(id)?;
+        let folder = self.ready(id)?;
         let mut pack = read_pack(&folder)?;
         let plan = resolve::plan_add(api, &pack, project).await?;
         let game = folder.join("files");
@@ -156,6 +156,8 @@ impl Store {
 
         let temp = self.temp()?;
         download_all(api, &plan.files, &temp.path, progress).await?;
+        // The game may have been started while the download ran.
+        self.ready(id)?;
         let also_added = plan.files.iter().filter(|f| f.automatic);
         let also_added = also_added.map(|f| f.title.clone()).collect();
         pack.files.extend(plan.files.iter().cloned());
@@ -186,7 +188,7 @@ impl Store {
 
     /// Takes a file out of the pack and moves it to the Recycle Bin.
     pub fn remove_file(&self, id: &str, path: &str) -> Result<Pack> {
-        let folder = self.folder(id)?;
+        let folder = self.ready(id)?;
         let mut pack = read_pack(&folder)?;
         let index = pack
             .files

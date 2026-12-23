@@ -20,7 +20,7 @@ use uuid::Uuid;
 use zip::ZipArchive;
 
 use crate::{
-    Api, Error, Pack, Result,
+    Api, Error, Loader, Pack, Result,
     api::hash_file,
     paths::{safe_file_name, safe_relative},
 };
@@ -64,11 +64,12 @@ impl Api {
     }
 
     /// Downloads Forge's installer and checks it against the published hash.
-    async fn forge_installer(&self, version: &str, to: &Path) -> Result<()> {
-        let url = format!(
-            "{}/net/minecraftforge/forge/{version}/forge-{version}-installer.jar",
-            self.endpoints.forge_files
-        );
+    async fn forge_installer(&self, loader: Loader, version: &str, to: &Path) -> Result<()> {
+        let folder = match loader {
+            Loader::NeoForge => format!("{}/net/neoforged", self.endpoints.neoforge_files),
+            _ => format!("{}/net/minecraftforge", self.endpoints.forge_files),
+        };
+        let url = format!("{folder}/forge/{version}/forge-{version}-installer.jar");
         // Older builds don't have the stronger hashes.
         let mut published = None;
         for kind in ["sha512", "sha256", "sha1"] {
@@ -83,7 +84,7 @@ impl Api {
         }
         let (kind, expected) = published
             .ok_or_else(|| Error::msg(format!("Forge {version} has no installer to download")))?;
-        let jar = self.send(self.http.get(&url)).await?.bytes().await?;
+        let jar = self.fetch(self.http.get(&url)).await?;
         let actual = match kind {
             "sha512" => hex::encode(Sha512::digest(&jar)),
             "sha256" => hex::encode(Sha256::digest(&jar)),
@@ -106,7 +107,7 @@ impl Api {
         } else {
             url.replacen("http://", "https://", 1)
         };
-        let body = self.send(self.http.get(url)).await?.bytes().await?;
+        let body = self.fetch(self.http.get(url)).await?;
         if !hex::encode(Sha1::digest(&body)).eq_ignore_ascii_case(sha1) {
             return Err(Error::msg(
                 "A file Forge needs was damaged on the way. Try again.",
@@ -215,7 +216,7 @@ pub fn build_number<'a>(minecraft: &str, version: &'a str) -> &'a str {
     rest.and_then(|r| r.strip_prefix('-')).unwrap_or(version)
 }
 
-/// Installs the pack's Forge into `.minecraft` and returns the name the launcher
+/// Installs the pack's Forge, or the first NeoForge, into `.minecraft` and returns the name the launcher
 /// knows it by.
 pub async fn install(
     api: &Api,
@@ -227,12 +228,20 @@ pub async fn install(
     if let Some(id) = installed(folder, &marker_text(pack))? {
         return Ok(id);
     }
-    let full = api.forge_full_version(&pack.minecraft, build).await?;
+    let full = match pack.loader {
+        Loader::NeoForge => format!(
+            "{}-{}",
+            pack.minecraft,
+            build_number(&pack.minecraft, build)
+        ),
+        _ => api.forge_full_version(&pack.minecraft, build).await?,
+    };
     let temp = std::env::temp_dir().join(format!("modwright-{}", Uuid::new_v4()));
     fs::create_dir(&temp)?;
     let result = async {
         let jar = temp.join("forge-installer.jar");
-        api.forge_installer(safe_file_name(&full)?, &jar).await?;
+        api.forge_installer(pack.loader, safe_file_name(&full)?, &jar)
+            .await?;
         let installer = Installer {
             api,
             pack,
@@ -248,7 +257,8 @@ pub async fn install(
 }
 
 fn marker_text(pack: &Pack) -> String {
-    format!("forge {} {}", pack.minecraft, pack.loader_version)
+    let loader = pack.loader.mrpack_key();
+    format!("{loader} {} {}", pack.minecraft, pack.loader_version)
 }
 
 /// The launcher's name for a Forge that was installed before. It can't be
