@@ -153,7 +153,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.screenshot({ path: join(screenshots, "share.png") });
     const clipboard = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"]);
     assert.equal(clipboard.toString().trim(), code);
-    await button("Close").click();
+    // The message about the last deleted or imported pack has a Close button too.
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
     await button("Your packs").click();
     await button("Use a code").click();
