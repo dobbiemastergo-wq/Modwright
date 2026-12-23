@@ -13,7 +13,12 @@ export interface ProjectPage {
   icon_url: string | null;
   downloads: number;
   followers: number;
+  published: string;
   updated: string;
+  categories: string[];
+  license: { id: string; name: string } | null;
+  /** The owner first. */
+  members: { name: string; role: string; avatar_url: string | null }[];
   gallery: Picture[];
   source_url: string | null;
   issues_url: string | null;
@@ -22,7 +27,9 @@ export interface ProjectPage {
 }
 
 export interface Picture {
+  /** A small version. */
   url: string;
+  raw_url: string | null;
   title: string | null;
   description: string | null;
 }

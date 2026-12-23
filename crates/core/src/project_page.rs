@@ -1,6 +1,7 @@
 //! What the page of a mod, resource pack or shader shows. The texts are written by
 //! its author, so the interface must not trust them.
 
+use futures_util::future::join;
 use serde::{Deserialize, Serialize};
 
 use crate::{Api, Kind, Loader, Result, Version};
@@ -15,7 +16,15 @@ pub struct ProjectPage {
     pub icon_url: Option<String>,
     pub downloads: u64,
     pub followers: u64,
+    pub published: String,
     pub updated: String,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub license: Option<PageLicense>,
+    /// The people who make it, the owner first.
+    #[serde(default)]
+    pub members: Vec<Member>,
     #[serde(default)]
     pub gallery: Vec<Picture>,
     #[serde(default)]
@@ -29,8 +38,25 @@ pub struct ProjectPage {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PageLicense {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Member {
+    pub name: String,
+    pub role: String,
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Picture {
+    /// A small version.
     pub url: String,
+    #[serde(default)]
+    pub raw_url: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]
@@ -62,9 +88,39 @@ struct Listed {
 impl Api {
     pub async fn project_page(&self, project: &str) -> Result<ProjectPage> {
         let url = self.modrinth(&format!("/project/{project}"));
-        let mut page: ProjectPage = self.get(url, &[]).await?;
+        let members = self.members(project);
+        let (page, members) = join(self.get::<ProjectPage>(url, &[]), members).await;
+        let mut page = page?;
+        // The page is still useful without them.
+        page.members = members.unwrap_or_default();
         page.gallery.sort_by_key(|p| p.ordering);
         Ok(page)
+    }
+
+    async fn members(&self, project: &str) -> Result<Vec<Member>> {
+        #[derive(Deserialize)]
+        struct Entry {
+            user: User,
+            role: String,
+            #[serde(default)]
+            is_owner: bool,
+            #[serde(default)]
+            ordering: i64,
+        }
+        #[derive(Deserialize)]
+        struct User {
+            username: String,
+            avatar_url: Option<String>,
+        }
+        let url = self.modrinth(&format!("/project/{project}/members"));
+        let mut all: Vec<Entry> = self.get(url, &[]).await?;
+        all.sort_by_key(|m| (!m.is_owner, m.ordering));
+        let member = |m: Entry| Member {
+            name: m.user.username,
+            role: m.role,
+            avatar_url: m.user.avatar_url,
+        };
+        Ok(all.into_iter().map(member).collect())
     }
 
     /// The versions of a project that work in a pack, newest first.

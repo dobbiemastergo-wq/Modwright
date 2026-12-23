@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { isPicture, safeHtml, webLink } from "./safeHtml";
+import config from "../../src-tauri/tauri.conf.json";
+import { pictureAddress, pictureHosts, service, throughService, webLink } from "./pictures";
+import { safeHtml } from "./safeHtml";
 
 function show(markdown: string) {
   const box = document.createElement("div");
@@ -39,7 +41,7 @@ describe("a description", () => {
     const box = show(text);
     document.body.replaceChildren(box);
     expect("hacked" in window).toBe(false);
-    const allowed = "alt title width height src loading role tabindex data-link".split(" ");
+    const allowed = "alt title width height src data-source role tabindex data-link".split(" ");
     for (const element of box.querySelectorAll("*")) {
       expect(
         "script style svg math iframe object embed form input button link meta base".split(" "),
@@ -47,6 +49,9 @@ describe("a description", () => {
       for (const { name, value } of element.attributes) {
         expect(allowed).toContain(name);
         if (name === "data-link") expect(value).toMatch(/^https?:/);
+        if (name === "src") {
+          expect([...pictureHosts, service]).toContain(new URL(value).host);
+        }
       }
     }
   });
@@ -62,16 +67,17 @@ describe("a description", () => {
     ]);
   });
 
-  it("only loads pictures from Modrinth, and links to the others", () => {
+  it("shows pictures from any site, through the image service where needed", () => {
+    const ours = "https://cdn.modrinth.com/data/a.png";
+    const theirs = "https://example.com/b.png?x=1&y=2";
     const box = show(
-      "![Ours](https://cdn.modrinth.com/data/a.png)\n\n![Theirs](https://i.imgur.com/b.png)\n\n[![Badge](https://img.shields.io/c.svg)](https://example.com/)",
+      `![A](${ours})\n\n[![B](${theirs})](https://example.com/)\n\n![C](file:///c.png)`,
     );
-    expect([...box.querySelectorAll("img")].map((i) => i.alt)).toEqual(["Ours"]);
-    const links = [...box.querySelectorAll("a")].map((a) => [a.textContent, a.dataset.link]);
-    expect(links).toEqual([
-      ["Theirs", "https://i.imgur.com/b.png"],
-      ["Badge", "https://example.com/"],
-    ]);
+    const images = [...box.querySelectorAll("img")];
+    expect(images.map((i) => i.src)).toEqual([ours, throughService(theirs)]);
+    expect(images[1].dataset.source).toBe(theirs);
+    expect(images[1].closest("a")?.dataset.link).toBe("https://example.com/");
+    expect(box.textContent).toContain("C");
   });
 
   it("links to videos", () => {
@@ -84,7 +90,19 @@ it("tells websites and pictures from other addresses", () => {
   expect(webLink("file:///C:/Windows")).toBeNull();
   expect(webLink("steam://run/1")).toBeNull();
   expect(webLink("http://")).toBeNull();
-  expect(isPicture("https://cdn.modrinth.com.evil.example/a.png")).toBe(false);
-  expect(isPicture("https://cdn.modrinth.com@evil.example/a.png")).toBe(false);
-  expect(isPicture("http://cdn.modrinth.com/a.png")).toBe(false);
+  for (const address of [
+    "https://cdn.modrinth.com.evil.example/a.png",
+    "https://cdn.modrinth.com@evil.example/a.png",
+    "https://cdn.modrinth.com:81/a.png",
+    "http://cdn.modrinth.com/a.png",
+  ]) {
+    expect(pictureAddress(address)).toBe(throughService(webLink(address)!));
+  }
+  expect(pictureAddress("data:image/svg+xml,x")).toBeNull();
+});
+
+it("has the same picture sites as the security policy", () => {
+  const policy = config.app.security.csp.match(/img-src ([^;]+)/)![1];
+  const hosts = [...pictureHosts, service].map((host) => `https://${host}`);
+  expect(policy.split(" ")).toEqual(["'self'", ...hosts]);
 });

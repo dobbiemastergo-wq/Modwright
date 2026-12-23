@@ -161,6 +161,27 @@ async fn lists_the_versions_for_a_pack() {
     assert_eq!(found, [("new", None), ("old", Some("First"))]);
 }
 
+#[tokio::test]
+async fn reads_a_page_even_without_its_makers() {
+    let w = World::new().await;
+    let page = |id: &str| {
+        json!({
+            "id": id, "title": "A", "description": "", "body": "", "icon_url": null,
+            "downloads": 1, "followers": 2, "published": "", "updated": "", "license": { "id": "MIT" },
+            "gallery": [{ "url": "2", "ordering": 2 }, { "url": "1", "ordering": 1 }],
+        })
+    };
+    w.get("/project/a", page("a")).await;
+    w.get("/project/b", page("b")).await;
+    let member = |name: &str, owner: bool| json!({ "user": { "username": name, "avatar_url": null }, "role": "Dev", "is_owner": owner });
+    let team = json!([member("helper", false), member("boss", true)]);
+    w.get("/project/a/members", team).await;
+    let a = w.api.project_page("a").await.unwrap();
+    assert_eq!(a.members[0].name, "boss");
+    assert_eq!(a.gallery[0].url, "1");
+    assert!(w.api.project_page("b").await.unwrap().members.is_empty());
+}
+
 /// Reads real pages, whose fields can be missing in ways the fake ones aren't.
 #[tokio::test]
 #[ignore = "needs the internet"]
@@ -179,14 +200,15 @@ async fn live_read_pages_and_choose_an_older_version() {
             .await
             .unwrap();
         println!(
-            "{}: {} letters, {} pictures, {} versions, {} changelogs",
+            "{}: {} members, {} letters, {} pictures, {} versions, {} changelogs",
             page.title,
+            page.members.len(),
             page.body.len(),
             page.gallery.len(),
             choices.len(),
             choices.iter().filter(|c| c.changelog.is_some()).count()
         );
-        assert!(!page.body.is_empty() && !choices.is_empty());
+        assert!(!page.body.is_empty() && !page.members.is_empty() && !choices.is_empty());
     }
 
     let project = api.project_page("modmenu").await.unwrap().id;

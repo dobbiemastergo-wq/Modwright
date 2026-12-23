@@ -1,5 +1,6 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
+import { pictureAddress, webLink } from "./pictures";
 
 /** Texts from Modrinth can be written by anyone, so only what is listed here gets through. */
 const tags = [
@@ -9,26 +10,6 @@ const tags = [
   ..."details summary figure figcaption".split(" "),
 ];
 const attributes = "href src alt title width height align start colspan rowspan open".split(" ");
-
-/** The only site that the security policy of the app loads pictures from. */
-const pictureHost = "cdn.modrinth.com";
-
-/** The address of a website, or nothing for anything else. */
-export function webLink(address: string | null) {
-  if (!address || address.startsWith("#")) return null;
-  try {
-    const url = new URL(address, "https://modrinth.com/");
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Whether the app may load this picture. */
-export function isPicture(address: string | null) {
-  const link = webLink(address);
-  return link !== null && link.startsWith(`https://${pictureHost}/`);
-}
 
 /** Turns videos, which can't be played here, into links to them. */
 function linkVideos(page: Document) {
@@ -54,18 +35,16 @@ function disarm(a: Element) {
   a.setAttribute("tabindex", "0");
 }
 
-function replacePicture(img: Element) {
-  const page = img.ownerDocument;
-  const link = webLink(img.getAttribute("src"));
-  const text = img.getAttribute("alt")?.trim();
-  if (img.closest("a") || !link) {
-    img.replaceWith(text ?? "");
+/** Shows a picture from where that is allowed, and remembers where it came from. */
+function placePicture(img: Element) {
+  const source = webLink(img.getAttribute("src"));
+  const address = pictureAddress(source);
+  if (!source || !address) {
+    img.replaceWith(img.getAttribute("alt") ?? "");
     return;
   }
-  const a = page.createElement("a");
-  a.setAttribute("href", link);
-  a.textContent = text || "Show picture";
-  img.replaceWith(a);
+  img.setAttribute("src", address);
+  img.setAttribute("data-source", source);
 }
 
 /** Makes Markdown, with any HTML in it, into something that can only be read. */
@@ -82,10 +61,7 @@ export function safeHtml(markdown: string): DocumentFragment {
     RETURN_DOM_FRAGMENT: true,
   });
   if (!safe) return document.createDocumentFragment();
-  for (const img of safe.querySelectorAll("img")) {
-    if (isPicture(img.getAttribute("src"))) img.setAttribute("loading", "lazy");
-    else replacePicture(img);
-  }
+  for (const img of safe.querySelectorAll("img")) placePicture(img);
   for (const a of safe.querySelectorAll("a")) disarm(a);
   return safe;
 }

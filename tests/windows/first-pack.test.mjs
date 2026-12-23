@@ -536,6 +536,93 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.equal(readFileSync(copy, "utf8"), "my world");
   });
 
+  await t.test("show the real pictures on the pages of mods", async (t) => {
+    await button("Modwright").click();
+    await button("New pack").click();
+    await page.getByLabel("Name").fill("Pictures");
+    await page.getByLabel("Minecraft version").selectOption("1.21.1");
+    await page.getByLabel("NeoForge").check({ force: true });
+    await button("Create pack").click();
+    await page.getByRole("searchbox").waitFor();
+
+    // Popular mods with pictures from the most sites that aren't Modrinth's.
+    const ask = async (at) => (await fetch(`https://api.modrinth.com/v2/${at}`)).json();
+    const facets = '[["project_type:mod"],["versions:1.21.1"],["categories:neoforge"]]';
+    const search = new URLSearchParams({ facets, limit: "60", index: "downloads" });
+    const ids = (await ask(`search?${search}`)).hits.map((hit) => hit.project_id);
+    const popular = await ask(`projects?${new URLSearchParams({ ids: JSON.stringify(ids) })}`);
+    const sites = ({ body }) => {
+      const found = body.matchAll(/(?:!\[[^\]]*\]\(|<img[^>]*?src=["'])(https?:\/\/[^\s)"']+)/g);
+      const hosts = [...found].map(([, url]) => new URL(url).host);
+      return new Set(hosts.filter((host) => host !== "cdn.modrinth.com"));
+    };
+    const outside = popular.filter((mod) => sites(mod).size > 0);
+    outside.sort((a, b) => sites(b).size - sites(a).size);
+    const titles = new Set(["Sodium", "Create", ...outside.slice(0, 4).map((mod) => mod.title)]);
+    t.diagnostic(`Other sites: ${[...new Set(outside.flatMap((mod) => [...sites(mod)]))].join()}`);
+
+    const pictures = () =>
+      page.locator(".mod-page").evaluate((it) =>
+        [...it.querySelectorAll("img")].map((img) => ({
+          from: img.dataset.source ?? img.src,
+          shown: img.src,
+          ok: img.complete && img.naturalWidth > 0,
+        })),
+      );
+    const wrong = [];
+    let fromOutside = 0;
+    for (const title of titles) {
+      const name = title.replaceAll(/\W+/g, "-");
+      await page.getByRole("searchbox").fill(title);
+      await button(`About ${title}`).first().click();
+      await page.locator(".mod-page .facts", { hasText: "downloads" }).waitFor();
+      // Pictures load when they are scrolled to.
+      await page.locator(".mod-page").evaluate(async (it) => {
+        for (const img of it.querySelectorAll("img")) {
+          img.loading = "eager";
+          img.scrollIntoView();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        window.scrollTo(0, 0);
+      });
+      const loaded = async () => (await pictures()).every((picture) => picture.ok);
+      for (let i = 0; i < 40 && !(await loaded()); i++) await sleep(500);
+      await page.screenshot({ path: join(screenshots, `page-${name}.png`) });
+      await page.screenshot({ path: join(screenshots, `page-${name}-full.png`), fullPage: true });
+      const all = await pictures();
+      const other = all.filter((p) => p.ok && new URL(p.from).host !== "cdn.modrinth.com");
+      fromOutside += other.length;
+      t.diagnostic(`${title}: ${all.length} pictures, ${other.length} from other sites`);
+      assert.ok(all[0]?.ok, `the icon of ${title}`);
+
+      const broken = await page
+        .locator(".mod-page [data-broken]")
+        .evaluateAll((links) => links.map((link) => link.dataset.broken));
+      for (const from of [...broken, ...all.filter((p) => !p.ok).map((p) => p.from)]) {
+        // Some are gone from the internet, and then nobody can show them.
+        const answer = await fetch(from).catch(() => null);
+        const exists = answer?.ok && answer.headers.get("content-type")?.startsWith("image/");
+        t.diagnostic(`${title} misses ${from}, which ${exists ? "exists" : "is gone"}`);
+        if (exists) wrong.push(from);
+      }
+
+      const gallery = page.getByRole("button", { name: /^Pictures \(/ });
+      if (await gallery.count()) {
+        await gallery.click();
+        await until(`the gallery of ${title}`, () =>
+          page.locator(".gallery img").first().evaluate((img) => img.naturalWidth > 0),
+        );
+        await page.screenshot({ path: join(screenshots, `gallery-${name}.png`) });
+      }
+      await page.locator(".mod-page .back").click();
+    }
+    assert.deepEqual(wrong, []);
+    assert.ok(fromOutside > 0, "expected pictures from other sites");
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await button("New pack").waitFor();
+  });
+
   await t.test("uninstall, and keep the packs and skins", async () => {
     await close();
     // This is what puts Modwright in the list of apps in the Windows settings.

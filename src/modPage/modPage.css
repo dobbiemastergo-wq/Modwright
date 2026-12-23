@@ -14,9 +14,20 @@
 .mod-progress:not(:empty) { margin-top: 14px; }
 
 .panel { min-width: 0; padding: 24px 30px; border-radius: 26px; background: var(--surface); }
-.mod-text { display: grid; grid-template-columns: minmax(0, 1fr) 240px; align-items: start; gap: 18px; }
-.mod-text aside { display: grid; justify-items: start; padding: 22px 24px; }
-.mod-text aside h2 { margin-bottom: 6px; font-size: 18px; }
+.mod-text { display: grid; grid-template-columns: minmax(0, 1fr) 270px; align-items: start; gap: 18px; }
+.mod-text aside { display: grid; justify-items: start; gap: 6px; padding: 22px 24px; border-radius: 26px; background: var(--surface); overflow-wrap: anywhere; }
+.mod-text aside h2 { margin: 16px 0 2px; font-size: 17px; }
+.mod-text aside h2:first-child { margin-top: 0; }
+.mod-text aside p { color: var(--muted); font-size: 14px; }
+.mod-text aside .status { white-space: normal; font-size: 14px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags span { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--raised); font-size: 13.5px; }
+.tags span::first-letter { text-transform: uppercase; }
+.members { display: grid; gap: 10px; list-style: none; }
+.members li { display: flex; align-items: center; gap: 10px; }
+.members .icon { width: 36px; height: 36px; border-radius: 50%; font-size: 15px; }
+.members div:not(.icon) { display: grid; line-height: 1.3; }
+.members span { color: var(--muted); font-size: 13px; }
 .mod-text aside button { min-height: 38px; padding: 0; }
 @media (max-width: 960px) { .mod-text { grid-template-columns: minmax(0, 1fr); } }
 

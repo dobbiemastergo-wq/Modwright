@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import type { Notice } from "../App";
-import type { Pack, PackFile, Step } from "../api";
+import { loaderNames, type Pack, type PackFile, type Step } from "../api";
 import { isOn, type Kind, kinds } from "../contentApi";
 import { Glyph } from "../icons";
-import { Dialog, Icon, Progress } from "../ui";
+import { Dialog, Icon, Progress, Status } from "../ui";
 import type { Update } from "../updateApi";
 import { useAddContent } from "../useAddContent";
 import * as api from "./api";
 import "./modPage.css";
 import { RichText } from "./RichText";
-import { isPicture, webLink } from "./safeHtml";
+import { pictureAddress, webLink } from "./pictures";
 import { day, Versions } from "./Versions";
 
 /** What is known about a project before its page has loaded. */
@@ -63,7 +63,7 @@ export function ModPage(props: {
   const title = page?.title ?? viewing.title;
   const file = pack.files.find((f) => f.project_id === project);
   const working = busy !== null || adding !== null;
-  const pictures = page?.gallery.filter((picture) => isPicture(picture.url)) ?? [];
+  const pictures = page?.gallery ?? [];
 
   async function work(label: string, job: () => Promise<void>) {
     setBusy({ label, step: null });
@@ -136,6 +136,7 @@ export function ModPage(props: {
           <h1>{title}</h1>
           <p>{page?.description}</p>
           <p className="facts">
+            {page?.members[0] && `By ${page.members[0].name} · `}
             {page &&
               `${count.format(page.downloads)} downloads · ${count.format(page.followers)} followers · Updated ${day(page.updated)}`}
           </p>
@@ -214,7 +215,8 @@ export function ModPage(props: {
           <section className="panel">
             {page ? <RichText text={page.body} onError={onError} /> : <p>Loading…</p>}
           </section>
-          <aside className="panel">
+          <aside>
+            {page && <Facts page={page} kind={kind} pack={pack} versions={versions} />}
             <h2>Links</h2>
             {links.map(({ name, link }) => (
               <button
@@ -243,6 +245,59 @@ export function ModPage(props: {
         />
       )}
     </div>
+  );
+}
+
+/** The column next to the description. */
+function Facts(props: {
+  page: api.ProjectPage;
+  kind: Kind;
+  pack: Pack;
+  versions: api.VersionChoice[] | null;
+}) {
+  const { page, kind, pack, versions } = props;
+  const target = `Minecraft ${pack.minecraft}${kind === "mod" ? ` on ${loaderNames[pack.loader]}` : ""}`;
+  const license = page.license?.name || page.license?.id.replace(/^LicenseRef-/, "");
+  return (
+    <>
+      <h2>Your pack</h2>
+      {versions && (
+        <Status
+          kind={versions.length ? "safe" : "bad"}
+          text={`${versions.length ? "Works with" : "No version for"} ${target}`}
+        />
+      )}
+      {page.categories.length > 0 && (
+        <>
+          <h2>Tags</h2>
+          <div className="tags">
+            {page.categories.map((tag) => (
+              <span key={tag}>{tag.replaceAll("-", " ")}</span>
+            ))}
+          </div>
+        </>
+      )}
+      {page.members.length > 0 && (
+        <>
+          <h2>Made by</h2>
+          <ul className="members">
+            {page.members.slice(0, 8).map((m) => (
+              <li key={m.name}>
+                <Icon url={pictureAddress(m.avatar_url)} title={m.name} />
+                <div>
+                  <strong>{m.name}</strong>
+                  <span>{m.role}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h2>Details</h2>
+      <p>Published {day(page.published)}</p>
+      <p>Updated {day(page.updated)}</p>
+      {license && <p>Licence: {license}</p>}
+    </>
   );
 }
 
@@ -287,14 +342,22 @@ function Pictures({ pictures }: { pictures: api.Picture[] }) {
       <div className="gallery">
         {pictures.map((picture, i) => (
           <button key={picture.url} onClick={() => setOpen(picture)}>
-            <img src={picture.url} alt={picture.title ?? `Picture ${i + 1}`} loading="lazy" />
+            <img
+              src={pictureAddress(picture.url) ?? undefined}
+              alt={picture.title ?? `Picture ${i + 1}`}
+              loading="lazy"
+            />
             {picture.title && <span>{picture.title}</span>}
           </button>
         ))}
       </div>
       {open && (
         <Dialog title={open.title ?? "Picture"} onClose={() => setOpen(null)}>
-          <img className="large-picture" src={open.url} alt="" />
+          <img
+            className="large-picture"
+            src={pictureAddress(open.raw_url ?? open.url) ?? undefined}
+            alt=""
+          />
           {open.description && <p>{open.description}</p>}
           <div className="buttons">
             <button onClick={() => setOpen(null)}>Close</button>
