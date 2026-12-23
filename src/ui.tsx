@@ -33,6 +33,20 @@ export function Progress({ label, step }: { label: string; step: Step | null }) 
   );
 }
 
+/** Progress inside a row of a list, so the rows around it stay where they are. */
+export function RowProgress({ label, step }: { label: string; step: Step | null }) {
+  return (
+    <span role="status">
+      {step?.total ? `${label} (${step.done} of ${step.total})` : label}
+      <progress
+        aria-label={label}
+        value={step?.total ? step.done : undefined}
+        max={step?.total || undefined}
+      />
+    </span>
+  );
+}
+
 /** A native dialog: it traps the keyboard focus and closes with Escape. */
 export function Dialog(props: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);

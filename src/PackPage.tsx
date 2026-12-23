@@ -117,6 +117,7 @@ export function PackPage(props: {
         <FindMods
           pack={pack}
           onChange={props.onChange}
+          onRemove={setRemoving}
           onNotice={props.onNotice}
           onError={props.onError}
         />
