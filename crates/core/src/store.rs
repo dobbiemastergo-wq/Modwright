@@ -15,10 +15,12 @@ mod backups;
 mod bring_over;
 mod last_run;
 mod modpacks;
+mod share;
 mod updates;
 
 pub use backups::{Change, Snapshot};
 pub use last_run::{LastRun, RunState, Suspect};
+pub use share::{ShareCode, SharedPack};
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
 
 const PARALLEL_DOWNLOADS: usize = 6;

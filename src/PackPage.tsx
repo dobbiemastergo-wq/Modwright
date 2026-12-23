@@ -6,6 +6,7 @@ import { FindMods } from "./FindMods";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
 import { PlayButton } from "./PlayButton";
+import { SharePack } from "./SharePack";
 import { Confirm, Icon } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
 
@@ -31,6 +32,7 @@ export function PackPage(props: {
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const updates = useUpdates(props);
 
@@ -87,6 +89,10 @@ export function PackPage(props: {
           <div className="buttons">
             <button className="quiet big" onClick={() => setDeleting(true)}>
               Delete
+            </button>
+            <button className="big" onClick={() => setSharing(true)}>
+              <Glyph name="share" />
+              Share
             </button>
             <button className="big" onClick={() => void exportPack()} disabled={exporting}>
               <Glyph name="export" />
@@ -148,6 +154,7 @@ export function PackPage(props: {
       )}
 
       <GoBack updates={updates} />
+      {sharing && <SharePack pack={pack} onClose={() => setSharing(false)} />}
       {removing && (
         <Confirm
           title={`Remove ${removing.title}?`}

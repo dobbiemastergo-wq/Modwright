@@ -67,7 +67,7 @@ impl Store {
 }
 
 /// Paths of a pack's mods and other content, each with its SHA-512.
-fn hash_content(game: &Path) -> Result<Vec<(String, String)>> {
+pub(super) fn hash_content(game: &Path) -> Result<Vec<(String, String)>> {
     let mut found = Vec::new();
     for (folder, ending) in CONTENT {
         let entries = match fs::read_dir(game.join(folder)) {
