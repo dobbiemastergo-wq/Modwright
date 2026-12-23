@@ -14,7 +14,7 @@ use sysinfo::{ProcessesToUpdate, System};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use walkdir::WalkDir;
 
-use crate::{Api, Error, Loader, Pack, Result, paths::safe_file_name};
+use crate::{Api, Error, Loader, Pack, Result, loaders::forge, paths::safe_file_name};
 
 /// The website and Microsoft Store editions each keep their own list.
 const PROFILE_FILES: [&str; 2] = [
@@ -63,11 +63,18 @@ impl Launcher {
     #[cfg(test)]
     pub fn at(folder: PathBuf, installed: bool) -> Self {
         let java = std::env::var_os("JAVA_HOME").map(PathBuf::from);
-        let java = java.into_iter().collect();
+        Self {
+            installed,
+            ..Self::with_java(folder, java)
+        }
+    }
+
+    #[cfg(test)]
+    pub fn with_java(folder: PathBuf, java: Option<PathBuf>) -> Self {
         Self {
             folder,
-            java,
-            installed,
+            java: java.into_iter().collect(),
+            installed: true,
         }
     }
 
@@ -91,12 +98,8 @@ impl Launcher {
         let version = match pack.loader {
             Loader::Fabric => self.install_fabric(api, pack).await?,
             Loader::NeoForge => self.install_neoforge(api, pack).await?,
-            Loader::Forge | Loader::Quilt => {
-                return Err(Error::msg(format!(
-                    "Playing {} packs isn't supported yet",
-                    pack.loader.name()
-                )));
-            }
+            Loader::Forge => forge::install(api, pack, &self.folder, self.java()).await?,
+            Loader::Quilt => self.install_quilt(api, pack).await?,
         };
         for list in lists {
             edit(&list, |profiles| {
@@ -127,12 +130,23 @@ impl Launcher {
         let profile = api
             .fabric_profile(&pack.minecraft, &pack.loader_version)
             .await?;
+        self.write_version(&profile)
+    }
+
+    /// Quilt does the same.
+    async fn install_quilt(&self, api: &Api, pack: &Pack) -> Result<String> {
+        let version = safe_file_name(&pack.loader_version)?;
+        let profile = api.quilt_profile(&pack.minecraft, version).await?;
+        self.write_version(&profile)
+    }
+
+    fn write_version(&self, profile: &Value) -> Result<String> {
         let id = profile["id"].as_str().unwrap_or_default();
         let id = safe_file_name(id)?.to_owned();
         let folder = self.folder.join("versions").join(&id);
         fs::create_dir_all(&folder)?;
         let file = folder.join(format!("{id}.json"));
-        fs::write(file, serde_json::to_vec_pretty(&profile)?)?;
+        fs::write(file, serde_json::to_vec_pretty(profile)?)?;
         Ok(id)
     }
 

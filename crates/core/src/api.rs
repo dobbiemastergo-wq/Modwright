@@ -22,6 +22,12 @@ pub struct Endpoints {
     pub fabric: String,
     pub neoforge: String,
     pub neoforge_files: String,
+    /// Forge's lists of versions, and the server its downloads are on.
+    pub forge: String,
+    pub forge_files: String,
+    pub quilt: String,
+    /// Mojang's list of Minecraft versions. Installing Forge needs the game itself.
+    pub minecraft: String,
     /// The only hosts files may come from. The `.mrpack` format defines this list.
     pub download_hosts: Vec<String>,
     pub allow_http: bool,
@@ -34,6 +40,10 @@ impl Default for Endpoints {
             fabric: "https://meta.fabricmc.net/v2".into(),
             neoforge: "https://maven.neoforged.net/api/maven".into(),
             neoforge_files: "https://maven.neoforged.net/releases".into(),
+            forge: "https://files.minecraftforge.net/net/minecraftforge/forge".into(),
+            forge_files: "https://maven.minecraftforge.net".into(),
+            quilt: "https://meta.quiltmc.org/v3".into(),
+            minecraft: "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json".into(),
             download_hosts: [
                 "cdn.modrinth.com",
                 "github.com",
@@ -116,8 +126,8 @@ impl Version {
 
 #[derive(Clone)]
 pub struct Api {
-    http: reqwest::Client,
-    endpoints: Endpoints,
+    pub(crate) http: reqwest::Client,
+    pub(crate) endpoints: Endpoints,
 }
 
 impl Api {
@@ -131,7 +141,7 @@ impl Api {
         Ok(Self { http, endpoints })
     }
 
-    async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+    pub(crate) async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
         let mut attempt = 1;
         loop {
             let this_try = request
@@ -156,7 +166,11 @@ impl Api {
         }
     }
 
-    async fn get<T: DeserializeOwned>(&self, url: String, query: &[(&str, String)]) -> Result<T> {
+    pub(crate) async fn get<T: DeserializeOwned>(
+        &self,
+        url: String,
+        query: &[(&str, String)],
+    ) -> Result<T> {
         Ok(self
             .send(self.http.get(url).query(query))
             .await?
@@ -291,12 +305,8 @@ impl Api {
         let found = match loader {
             Loader::Fabric => self.fabric_version(minecraft).await?,
             Loader::NeoForge => self.neoforge_version(minecraft).await?,
-            Loader::Forge | Loader::Quilt => {
-                return Err(Error::msg(format!(
-                    "New {} packs aren't supported yet. You can still import one.",
-                    loader.name()
-                )));
-            }
+            Loader::Forge => self.forge_version(minecraft).await?,
+            Loader::Quilt => self.quilt_version(minecraft).await?,
         };
         found.ok_or_else(|| {
             Error::msg(format!(

@@ -8,6 +8,7 @@ mod error;
 mod game;
 mod handoff;
 mod jar;
+mod loaders;
 mod model;
 mod mrpack;
 mod paths;
