@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import * as api from "./api";
 import { CreatePack } from "./CreatePack";
+import { FindPacks } from "./FindPacks";
 import { Logo } from "./icons";
 import { Library } from "./Library";
 import { PackPage } from "./PackPage";
@@ -19,6 +20,7 @@ export function App() {
   const [packs, setPacks] = useState<api.Pack[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [page, setPage] = useState<"packs" | "skins">("packs");
+  const [finding, setFinding] = useState(false);
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [importing, setImporting] = useState<{ step: api.Step | null } | null>(null);
@@ -75,6 +77,7 @@ export function App() {
   function go(to: "packs" | "skins") {
     setPage(to);
     setOpenId(null);
+    setFinding(false);
   }
 
   const open = packs?.find((p) => p.id === openId);
@@ -113,6 +116,17 @@ export function App() {
             onNotice={setNotice}
             onError={fail}
           />
+        ) : finding ? (
+          <FindPacks
+            onBack={goHome}
+            onAdded={async (pack, text) => {
+              await reload();
+              setFinding(false);
+              setOpenId(pack.id);
+              setNotice({ text });
+            }}
+            onError={fail}
+          />
         ) : (
           packs && (
             <Library
@@ -120,6 +134,7 @@ export function App() {
               importing={importing}
               onOpen={setOpenId}
               onCreate={() => setCreating(true)}
+              onFind={() => setFinding(true)}
               onImport={() => void importPack()}
               onNotice={setNotice}
               onError={fail}

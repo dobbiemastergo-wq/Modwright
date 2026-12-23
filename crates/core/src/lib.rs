@@ -10,6 +10,8 @@ mod handoff;
 mod jar;
 mod loaders;
 mod model;
+mod modpacks;
+mod modrinth_app;
 mod mrpack;
 mod paths;
 mod players;
@@ -24,6 +26,7 @@ pub use error::{Error, Result};
 pub use game::{playing, stop};
 pub use handoff::{Launcher, open_launcher};
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
+pub use modrinth_app::{AppPack, ModrinthApp};
 pub use players::{Players, WornSkin};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{

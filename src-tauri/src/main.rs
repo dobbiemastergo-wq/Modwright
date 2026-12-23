@@ -1,6 +1,7 @@
 // Don't open a console window next to the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod modpacks;
 mod skins;
 mod updates;
 
@@ -204,6 +205,10 @@ fn main() {
             skins::export_skin,
             skins::show_exported_skin,
             skins::open_skin_site,
+            modpacks::search_modpacks,
+            modpacks::install_modpack,
+            modpacks::modrinth_app_packs,
+            modpacks::bring_over,
         ])
         .run(tauri::generate_context!())
         .expect("Modwright couldn't start");

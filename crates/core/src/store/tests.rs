@@ -14,7 +14,9 @@ use wiremock::{
 use super::*;
 use crate::{Endpoints, Launcher};
 
+mod bring_over;
 mod loaders;
+mod modpacks;
 mod updates;
 
 struct World {
@@ -545,4 +547,21 @@ async fn live_make_share_and_import_a_pack() {
         );
         println!("The official launcher would start {version}");
     }
+
+    let find = |text| api.search_modpacks(text, Some("1.21.1"), 0);
+    let popular = find("").await.unwrap();
+    assert_eq!(popular.hits.len(), 20);
+    let page = find("Fabulously Optimized").await.unwrap();
+    let hit = page
+        .hits
+        .iter()
+        .find(|h| h.title == "Fabulously Optimized")
+        .unwrap();
+    let pack = store
+        .install_modpack(&api, &hit.project_id, Some("1.21.1"), &quiet)
+        .await
+        .unwrap();
+    assert_eq!(pack.minecraft, "1.21.1");
+    assert!(pack.files.iter().any(|f| f.title == "Sodium"));
+    println!("Installed {} {}", pack.name, pack.version);
 }

@@ -11,7 +11,7 @@ use crate::{Dependency, Error, Loader, PackFile, Result};
 
 const USER_AGENT: &str = concat!("Modwright/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
-const PAGE_SIZE: u32 = 20;
+pub(crate) const PAGE_SIZE: u32 = 20;
 /// Modrinth takes lists of ids in the web address, which can only be so long.
 const IDS_PER_REQUEST: usize = 100;
 
@@ -178,7 +178,7 @@ impl Api {
             .await?)
     }
 
-    fn modrinth(&self, path: &str) -> String {
+    pub(crate) fn modrinth(&self, path: &str) -> String {
         format!("{}{path}", self.endpoints.modrinth)
     }
 
