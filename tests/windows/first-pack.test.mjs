@@ -866,6 +866,25 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.equal(readFileSync(copy, "utf8"), "my world");
   });
 
+  await t.test("copy options and keybinds to the other packs", async () => {
+    const options = (pack) => join(packs, pack, "files", "options.txt");
+    const jump = "key_key.jump:key.keyboard.j";
+    const mine = packIds().find((pack) => {
+      const saved = JSON.parse(readFileSync(join(packs, pack, "pack.json"), "utf8"));
+      return saved.name === "My old pack";
+    });
+    writeFileSync(options(mine), `version:3955\nfov:0.25\n${jump}\n`);
+    await button("Pack settings").click();
+    await button("Copy to other packs").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("All packs").check();
+    await page.screenshot({ path: join(screenshots, "copy-options.png") });
+    await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+    await dialog.getByText("Copied", { exact: true }).first().waitFor();
+    assert.ok(readFileSync(options(id), "utf8").includes(jump));
+    await dialog.getByRole("button", { name: "Done" }).click();
+  });
+
   await t.test("show the real pictures on the pages of mods", async (t) => {
     await button("Packyard").click();
     await button("New pack").click();

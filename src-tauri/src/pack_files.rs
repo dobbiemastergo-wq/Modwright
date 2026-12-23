@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{App, Step, local, reporter};
+use crate::{App, Step, game_settings, local, reporter};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -33,6 +33,7 @@ pub async fn import_pack(
     let imported = store
         .import_any(&app.api, &local(file)?, &reporter(progress))
         .await?;
+    game_settings::start(&store, &imported.pack);
     Ok(Some(imported))
 }
 

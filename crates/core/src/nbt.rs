@@ -42,6 +42,48 @@ impl Nbt {
     }
 }
 
+/// The things in a list at the top of a file, each also as it is in the file, so
+/// that it can be put in another one. Returns nothing if there is no such list or
+/// the data is damaged.
+pub fn list_items<'a>(data: &'a [u8], name: &str) -> Option<Vec<(Nbt, &'a [u8])>> {
+    let mut reader = Reader(data);
+    if reader.byte()? != COMPOUND {
+        return None;
+    }
+    reader.text()?;
+    loop {
+        let kind = reader.byte()?;
+        if kind == 0 {
+            return None;
+        }
+        if reader.text()? != name || kind != LIST {
+            reader.value(kind, 1)?;
+            continue;
+        }
+        let kind = reader.byte()?;
+        let count = reader.number(4)?;
+        let mut all = Vec::new();
+        for _ in 0..count {
+            let start = reader.0;
+            let item = reader.value(kind, 2)?;
+            all.push((item, &start[..start.len() - reader.0.len()]));
+        }
+        return Some(all);
+    }
+}
+
+/// A file with nothing but a list of these compounds, from [`list_items`].
+pub fn write_list(name: &str, compounds: &[&[u8]]) -> Vec<u8> {
+    let mut data = vec![COMPOUND, 0, 0, LIST];
+    data.extend((name.len() as u16).to_be_bytes());
+    data.extend(name.as_bytes());
+    data.push(COMPOUND);
+    data.extend((compounds.len() as u32).to_be_bytes());
+    data.extend(compounds.concat());
+    data.push(0);
+    data
+}
+
 struct Reader<'a>(&'a [u8]);
 
 impl<'a> Reader<'a> {
@@ -148,6 +190,21 @@ pub(crate) mod tests {
         assert_eq!(data.text("Name"), Some("Café"));
         assert_eq!(data.text("Short"), None);
         assert!(data.is_true("Yes") && !data.is_true("No") && !data.is_true("Gone"));
+    }
+
+    #[test]
+    fn puts_things_from_one_list_in_another() {
+        let entry = |ip| [named(8, "ip", &text(ip)), named(5, "odd", &[1; 4]), vec![0]].concat();
+        let (a, b) = (entry("a"), entry("b"));
+        let data = write_list("servers", &[&a, &b]);
+        let items = list_items(&data, "servers").unwrap();
+        assert_eq!(items[1].0.text("ip"), Some("b"));
+        assert_eq!((items[0].1, items[1].1), (&a[..], &b[..]));
+        assert!(Nbt::parse(&data).is_some());
+        assert!(list_items(&data, "other").is_none());
+        for end in 0..data.len() - 1 {
+            assert!(list_items(&data[..end], "servers").is_none(), "{end}");
+        }
     }
 
     #[test]

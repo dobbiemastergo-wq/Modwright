@@ -2,7 +2,7 @@
 //! its logs say which ones were joined and when.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::{self, File},
     io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
@@ -13,9 +13,14 @@ use flate2::read::MultiGzDecoder;
 use serde::Serialize;
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 
-use super::Store;
-use crate::{Address, Result, nbt::Nbt};
+use super::{Store, settings::write};
+use crate::{
+    Address, Result,
+    nbt::{Nbt, list_items, write_list},
+};
 
+/// The game's list of servers.
+pub(super) const LIST: &str = "servers.dat";
 const MAX_LIST_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_LOG_BYTES: u64 = 16 * 1024 * 1024;
 /// Older logs than this many are left alone, so that this stays quick.
@@ -47,7 +52,7 @@ impl Store {
         let game = self.game_folder(id)?;
         let mut played = joined(&game.join("logs"));
         let mut all: Vec<Server> = Vec::new();
-        for (address, server) in listed(&game.join("servers.dat")) {
+        for (address, server) in listed(&game.join(LIST)) {
             let address_text = address.to_string();
             if all.iter().all(|s| s.address != address_text) {
                 all.push(Server {
@@ -87,11 +92,44 @@ impl Store {
     }
 }
 
-/// The game's own list. It is empty when there is none or it can't be read.
-fn listed(file: &Path) -> Vec<(Address, Server)> {
+/// Adds the servers in one list to another, after the ones that are there. Those
+/// that were joined without adding them stay behind.
+pub(super) fn add_servers(from: &Path, to: &Path) -> Result<()> {
+    let (from, old) = (list_bytes(from), list_bytes(to));
+    let items = |data| list_items(data, "servers").unwrap_or_default();
+    let mut all = items(&old);
+    let key = |entry: &Nbt| {
+        let ip = entry.text("ip").unwrap_or_default();
+        ip.parse::<Address>()
+            .map_or_else(|_| ip.to_owned(), |address| address.to_string())
+    };
+    let mut known: HashSet<String> = all.iter().map(|(entry, _)| key(entry)).collect();
+    let before = all.len();
+    for (entry, data) in items(&from) {
+        if matches!(entry, Nbt::Compound(_))
+            && !entry.is_true("hidden")
+            && known.insert(key(&entry))
+        {
+            all.push((entry, data));
+        }
+    }
+    if all.len() == before {
+        return Ok(());
+    }
+    let all: Vec<&[u8]> = all.into_iter().map(|(_, data)| data).collect();
+    write(to, &write_list("servers", &all))
+}
+
+/// Empty when there is no list or it can't be read.
+fn list_bytes(file: &Path) -> Vec<u8> {
     let mut data = Vec::new();
     let read = File::open(file).and_then(|f| f.take(MAX_LIST_BYTES).read_to_end(&mut data));
-    let list = read.ok().and_then(|_| Nbt::parse(&data));
+    read.map(|_| data).unwrap_or_default()
+}
+
+/// The game's own list. It is empty when there is none or it can't be read.
+fn listed(file: &Path) -> Vec<(Address, Server)> {
+    let list = Nbt::parse(&list_bytes(file));
     let Some(Nbt::List(servers)) = list.as_ref().and_then(|l| l.get("servers")) else {
         return Vec::new();
     };

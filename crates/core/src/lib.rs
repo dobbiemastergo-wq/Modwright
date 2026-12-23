@@ -10,6 +10,7 @@ mod curseforge;
 mod error;
 mod extras;
 mod game;
+mod game_options;
 mod handoff;
 mod jar;
 mod java;
@@ -56,10 +57,10 @@ pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, Applied, Basics, Change, ChangeKind, Collected, Cover, Faster, Fate, Imported,
     LastRun, LeftOut, LogFile, LogKind, LogText, Missing, MoveReport, MovedMod, NewPack,
-    NewerVersions, Origin, PackChange, PackList, PackSettingsPage, PackVersion, PlayTime,
-    RecentServer, Risk, RunState, Screenshot, Server, ShaderMod, ShareCode, SharedPack, Snapshot,
-    Source, Store, Suggestion, Suspect, Switched, Unchecked, Update, UpdateReport, WholeApplied,
-    WholeChoices, WholeReport, WorldBackup, WorldInfo,
+    NewPackSettings, NewerVersions, Origin, PackChange, PackList, PackSettingsPage, PackVersion,
+    PlayTime, RecentServer, Risk, RunState, Screenshot, Server, SettingsCopy, ShaderMod, ShareCode,
+    SharedPack, Snapshot, Source, StartFrom, Store, Suggestion, Suspect, Switched, Unchecked,
+    Update, UpdateReport, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.

@@ -19,6 +19,7 @@ mod bring_over;
 mod choosing;
 mod exporting;
 mod faster;
+mod game_settings;
 mod history;
 mod importing;
 mod loaders;
