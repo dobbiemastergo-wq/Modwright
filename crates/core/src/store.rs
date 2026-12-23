@@ -13,12 +13,15 @@ use crate::{
 
 mod backups;
 mod bring_over;
+mod importing;
 mod last_run;
 mod modpacks;
 mod settings;
 mod updates;
 
 pub use backups::{Change, Snapshot};
+pub(crate) use bring_over::LEFT_BEHIND;
+pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
 pub use settings::PackSettingsPage;
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
@@ -196,15 +199,6 @@ impl Store {
         }
         pack.files.remove(index);
         write_pack(&folder, &pack)?;
-        Ok(pack)
-    }
-
-    pub async fn import(&self, api: &Api, file: &Path, progress: Progress<'_>) -> Result<Pack> {
-        let temp = self.temp()?;
-        let id = Uuid::new_v4().to_string();
-        let pack = mrpack::import(api, file, &temp.path, id, progress).await?;
-        write_pack(&temp.path, &pack)?;
-        temp.keep_as(&self.root.join(&pack.id))?;
         Ok(pack)
     }
 
