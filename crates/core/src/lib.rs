@@ -22,6 +22,7 @@ mod paths;
 mod players;
 mod resolve;
 mod rules;
+mod share_code;
 mod skins;
 mod store;
 mod versions;
@@ -37,7 +38,8 @@ pub use players::{Players, WornSkin};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, PackList, Risk, RunState,
-    ShaderMod, Snapshot, Store, Suspect, Switched, Unchecked, Update, UpdateReport,
+    ShaderMod, ShareCode, SharedPack, Snapshot, Store, Suspect, Switched, Unchecked, Update,
+    UpdateReport,
 };
 
 /// Called with (files finished, files in total) while downloads run.

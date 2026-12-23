@@ -19,6 +19,7 @@ mod bring_over;
 mod importing;
 mod loaders;
 mod modpacks;
+mod share;
 mod updates;
 
 struct World {
@@ -535,6 +536,10 @@ async fn live_make_share_and_import_a_pack() {
         let copy = store.import(&api, &out, &quiet).await.unwrap();
         assert_eq!(copy.files.len(), added.pack.files.len());
         assert!(copy.files.iter().all(|f| f.project_id.is_some()));
+        let shared = store.share(&api, &pack.id).await.unwrap();
+        assert!(shared.left_out.is_empty(), "{:?}", shared.left_out);
+        let found = api.read_code(&shared.code).await.unwrap();
+        assert_eq!((found.files.len(), found.missing), (copy.files.len(), 0));
 
         let folder = dir.path().join(format!("minecraft-{}", loader.name()));
         fs::create_dir(&folder).unwrap();
