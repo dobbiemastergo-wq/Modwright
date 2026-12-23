@@ -29,6 +29,7 @@ mod privacy;
 mod project_page;
 mod resolve;
 mod rules;
+mod search;
 mod server_pack;
 mod settings;
 mod share_code;
@@ -50,16 +51,17 @@ pub use paths::data_folder;
 pub use players::{Players, WornSkin};
 pub use project_page::{Member, PageLicense, Picture, ProjectPage, VersionChoice};
 pub use resolve::Wanted;
+pub use search::{Filter, Sort};
 pub use server_pack::ServerPack;
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Basics, Change, ChangeKind, Collected, Cover, Faster, Fate, Imported,
-    LastRun, LeftOut, LogFile, LogKind, LogText, Missing, MoveReport, MovedMod, NewPack,
-    NewerVersions, Origin, PackChange, PackList, PackSettingsPage, PackVersion, PlayTime,
-    RecentServer, Risk, RunState, Screenshot, Server, ShaderMod, ShareCode, SharedPack, Snapshot,
-    Source, Store, Suggestion, Suspect, Switched, Unchecked, Update, UpdateReport, WholeApplied,
-    WholeChoices, WholeReport, WorldBackup, WorldInfo,
+    AddOutcome, AddedFiles, Applied, Basics, ByHand, Change, ChangeKind, Collected, Cover, Faster,
+    Fate, Imported, LastRun, LeftOut, Listed, LogFile, LogKind, LogText, Missing, MoveReport,
+    MovedMod, NewPack, NewerVersions, Origin, PackChange, PackInfo, PackList, PackSettingsPage,
+    PackVersion, PlayTime, RecentServer, Risk, RunState, Screenshot, Server, ShaderMod, ShareCode,
+    SharedPack, Snapshot, Source, Store, Suggestion, Suspect, Switched, Unchecked, Update,
+    UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.

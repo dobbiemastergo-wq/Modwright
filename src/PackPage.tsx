@@ -5,6 +5,8 @@ import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
 import { neededBy } from "./contentApi";
 import { ExportPack } from "./ExportPack";
+import { DropFiles } from "./files/DropFiles";
+import { useAddFiles, useByHand } from "./files/useFiles";
 import { FindMods } from "./FindMods";
 import { HistoryPage } from "./history/HistoryPage";
 import { Glyph } from "./icons";
@@ -51,6 +53,8 @@ export function PackPage(props: {
   }, [viewing]);
 
   const updates = useUpdates(props);
+  const adding = useAddFiles(props);
+  useByHand(props);
 
   useEffect(() => rememberPack(pack.id), [pack.id]);
 
@@ -94,7 +98,7 @@ export function PackPage(props: {
         <Glyph name="back" />
         Your packs
       </button>
-      <section className="feature compact">
+      <section className={`feature compact ${pack.files.length ? "small" : ""}`}>
         <Cover id={pack.id} />
         <div className="feature-body">
           <div>
@@ -133,7 +137,7 @@ export function PackPage(props: {
         onError={props.onError}
       />
 
-      <div className="tabs">
+      <div className="tabs pack-tabs">
         <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>
           In this pack ({pack.files.length})
         </button>
@@ -152,14 +156,6 @@ export function PackPage(props: {
         <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>
           Pack settings
         </button>
-        {pack.loader !== "vanilla" && (
-          <MakeFaster
-            pack={pack}
-            onChange={props.onChange}
-            onBackup={() => void updates.refresh()}
-            onNotice={props.onNotice}
-          />
-        )}
       </div>
 
       {tab === "settings" ? (
@@ -196,12 +192,29 @@ export function PackPage(props: {
           onChange={props.onChange}
           onRemove={setRemoving}
           onFind={() => setTab("find")}
+          tools={
+            <>
+              <button disabled={adding.busy} onClick={() => void adding.choose()}>
+                <Glyph name="import" />
+                {adding.busy ? "Adding…" : "Add files"}
+              </button>
+              {pack.loader !== "vanilla" && (
+                <MakeFaster
+                  pack={pack}
+                  onChange={props.onChange}
+                  onBackup={() => void updates.refresh()}
+                  onNotice={props.onNotice}
+                />
+              )}
+            </>
+          }
           onOpen={open}
           onNotice={props.onNotice}
           onError={props.onError}
         />
       )}
 
+      <DropFiles pack={pack} onDrop={(files) => void adding.add(files)} />
       <GoBack pack={pack} updates={updates} />
       {sharing && <SharePack pack={pack} onClose={() => setSharing(false)} />}
       {removing && (

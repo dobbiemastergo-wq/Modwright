@@ -6,6 +6,8 @@ import * as content from "./contentApi";
 import { Glyph } from "./icons";
 import type { Viewing } from "./modPage/ModPage";
 import { OpenPage } from "./modPage/OpenPage";
+import { FilterChoices, SearchTools } from "./search/FilterTools";
+import { useFilter } from "./search/filters";
 import { Icon, RowProgress } from "./ui";
 import { useAddContent } from "./useAddContent";
 
@@ -45,6 +47,8 @@ function Results(props: Props & { kind: content.Kind }) {
   const [text, setText] = useState("");
   const [page, setPage] = useState<api.SearchPage | null>(null);
   const [searching, setSearching] = useState(true);
+  const filtering = useFilter(kind);
+  const { filter } = filtering;
   const { adding, start, question } = useAddContent(props);
   const { minecraft, loader } = pack;
   const { many } = content.kinds[kind];
@@ -55,7 +59,7 @@ function Results(props: Props & { kind: content.Kind }) {
     setSearching(true);
     const timer = setTimeout(() => {
       content
-        .searchContent(kind, text, { minecraft, loader }, 0)
+        .searchContent(kind, text, { minecraft, loader }, filter, 0)
         .then((result) => current && setPage(result))
         .catch((error) => current && onError(error))
         .finally(() => current && setSearching(false));
@@ -64,13 +68,13 @@ function Results(props: Props & { kind: content.Kind }) {
       current = false;
       clearTimeout(timer);
     };
-  }, [kind, text, minecraft, loader, onError]);
+  }, [kind, text, minecraft, loader, filter, onError]);
 
   async function more() {
     if (!page) return;
     setSearching(true);
     try {
-      const next = await content.searchContent(kind, text, pack, page.hits.length);
+      const next = await content.searchContent(kind, text, pack, filter, page.hits.length);
       setPage((now) =>
         // The search may have changed while this was loading.
         now === page ? { ...next, hits: [...page.hits, ...next.hits] } : now,
@@ -86,19 +90,24 @@ function Results(props: Props & { kind: content.Kind }) {
 
   return (
     <>
-      <div className="search">
-        <Glyph name="search" />
-        <input
-          type="search"
-          aria-label={`Search ${many}`}
-          placeholder={`Search ${kind === "mod" ? `${api.loaderNames[loader]} mods` : many} for ${minecraft} on Modrinth`}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
+      <div className="search-row">
+        <div className="search">
+          <Glyph name="search" />
+          <input
+            type="search"
+            aria-label={`Search ${many}`}
+            placeholder={`Search ${kind === "mod" ? `${api.loaderNames[loader]} mods` : many} for ${minecraft} on Modrinth`}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </div>
+        <SearchTools filtering={filtering} />
       </div>
+      <FilterChoices filtering={filtering} />
       {page?.hits.length === 0 && !searching && (
         <p className="none">
-          No {many} found for this Minecraft version{kind === "mod" && " and loader"}.
+          No {many} found for this Minecraft version{kind === "mod" && " and loader"}
+          {filtering.count > 0 && " with these filters"}.
         </p>
       )}
       <ul className="list" aria-busy={searching}>

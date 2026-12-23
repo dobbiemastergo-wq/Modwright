@@ -2,9 +2,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app_update;
+mod by_hand;
 mod content;
 mod faster;
 mod history;
+mod library;
 mod modpacks;
 mod moving;
 mod pack_files;
@@ -175,6 +177,13 @@ fn main() {
             content::apply_version,
             content::pin_file,
             content::open_link,
+            by_hand::find_by_hand,
+            by_hand::add_files,
+            by_hand::choose_files,
+            library::library,
+            library::set_group,
+            library::copy_pack,
+            library::waiting_updates,
             pack_files::import_pack,
             pack_files::export_extras,
             pack_files::export_pack,

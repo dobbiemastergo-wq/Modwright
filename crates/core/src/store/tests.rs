@@ -16,11 +16,13 @@ use crate::{Endpoints, Kind, Launcher, Wanted};
 
 mod adding;
 mod bring_over;
+mod by_hand;
 mod choosing;
 mod exporting;
 mod faster;
 mod history;
 mod importing;
+mod library;
 mod loaders;
 mod modpacks;
 mod moving;

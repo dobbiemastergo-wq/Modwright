@@ -206,13 +206,13 @@ fn read_bytes(file: &Path) -> Result<Option<Vec<u8>>> {
     }
 }
 
-fn read<T: DeserializeOwned>(file: &Path) -> Result<Option<T>> {
+pub(super) fn read<T: DeserializeOwned>(file: &Path) -> Result<Option<T>> {
     let bytes = read_bytes(file)?;
     Ok(bytes.map(|b| serde_json::from_slice(&b)).transpose()?)
 }
 
 /// Writes to a second file first, so a crash can't leave half a file.
-fn write(file: &Path, bytes: &[u8]) -> Result<()> {
+pub(super) fn write(file: &Path, bytes: &[u8]) -> Result<()> {
     let temp = file.with_extension("tmp");
     fs::write(&temp, bytes)?;
     Ok(fs::rename(temp, file)?)

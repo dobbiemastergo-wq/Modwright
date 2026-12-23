@@ -7,6 +7,8 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 ## Planned features
 
 - **Modpack making:** pick a Minecraft version and mod loader, search for mods, and add them with a click. Required mods are added automatically.
+- **Library:** search, sort and group your packs, copy one, and see which have updates.
+- **Your own files:** drag mods, resource packs and shaders from a folder onto a pack. Files that you put in a pack's folder yourself show up too.
 - **Safe updates:** before a pack changes, Packyard checks the mods' own compatibility rules and explains what would break. Every update can be undone.
 - **Make it faster:** one button suggests well-known performance mods that fit the pack, and leaves out what clashes with it.
 - **Another version:** change a pack's Minecraft version or mod loader. Packyard first shows which mods have a version for it, then makes a changed copy, or changes the pack after a backup.

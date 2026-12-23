@@ -19,7 +19,7 @@ use crate::{
     server_pack,
 };
 
-const MISSING: &str = "missing.json";
+pub(super) const MISSING: &str = "missing.json";
 
 #[derive(Debug, Serialize)]
 pub struct Imported {

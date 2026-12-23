@@ -1,4 +1,4 @@
-use modwright_core::{AppPack, ModrinthApp, Pack, Result, SearchPage};
+use modwright_core::{AppPack, Filter, ModrinthApp, Pack, Result, SearchPage};
 use tauri::{AppHandle, Manager, ipc::Channel};
 
 use crate::{App, Step, reporter};
@@ -8,10 +8,11 @@ pub async fn search_modpacks(
     app: App<'_>,
     text: String,
     minecraft: Option<String>,
+    filter: Filter,
     offset: u32,
 ) -> Result<SearchPage> {
     app.api
-        .search_modpacks(&text, minecraft.as_deref(), offset)
+        .search_modpacks_with(&text, minecraft.as_deref(), &filter, offset)
         .await
 }
 

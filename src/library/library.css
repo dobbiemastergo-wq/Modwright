@@ -1,0 +1,42 @@
+.pack-group + .pack-group { margin-top: 28px; }
+.pack-group h3 { margin: 0 0 12px; font-size: 18px; }
+.pack-group h3 span { margin-left: 4px; color: var(--muted); font-weight: 400; }
+
+/* The whole card opens the pack, except for the button on top of it. */
+.pack-card { position: relative; display: grid; }
+.pack-card .pack-more { position: absolute; top: 10px; right: 10px; background: rgb(14 29 32 / 0.72); }
+.pack-more { flex: none; width: 40px; min-height: 40px; padding: 0; }
+.buttons .pack-more { width: 54px; min-height: 54px; }
+.card .has-updates {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px 3px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.has-updates .glyph { width: 15px; stroke-width: 3; }
+
+.pack-menu {
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block, flip-inline;
+  inset: auto;
+  margin: 6px 0;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--raised);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+}
+.pack-menu:popover-open { display: grid; }
+.pack-menu button { justify-content: start; padding: 0 18px 0 12px; border-radius: 14px; }
+.pack-menu button:hover { background: var(--line); }
+
+form > .copy-worlds { display: flex; align-items: center; gap: 12px; font-weight: 400; cursor: pointer; }
+.copy-worlds input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }

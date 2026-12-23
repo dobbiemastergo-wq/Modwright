@@ -157,6 +157,10 @@ export function App() {
               onFind={() => setFinding(true)}
               onUseCode={() => setUsingCode(true)}
               onImport={() => void importPack()}
+              onCopied={async (pack) => {
+                await reload();
+                setNotice({ text: `${pack.name} was made` });
+              }}
               onNotice={setNotice}
               onError={fail}
             />
