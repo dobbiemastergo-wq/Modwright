@@ -6,6 +6,7 @@ mod content;
 mod faster;
 mod history;
 mod modpacks;
+mod moving;
 mod pack_files;
 mod servers;
 mod settings;
@@ -173,6 +174,9 @@ fn main() {
             updates::list_backups,
             updates::back_up,
             updates::restore_backup,
+            moving::check_move,
+            moving::move_pack,
+            moving::move_copy,
             skins::list_skins,
             skins::save_skin,
             skins::delete_skin,

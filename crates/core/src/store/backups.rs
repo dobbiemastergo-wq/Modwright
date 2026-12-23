@@ -47,6 +47,9 @@ pub struct Snapshot {
     /// Made by the player, so it is never cleaned up automatically.
     pub by_hand: bool,
     pub worlds: Vec<String>,
+    /// The Minecraft version the pack had. Older backups don't say.
+    #[serde(default)]
+    pub minecraft: Option<String>,
     /// What the update that came right after this backup changed.
     pub changes: Vec<Change>,
 }
@@ -152,6 +155,7 @@ pub(super) fn create_with(
         reason: reason.to_owned(),
         by_hand,
         worlds: folders_in(&game.join(WORLDS))?,
+        minecraft: read_pack(folder).ok().map(|p| p.minecraft),
         changes,
     };
     let temp = folder

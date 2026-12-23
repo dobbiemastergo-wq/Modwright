@@ -21,6 +21,7 @@ mod history;
 mod importing;
 mod loaders;
 mod modpacks;
+mod moving;
 mod origin;
 mod servers;
 mod settings;

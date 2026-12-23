@@ -27,7 +27,7 @@ pub(super) fn fabric(id: &str, version: &str, rules: Value) -> Vec<u8> {
     ])
 }
 
-fn sha(body: &[u8]) -> String {
+pub(super) fn sha(body: &[u8]) -> String {
     hex::encode(Sha512::digest(body))
 }
 

@@ -66,6 +66,19 @@ impl Origin {
     }
 }
 
+/// For a copy of a pack, which can then still follow the same modpack.
+pub(super) fn copy_records(from: &Path, to: &Path) -> Result<()> {
+    let from = from.join(RECORDS);
+    if from.is_dir() {
+        fs::create_dir_all(to.join(RECORDS))?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            fs::copy(entry.path(), to.join(RECORDS).join(entry.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
 fn file_of(folder: &Path, record: &str) -> PathBuf {
     folder.join(RECORDS).join(format!("{record}.json"))
 }

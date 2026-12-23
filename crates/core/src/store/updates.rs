@@ -220,7 +220,7 @@ fn inside(staged: &BTreeMap<&str, PathBuf>, file: &PackFile) -> Result<PathBuf> 
     place.ok_or_else(|| Error::msg(format!("Modwright can't update {}", file.title)))
 }
 
-fn cached(file: &PackFile) -> String {
+pub(super) fn cached(file: &PackFile) -> String {
     format!("{}.jar", file.sha512.to_lowercase())
 }
 
@@ -322,7 +322,7 @@ async fn find_candidates(
     Ok(candidates)
 }
 
-fn is_release(version: &Version) -> bool {
+pub(super) fn is_release(version: &Version) -> bool {
     version.version_type == "release"
 }
 

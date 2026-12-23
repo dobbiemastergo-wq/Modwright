@@ -13,12 +13,12 @@ use crate::{
 };
 
 /// Both for every pack, in the folder of all packs, and in a pack's own folder.
-const SETTINGS: &str = "settings.json";
-const PICTURE: &str = "picture.jpg";
+pub(super) const SETTINGS: &str = "settings.json";
+pub(super) const PICTURE: &str = "picture.jpg";
 /// A small square version of the picture, for the official launcher.
-const ICON: &str = "icon.png";
+pub(super) const ICON: &str = "icon.png";
 /// The landscape the player chose instead of a picture.
-const COVER: &str = "cover.json";
+pub(super) const COVER: &str = "cover.json";
 const MAX_PICTURE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_NAME: usize = 80;
 
