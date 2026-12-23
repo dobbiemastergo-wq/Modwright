@@ -1,0 +1,152 @@
+//! Finds the copies of Java on this PC, and knows which one Minecraft needs.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use serde::Serialize;
+use walkdir::WalkDir;
+
+/// Where installers of Java put it, inside Program Files.
+const MAKERS: [&str; 6] = [
+    "Java",
+    "Eclipse Adoptium",
+    "Microsoft",
+    "Zulu",
+    "BellSoft",
+    "Amazon Corretto",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Java {
+    /// The program that starts games.
+    pub path: PathBuf,
+    /// Such as `21.0.7`.
+    pub version: String,
+    /// Such as 21.
+    pub major: u32,
+}
+
+impl Java {
+    pub fn at(program: &Path) -> Self {
+        let version = version(program);
+        // Java 8 calls itself 1.8.
+        let major = match version[..] {
+            [1, second, ..] => second,
+            [first, ..] => first,
+            [] => 0,
+        };
+        let version: Vec<String> = version.iter().map(u32::to_string).collect();
+        Self {
+            path: without_console(program),
+            version: version.join("."),
+            major,
+        }
+    }
+}
+
+/// Every `java` program in these folders.
+pub(crate) fn programs(roots: &[PathBuf]) -> impl Iterator<Item = PathBuf> {
+    let program = Path::new("bin").join(if cfg!(windows) { "java.exe" } else { "java" });
+    roots
+        .iter()
+        .flat_map(|root| WalkDir::new(root).max_depth(6))
+        .filter_map(|entry| Some(entry.ok()?.into_path()))
+        .filter(move |path| path.ends_with(&program))
+}
+
+pub(crate) fn list(roots: &[PathBuf]) -> Vec<Java> {
+    let mut roots = roots.to_vec();
+    if let Some(folder) = std::env::var_os("ProgramFiles") {
+        roots.extend(MAKERS.map(|maker| Path::new(&folder).join(maker)));
+    }
+    let mut all: Vec<(Vec<u32>, Java)> = programs(&roots)
+        .map(|path| (version(&path), Java::at(&path)))
+        .filter(|(version, _)| !version.is_empty())
+        .collect();
+    all.sort_by(|(a, x), (b, y)| b.cmp(a).then_with(|| x.path.cmp(&y.path)));
+    all.dedup_by(|(_, a), (_, b)| a.path == b.path);
+    all.into_iter().map(|(_, java)| java).collect()
+}
+
+/// Every Java folder has a `release` file with a line like `JAVA_VERSION="21.0.7"`.
+pub(crate) fn version(program: &Path) -> Vec<u32> {
+    let home = program.parent().and_then(Path::parent);
+    let text = home.and_then(|h| fs::read_to_string(h.join("release")).ok());
+    let text = text.unwrap_or_default();
+    let version = text.lines().find_map(|l| l.strip_prefix("JAVA_VERSION="));
+    version
+        .unwrap_or_default()
+        .trim_matches('"')
+        .split(['.', '_'])
+        .map_while(|n| n.parse().ok())
+        .collect()
+}
+
+/// `java.exe` opens a console window next to the game, and `javaw.exe` doesn't.
+fn without_console(program: &Path) -> PathBuf {
+    let quiet = program.with_file_name("javaw.exe");
+    if quiet.is_file() {
+        quiet
+    } else {
+        program.to_owned()
+    }
+}
+
+/// The oldest Java that can run this Minecraft, or 0 if that isn't known.
+pub(crate) fn needed(minecraft: &str) -> u32 {
+    let mut parts = minecraft.split('.').map_while(|n| n.parse::<u32>().ok());
+    let mut next = || parts.next();
+    match (next(), next().unwrap_or(0), next().unwrap_or(0)) {
+        (None, ..) => 0,
+        (Some(1), 0..=16, _) => 8,
+        (Some(1), 17, _) => 16,
+        (Some(1), 18 | 19, _) | (Some(1), 20, 0..=4) => 17,
+        (Some(1), ..) => 21,
+        // Since 2026, versions start with the year.
+        _ => 25,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_which_java_minecraft_needs() {
+        for (minecraft, java) in [
+            ("1.12.2", 8),
+            ("1.17.1", 16),
+            ("1.18", 17),
+            ("1.20.4", 17),
+            ("1.20.5", 21),
+            ("1.21.1", 21),
+            ("26.1", 25),
+            ("odd", 0),
+        ] {
+            assert_eq!(needed(minecraft), java, "{minecraft}");
+        }
+    }
+
+    #[test]
+    fn lists_every_java_with_the_newest_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = if cfg!(windows) { "java.exe" } else { "java" };
+        for (name, version) in [("old", "1.8.0_51"), ("new", "21.0.7"), ("odd", "?")] {
+            let home = dir.path().join(name);
+            fs::create_dir_all(home.join("bin")).unwrap();
+            fs::write(home.join("bin").join(program), "").unwrap();
+            fs::write(
+                home.join("release"),
+                format!("JAVA_VERSION=\"{version}\"\n"),
+            )
+            .unwrap();
+        }
+        let root = dir.path().to_owned();
+        let found = list(&[root.clone(), root.clone()]);
+        let mine: Vec<_> = found.iter().filter(|j| j.path.starts_with(&root)).collect();
+        let versions: Vec<_> = mine.iter().map(|j| (&*j.version, j.major)).collect();
+        assert_eq!(versions, [("21.0.7", 21), ("1.8.0.51", 8)]);
+    }
+}

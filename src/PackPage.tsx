@@ -10,6 +10,7 @@ import { rememberPack } from "./lastPack";
 import { MissingFiles } from "./MissingFiles";
 import { PackContents } from "./PackContents";
 import { PlayButton } from "./PlayButton";
+import { PackSettings } from "./settings/PackSettings";
 import { SharePack } from "./SharePack";
 import { Confirm } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
@@ -23,7 +24,9 @@ export function PackPage(props: {
   onError: (error: unknown) => void;
 }) {
   const { pack } = props;
-  const [tab, setTab] = useState<"mods" | "find" | "updates">(pack.files.length ? "mods" : "find");
+  const [tab, setTab] = useState<"mods" | "find" | "updates" | "settings">(
+    pack.files.length ? "mods" : "find",
+  );
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -101,9 +104,14 @@ export function PackPage(props: {
         <button aria-pressed={tab === "updates"} onClick={() => setTab("updates")}>
           Updates
         </button>
+        <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>
+          Pack settings
+        </button>
       </div>
 
-      {tab === "updates" ? (
+      {tab === "settings" ? (
+        <PackSettings pack={pack} onChange={props.onChange} onError={props.onError} />
+      ) : tab === "updates" ? (
         <Updates pack={pack} updates={updates} />
       ) : tab === "find" ? (
         <FindMods

@@ -1,0 +1,63 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { Pack } from "../api";
+
+export interface GameWindow {
+  width: number;
+  height: number;
+}
+
+/** What every pack uses. Null means that it is chosen automatically. */
+export interface Defaults {
+  /** In GB. */
+  memory: number | null;
+  window: GameWindow | null;
+  java_args: string;
+}
+
+/** A setting that is missing follows the defaults, and null means automatic. */
+export type PackSettings = Partial<Defaults> & {
+  /** The program's path. Missing means that Minecraft chooses it. */
+  java?: string;
+};
+
+/** In GB. */
+export interface MemoryAdvice {
+  total: number;
+  /** With more than this, Windows and other programs run out. */
+  most: number;
+}
+
+export interface PackSettingsPage {
+  own: PackSettings;
+  defaults: Defaults;
+  memory: MemoryAdvice;
+  mods: number;
+  /** What Modwright chooses for this pack. */
+  suggested: number;
+  /** What a pack this size usually needs, whatever is in the PC. */
+  needed: number;
+  /** The oldest Java that works, or 0 if that isn't known. */
+  java_needed: number;
+}
+
+export interface Java {
+  path: string;
+  version: string;
+  major: number;
+}
+
+export const appSettings = () =>
+  invoke<{ defaults: Defaults; memory: MemoryAdvice }>("app_settings");
+export const saveAppSettings = (defaults: Defaults) =>
+  invoke<void>("save_app_settings", { defaults });
+export const packSettings = (id: string) => invoke<PackSettingsPage>("pack_settings", { id });
+export const savePackSettings = (id: string, own: PackSettings) =>
+  invoke<void>("save_pack_settings", { id, own });
+export const renamePack = (id: string, name: string) => invoke<Pack>("rename_pack", { id, name });
+export const packPicture = (id: string) => invoke<string | null>("pack_picture", { id });
+export const setPackPicture = (id: string, picture: string, icon: string) =>
+  invoke<void>("set_pack_picture", { id, picture, icon });
+export const removePackPicture = (id: string) => invoke<void>("remove_pack_picture", { id });
+export const listJavas = () => invoke<Java[]>("list_javas");
+/** Null when the player closed the file picker. */
+export const chooseJava = () => invoke<Java | null>("choose_java");

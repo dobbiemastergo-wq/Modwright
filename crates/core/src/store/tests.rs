@@ -20,6 +20,7 @@ mod importing;
 mod loaders;
 mod modpacks;
 mod origin;
+mod settings;
 mod share;
 mod updates;
 
@@ -464,7 +465,15 @@ async fn hands_a_pack_to_the_official_launcher() {
     fs::create_dir(&folder).unwrap();
     for (installed, says) in [(false, "isn't installed"), (true, "hasn't been set up")] {
         let launcher = Launcher::at(folder.clone(), installed);
-        let error = launcher.add(&w.api, &pack, &game).await.unwrap_err();
+        let error = launcher
+            .add(
+                &w.api,
+                &pack,
+                &game,
+                &w.store.launch_options(&pack.id).unwrap(),
+            )
+            .await
+            .unwrap_err();
         assert!(error.to_string().contains(says), "{error}");
     }
     let launcher = Launcher::at(folder.clone(), true);
@@ -474,7 +483,15 @@ async fn hands_a_pack_to_the_official_launcher() {
     fs::write(&list, before.to_string()).unwrap();
     let read = || -> Value { serde_json::from_slice(&fs::read(&list).unwrap()).unwrap() };
 
-    launcher.add(&w.api, &pack, &game).await.unwrap();
+    launcher
+        .add(
+            &w.api,
+            &pack,
+            &game,
+            &w.store.launch_options(&pack.id).unwrap(),
+        )
+        .await
+        .unwrap();
     let key = format!("modwright-{}", pack.id);
     let mut edited = read();
     let profile = &mut edited["profiles"][&key];
@@ -486,14 +503,32 @@ async fn hands_a_pack_to_the_official_launcher() {
     // What the player changed in the launcher survives playing again.
     profile["javaArgs"] = json!("-Xmx8G");
     fs::write(&list, edited.to_string()).unwrap();
-    launcher.add(&w.api, &pack, &game).await.unwrap();
+    launcher
+        .add(
+            &w.api,
+            &pack,
+            &game,
+            &w.store.launch_options(&pack.id).unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(read()["profiles"][&key]["javaArgs"], "-Xmx8G");
 
     launcher.remove(&pack.id).unwrap();
     assert_eq!(read(), before);
 
     fs::write(&list, "not json").unwrap();
-    assert!(launcher.add(&w.api, &pack, &game).await.is_err());
+    assert!(
+        launcher
+            .add(
+                &w.api,
+                &pack,
+                &game,
+                &w.store.launch_options(&pack.id).unwrap()
+            )
+            .await
+            .is_err()
+    );
     assert_eq!(fs::read_to_string(&list).unwrap(), "not json");
 }
 
@@ -548,7 +583,7 @@ async fn live_make_share_and_import_a_pack() {
         fs::write(&list, r#"{"profiles":{}}"#).unwrap();
         let game = store.game_folder(&pack.id).unwrap();
         Launcher::at(folder.clone(), true)
-            .add(&api, &pack, &game)
+            .add(&api, &pack, &game, &store.launch_options(&pack.id).unwrap())
             .await
             .unwrap();
         let list: Value = serde_json::from_slice(&fs::read(list).unwrap()).unwrap();
