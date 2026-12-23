@@ -39,6 +39,8 @@ export function PackPage(props: {
   const [tab, setTab] = useState<
     "mods" | "find" | "updates" | "servers" | "history" | "settings"
   >(pack.files.length || pack.loader === "vanilla" ? "mods" : "find");
+  // Not while the page is open, because then the list moves when a mod is added.
+  const [small] = useState(pack.files.length > 0);
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -89,7 +91,7 @@ export function PackPage(props: {
         <Glyph name="back" />
         Your packs
       </button>
-      <section className={`feature compact ${pack.files.length ? "small" : ""}`}>
+      <section className={`feature compact ${small ? "small" : ""}`}>
         <Cover id={pack.id} />
         <div className="feature-body">
           <div>
