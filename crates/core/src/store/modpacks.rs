@@ -34,6 +34,7 @@ impl Store {
             sha512: file.hashes.sha512.clone(),
             size: file.size,
             automatic: false,
+            pinned: false,
             dependencies: Vec::new(),
         };
         let temp = self.temp()?;

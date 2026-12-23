@@ -4,23 +4,19 @@ import * as api from "./api";
 import "./content.css";
 import * as content from "./contentApi";
 import { Glyph } from "./icons";
-import { ShaderQuestion } from "./ShaderQuestion";
+import type { Viewing } from "./modPage/ModPage";
+import { OpenPage } from "./modPage/OpenPage";
 import { Icon, RowProgress } from "./ui";
+import { useAddContent } from "./useAddContent";
 
 const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-
-/** Where to switch something on in the game, which only the player can do. */
-const inGame: Record<content.Kind, string | null> = {
-  mod: null,
-  resourcepack: "Switch it on in the game under Options, Resource Packs.",
-  shader: "Switch it on in the game under Options, Video Settings, Shader Packs.",
-};
 
 interface Props {
   pack: api.Pack;
   onChange: (pack: api.Pack) => void;
   /** Asks before it removes the file. */
   onRemove: (file: api.PackFile) => void;
+  onOpen: (page: Viewing) => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }
@@ -46,12 +42,8 @@ function Results(props: Props & { kind: content.Kind }) {
   const [text, setText] = useState("");
   const [page, setPage] = useState<api.SearchPage | null>(null);
   const [searching, setSearching] = useState(true);
-  const [adding, setAdding] = useState<{ id: string; step: api.Step | null } | null>(null);
-  const [question, setQuestion] = useState<{
-    hit: api.SearchHit;
-    shaderMod: content.ShaderMod;
-  } | null>(null);
-  const { id, minecraft, loader } = pack;
+  const { adding, start, question } = useAddContent(props);
+  const { minecraft, loader } = pack;
   const { many } = content.kinds[kind];
 
   // Search shortly after typing stops, and ignore answers that arrive too late.
@@ -87,38 +79,6 @@ function Results(props: Props & { kind: content.Kind }) {
     }
   }
 
-  async function start(hit: api.SearchHit) {
-    if (kind !== "shader") return add(hit, false);
-    setAdding({ id: hit.project_id, step: null });
-    try {
-      const shaderMod = await content.shaderMod(id);
-      if (shaderMod.state === "ready") return await add(hit, false);
-      setQuestion({ hit, shaderMod });
-    } catch (error) {
-      onError(error);
-    } finally {
-      setAdding(null);
-    }
-  }
-
-  async function add(hit: api.SearchHit, withShaderMod: boolean) {
-    setQuestion(null);
-    setAdding({ id: hit.project_id, step: null });
-    try {
-      const result = await content.addContent(id, kind, hit.project_id, withShaderMod, (step) =>
-        setAdding((now) => now && { ...now, step }),
-      );
-      props.onChange(result.pack);
-      const also = result.also_added.length ? `, with ${result.also_added.join(" and ")}` : "";
-      const text = [`Added ${hit.title}${also}.`, ...result.notes, inGame[kind]];
-      props.onNotice({ text: text.filter(Boolean).join(" ") });
-    } catch (error) {
-      onError(error);
-    } finally {
-      setAdding(null);
-    }
-  }
-
   const have = new Map(pack.files.map((f) => [f.project_id, f]));
 
   return (
@@ -146,7 +106,17 @@ function Results(props: Props & { kind: content.Kind }) {
             <li key={hit.project_id}>
               <Icon url={hit.icon_url} title={hit.title} />
               <div className="what">
-                <strong>{hit.title}</strong>
+                <OpenPage
+                  title={hit.title}
+                  onOpen={() =>
+                    props.onOpen({
+                      project: hit.project_id,
+                      kind,
+                      title: hit.title,
+                      icon_url: hit.icon_url,
+                    })
+                  }
+                />
                 <span className="description">{hit.description}</span>
                 {busy ? (
                   <RowProgress label={`Adding ${hit.title}`} step={adding.step} />
@@ -192,15 +162,7 @@ function Results(props: Props & { kind: content.Kind }) {
           {searching ? "Loading…" : "Show more"}
         </button>
       )}
-      {question && (
-        <ShaderQuestion
-          pack={pack}
-          shader={question.hit.title}
-          shaderMod={question.shaderMod}
-          onAdd={(withShaderMod) => void add(question.hit, withShaderMod)}
-          onClose={() => setQuestion(null)}
-        />
-      )}
+      {question}
     </>
   );
 }

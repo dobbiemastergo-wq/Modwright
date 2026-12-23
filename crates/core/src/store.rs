@@ -12,6 +12,7 @@ use crate::{Api, Error, Loader, Pack, PackFile, Progress, Result, mrpack, paths:
 mod adding;
 mod backups;
 mod bring_over;
+mod choosing;
 mod importing;
 mod last_run;
 mod modpacks;

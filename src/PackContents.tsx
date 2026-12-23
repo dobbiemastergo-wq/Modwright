@@ -3,6 +3,8 @@ import type { Notice } from "./App";
 import type { Pack, PackFile } from "./api";
 import "./content.css";
 import * as content from "./contentApi";
+import type { Viewing } from "./modPage/ModPage";
+import { OpenPage } from "./modPage/OpenPage";
 import { Dialog, Icon } from "./ui";
 
 interface Props {
@@ -10,6 +12,7 @@ interface Props {
   onChange: (pack: Pack) => void;
   /** Asks before it removes the file. */
   onRemove: (file: PackFile) => void;
+  onOpen: (page: Viewing) => void;
   onFind: () => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
@@ -81,11 +84,12 @@ export function PackContents(props: Props) {
                 <li key={file.path} className={content.isOn(file) ? undefined : "off"}>
                   <Icon url={file.icon_url} title={file.title} />
                   <div className="what">
-                    <strong>{file.title}</strong>
+                    <FileTitle file={file} onOpen={props.onOpen} />
                     <span>
                       {!content.isOn(file) && "Switched off · "}
                       {file.version_number ?? file.path}
                       {file.automatic && " · added because something else needs it"}
+                      {file.pinned && " · won't be updated"}
                     </span>
                   </div>
                   <input
@@ -129,6 +133,14 @@ export function PackContents(props: Props) {
   );
 }
 
+/** Files that aren't on Modrinth have no page. */
+function FileTitle({ file, onOpen }: { file: PackFile; onOpen: (page: Viewing) => void }) {
+  const kind = content.kindOf(file);
+  const { project_id: project, title, icon_url } = file;
+  if (!kind || !project) return <strong>{title}</strong>;
+  return <OpenPage title={title} onOpen={() => onOpen({ project, kind, title, icon_url })} />;
+}
+
 /** Offers the mod that shaders need, when the pack has shaders but not that mod. */
 function ShaderHelp(
   props: Props & { busy: boolean; work: (job: () => Promise<void>) => Promise<void> },
@@ -156,7 +168,14 @@ function ShaderHelp(
           disabled={busy}
           onClick={() =>
             void work(async () => {
-              const added = await content.addContent(pack.id, "mod", found.project, false, () => {});
+              const added = await content.addContent(
+                pack.id,
+                "mod",
+                found.project,
+                null,
+                false,
+                () => {},
+              );
               props.onChange(added.pack);
               props.onNotice({ text: `Added ${found.title}` });
             })

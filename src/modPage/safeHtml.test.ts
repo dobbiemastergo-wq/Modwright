@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { isPicture, safeHtml, webLink } from "./safeHtml";
+
+function show(markdown: string) {
+  const box = document.createElement("div");
+  box.append(safeHtml(markdown));
+  return box;
+}
+
+describe("a description", () => {
+  it("keeps its layout", () => {
+    const box = show(
+      "# Fast\n\n**Very** fast\n\n- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n<details><summary>More</summary>Hidden</details>",
+    );
+    expect(box.querySelector("h1")?.textContent).toBe("Fast");
+    expect(box.querySelector("strong")?.textContent).toBe("Very");
+    expect(box.querySelectorAll("li")).toHaveLength(2);
+    expect(box.querySelectorAll("td")).toHaveLength(2);
+    expect(box.querySelector("summary")?.textContent).toBe("More");
+  });
+
+  it.each([
+    "<script>window.hacked = 1</script>",
+    "<img src=x onerror='window.hacked = 1'>",
+    "<img src=https://cdn.modrinth.com/a.png onload='window.hacked = 1'>",
+    "<svg onload='window.hacked = 1'><script>window.hacked = 1</script></svg>",
+    "<math><mtext><table><mglyph><style><img src=x onerror='window.hacked = 1'></style></mglyph></table></mtext></math>",
+    "<iframe src='https://evil.example/embed'></iframe>",
+    "<iframe srcdoc='<script>parent.hacked = 1</script>'></iframe>",
+    "<object data='https://evil.example/x'></object><embed src='https://evil.example/x'>",
+    "<form action='https://evil.example/'><input name=password><button>Sign in</button></form>",
+    "<style>* { display: none }</style><link rel=stylesheet href='https://evil.example/x.css'>",
+    "<meta http-equiv=refresh content='0;url=https://evil.example/'><base href='https://evil.example/'>",
+    "<div style='position:fixed;inset:0' class=notice id=root onclick='window.hacked = 1' data-link='x'>Click</div>",
+    "[x](javascript:window.hacked=1) <a href=' java\nscript:window.hacked=1'>y</a>",
+    "<a href='data:text/html,<script>1</script>' target=_blank ping='https://evil.example/'>z</a>",
+  ])("can't do anything with %s", (text) => {
+    const box = show(text);
+    document.body.replaceChildren(box);
+    expect("hacked" in window).toBe(false);
+    const allowed = "alt title width height src loading role tabindex data-link".split(" ");
+    for (const element of box.querySelectorAll("*")) {
+      expect(
+        "script style svg math iframe object embed form input button link meta base".split(" "),
+      ).not.toContain(element.localName);
+      for (const { name, value } of element.attributes) {
+        expect(allowed).toContain(name);
+        if (name === "data-link") expect(value).toMatch(/^https?:/);
+      }
+    }
+  });
+
+  it("never has an address that the app itself would open", () => {
+    const box = show("[Wiki](https://example.com/wiki) and [Sodium](/mod/sodium) and [up](#top)");
+    const links = [...box.querySelectorAll("a")];
+    expect(links.every((a) => !a.hasAttribute("href"))).toBe(true);
+    expect(links.map((a) => a.dataset.link)).toEqual([
+      "https://example.com/wiki",
+      "https://modrinth.com/mod/sodium",
+      undefined,
+    ]);
+  });
+
+  it("only loads pictures from Modrinth, and links to the others", () => {
+    const box = show(
+      "![Ours](https://cdn.modrinth.com/data/a.png)\n\n![Theirs](https://i.imgur.com/b.png)\n\n[![Badge](https://img.shields.io/c.svg)](https://example.com/)",
+    );
+    expect([...box.querySelectorAll("img")].map((i) => i.alt)).toEqual(["Ours"]);
+    const links = [...box.querySelectorAll("a")].map((a) => [a.textContent, a.dataset.link]);
+    expect(links).toEqual([
+      ["Theirs", "https://i.imgur.com/b.png"],
+      ["Badge", "https://example.com/"],
+    ]);
+  });
+
+  it("links to videos", () => {
+    const box = show('<iframe src="https://www.youtube.com/embed/abc-123?x=1"></iframe>');
+    expect(box.querySelector("a")?.dataset.link).toBe("https://www.youtube.com/watch?v=abc-123");
+  });
+});
+
+it("tells websites and pictures from other addresses", () => {
+  expect(webLink("file:///C:/Windows")).toBeNull();
+  expect(webLink("steam://run/1")).toBeNull();
+  expect(webLink("http://")).toBeNull();
+  expect(isPicture("https://cdn.modrinth.com.evil.example/a.png")).toBe(false);
+  expect(isPicture("https://cdn.modrinth.com@evil.example/a.png")).toBe(false);
+  expect(isPicture("http://cdn.modrinth.com/a.png")).toBe(false);
+});

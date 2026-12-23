@@ -20,6 +20,7 @@ mod mrpack;
 mod other_packs;
 mod paths;
 mod players;
+mod project_page;
 mod resolve;
 mod rules;
 mod skins;
@@ -34,6 +35,8 @@ pub use kind::Kind;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
 pub use players::{Players, WornSkin};
+pub use project_page::{Picture, ProjectPage, VersionChoice};
+pub use resolve::Wanted;
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, PackList, Risk, RunState,

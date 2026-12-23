@@ -285,6 +285,7 @@ fn to_file(version: &Version, project: Option<&Project>, folder: &str) -> Result
         sha512: file.hashes.sha512.to_lowercase(),
         size: file.size,
         automatic: false,
+        pinned: false,
         dependencies: version.dependencies.clone(),
     })
 }

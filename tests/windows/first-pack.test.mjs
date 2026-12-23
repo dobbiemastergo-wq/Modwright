@@ -185,6 +185,62 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.deepEqual(modsIn(id), before);
   });
 
+  await t.test("read about a mod, choose an older version, and keep it", async () => {
+    const before = modsIn(id);
+    await button("About Mod Menu").click();
+    await page.getByRole("heading", { name: "Mod Menu", level: 1 }).waitFor();
+    await until("the description", async () => {
+      const text = await page.locator(".rich-text").first().textContent().catch(() => "");
+      return text.length > 200;
+    });
+    await page.screenshot({ path: join(screenshots, "mod-page.png") });
+    await button("Versions and changes").click();
+    await page.getByText("In your pack", { exact: true }).waitFor();
+    const rows = page.locator(".versions > li");
+    const names = await rows.locator("strong").allTextContents();
+    const now = await rows
+      .filter({ has: page.getByText("In your pack", { exact: true }) })
+      .locator("strong")
+      .textContent();
+    const older = names[names.indexOf(now) + 1];
+    assert.ok(older, names.join());
+
+    const install = async (name) => {
+      await button(`Install ${name}`).click();
+      const anyway = button("Install anyway");
+      const done = page.getByText(`Mod Menu is now version ${name}`, { exact: false });
+      await anyway.or(done).first().waitFor();
+      if (await anyway.isVisible()) await anyway.click();
+      await done.waitFor();
+    };
+    await install(older);
+    assert.notDeepEqual(modsIn(id), before);
+    await page.screenshot({ path: join(screenshots, "mod-versions.png") });
+
+    const hold = page.getByRole("switch", { name: "Don't update this mod" });
+    const saved = () =>
+      JSON.parse(readFileSync(join(packs, id, "pack.json"), "utf8")).files.find(
+        (f) => f.title === "Mod Menu",
+      );
+    await hold.click();
+    await until("the choice to be saved", () => saved().pinned);
+    await button("First pack").click();
+    await button("Updates").click();
+    await button("Check for updates").click();
+    await page.getByText(/Modwright won't update$/).click();
+    await page.getByText("Mod Menu: You chose not to update it").waitFor();
+    assert.equal(await page.getByLabel("Update Mod Menu").count(), 0);
+
+    await page.getByRole("button", { name: /^In this pack/ }).click();
+    await button("About Mod Menu").click();
+    await hold.click();
+    await until("the choice to be saved", () => !saved().pinned);
+    await button("Versions and changes").click();
+    await install(now);
+    assert.deepEqual(modsIn(id), before);
+    await button("First pack").click();
+  });
+
   await t.test("export the pack, import it as a friend would, and delete that one", async () => {
     const file = join(shared, "First pack.mrpack");
     await button("Export").click();

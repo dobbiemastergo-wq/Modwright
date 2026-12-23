@@ -70,6 +70,7 @@ pub async fn recognise(api: &Api, hashed: &[(String, String)]) -> Result<Vec<(Pa
             sha512: hash.clone(),
             size: file.size,
             automatic: false,
+            pinned: false,
             dependencies: version.dependencies.clone(),
         };
         files.push((file, version.clone()));
@@ -96,6 +97,7 @@ pub fn unknown(game: &Path, path: &str, loader: Loader) -> Result<PackFile> {
         sha512,
         size: fs::metadata(&on_disk)?.len(),
         automatic: false,
+        pinned: false,
         dependencies: Vec::new(),
     })
 }

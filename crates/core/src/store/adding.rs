@@ -58,6 +58,23 @@ impl Store {
         with_shader_mod: bool,
         progress: Progress<'_>,
     ) -> Result<AddOutcome> {
+        let wanted = Wanted::new(kind, project);
+        self.add_version(api, id, wanted, with_shader_mod, progress)
+            .await
+    }
+
+    /// Like `add`, but `wanted` can also say which version it has to be.
+    pub async fn add_version(
+        &self,
+        api: &Api,
+        id: &str,
+        wanted: Wanted,
+        with_shader_mod: bool,
+        progress: Progress<'_>,
+    ) -> Result<AddOutcome> {
+        let kind = wanted.kind.unwrap_or(Kind::Mod);
+        let project = &wanted.project.clone().unwrap_or_default();
+        let version = wanted.version.clone();
         let folder = self.folder(id)?;
         let mut pack = read_pack(&folder)?;
         if resolve::installed(&pack, project) {
@@ -66,7 +83,7 @@ impl Store {
                 kind.name()
             )));
         }
-        let mut wanted = vec![Wanted::new(kind, project)];
+        let mut wanted = vec![wanted];
         let mut switch_on = Vec::new();
         if with_shader_mod {
             match self.shader_mod(api, id).await? {
@@ -80,6 +97,11 @@ impl Store {
             }
         }
         let plan = resolve::plan_add(api, &pack, wanted).await?;
+        let is_chosen =
+            |f: &PackFile| f.project_id.as_ref() == Some(project) && f.version_id == version;
+        if version.is_some() && !plan.files.iter().any(is_chosen) {
+            return Err(Error::msg("That version isn't for this pack"));
+        }
         let mut start: Vec<&PackFile> = plan.files.iter().collect();
         start.extend(switch_on.iter().map(|i| &pack.files[*i]));
         for i in needed_but_off(&pack, &start) {
@@ -102,7 +124,7 @@ impl Store {
         download_all(api, &plan.files, &temp.path, progress).await?;
 
         let others = plan.files.iter();
-        let others = others.filter(|f| f.project_id.as_deref() != Some(project));
+        let others = others.filter(|f| f.project_id.as_ref() != Some(project));
         let also_added = others.map(|f| f.title.clone()).collect();
         let mut notes = plan.notes;
         let mut moves = Moves::default();
