@@ -1,3 +1,5 @@
+.behind-page > :not(.mod-page, dialog) { display: none; }
+
 .mod-head { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 24px; padding: 26px 30px; border-radius: 32px; background: var(--surface); }
 .mod-head > .icon { width: 104px; height: 104px; border-radius: 26px; font-size: 40px; }
 .mod-about { flex: 1 1 300px; min-width: 0; }

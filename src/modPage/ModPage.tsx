@@ -125,7 +125,7 @@ export function ModPage(props: {
   ];
 
   return (
-    <>
+    <div className="mod-page">
       <button className="quiet back" onClick={props.onBack}>
         <Glyph name="back" />
         {pack.name}
@@ -242,7 +242,7 @@ export function ModPage(props: {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

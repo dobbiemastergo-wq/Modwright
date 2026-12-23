@@ -11,6 +11,7 @@ import { MissingFiles } from "./MissingFiles";
 import { ModPage, type Viewing } from "./modPage/ModPage";
 import { PackContents } from "./PackContents";
 import { PlayButton } from "./PlayButton";
+import { SharePack } from "./SharePack";
 import { Confirm } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
 
@@ -26,6 +27,7 @@ export function PackPage(props: {
   const [tab, setTab] = useState<"mods" | "find" | "updates">(pack.files.length ? "mods" : "find");
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const scrolled = useRef(0);
@@ -65,7 +67,8 @@ export function PackPage(props: {
   const dependents = removing ? neededBy(pack, removing).map((f) => f.title) : [];
 
   return (
-    <>
+    // The rest is hidden behind a mod's page, not gone, so a search is still there afterwards.
+    <div className={viewing ? "behind-page" : undefined}>
       {viewing && (
         <ModPage
           pack={pack}
@@ -77,75 +80,78 @@ export function PackPage(props: {
           onError={props.onError}
         />
       )}
-      {/* Hidden, not gone, so that a search is still there afterwards. */}
-      <div hidden={viewing !== null}>
-        <button className="quiet back" onClick={props.onBack}>
-          <Glyph name="back" />
-          Your packs
-        </button>
-        <section className="feature compact">
-          <Cover id={pack.id} />
-          <div className="feature-body">
-            <div>
-              <h1>{pack.name}</h1>
-              <p>
-                Minecraft {pack.minecraft} · {api.loaderNames[pack.loader]} {pack.loader_version}
-              </p>
-            </div>
-            <div className="buttons">
-              <button className="quiet big" onClick={() => setDeleting(true)}>
-                Delete
-              </button>
-              <ExportPack pack={pack} onNotice={props.onNotice} onError={props.onError} />
-              <PlayButton pack={pack} onNotice={props.onNotice} onError={props.onError} />
-            </div>
+      <button className="quiet back" onClick={props.onBack}>
+        <Glyph name="back" />
+        Your packs
+      </button>
+      <section className="feature compact">
+        <Cover id={pack.id} />
+        <div className="feature-body">
+          <div>
+            <h1>{pack.name}</h1>
+            <p>
+              Minecraft {pack.minecraft} · {api.loaderNames[pack.loader]} {pack.loader_version}
+            </p>
           </div>
-        </section>
+          <div className="buttons">
+            <button className="quiet big" onClick={() => setDeleting(true)}>
+              Delete
+            </button>
+            <button className="big" onClick={() => setSharing(true)}>
+              <Glyph name="share" />
+              Share
+            </button>
+            <ExportPack pack={pack} onNotice={props.onNotice} onError={props.onError} />
+            <PlayButton pack={pack} onNotice={props.onNotice} onError={props.onError} />
+          </div>
+        </div>
+      </section>
 
-        <CrashReport updates={updates} />
-        <MissingFiles
+      <CrashReport updates={updates} />
+      <MissingFiles
+        pack={pack}
+        onChange={props.onChange}
+        onNotice={props.onNotice}
+        onError={props.onError}
+      />
+
+      <div className="tabs">
+        <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>
+          In this pack ({pack.files.length})
+        </button>
+        <button aria-pressed={tab === "find"} onClick={() => setTab("find")}>
+          Add more
+        </button>
+        <button aria-pressed={tab === "updates"} onClick={() => setTab("updates")}>
+          Updates
+        </button>
+      </div>
+
+      {tab === "updates" ? (
+        <Updates pack={pack} updates={updates} />
+      ) : tab === "find" ? (
+        <FindMods
           pack={pack}
           onChange={props.onChange}
+          onRemove={setRemoving}
+          onOpen={open}
           onNotice={props.onNotice}
           onError={props.onError}
         />
+      ) : (
+        <PackContents
+          pack={pack}
+          onChange={props.onChange}
+          onRemove={setRemoving}
+          onFind={() => setTab("find")}
+          onOpen={open}
+          onNotice={props.onNotice}
+          onError={props.onError}
+        />
+      )}
 
-        <div className="tabs">
-          <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>
-            In this pack ({pack.files.length})
-          </button>
-          <button aria-pressed={tab === "find"} onClick={() => setTab("find")}>
-            Add more
-          </button>
-          <button aria-pressed={tab === "updates"} onClick={() => setTab("updates")}>
-            Updates
-          </button>
-        </div>
-
-        {tab === "updates" ? (
-          <Updates pack={pack} updates={updates} />
-        ) : tab === "find" ? (
-          <FindMods
-            pack={pack}
-            onChange={props.onChange}
-            onRemove={setRemoving}
-            onOpen={open}
-            onNotice={props.onNotice}
-            onError={props.onError}
-          />
-        ) : (
-          <PackContents
-            pack={pack}
-            onChange={props.onChange}
-            onRemove={setRemoving}
-            onOpen={open}
-            onFind={() => setTab("find")}
-            onNotice={props.onNotice}
-            onError={props.onError}
-          />
-        )}
-      </div>
       <GoBack updates={updates} />
+      {sharing && <SharePack pack={pack} onClose={() => setSharing(false)} />}
       {removing && (
         <Confirm
           title={`Remove ${removing.title}?`}
@@ -168,6 +174,6 @@ export function PackPage(props: {
           onClose={() => setDeleting(false)}
         />
       )}
-    </>
+    </div>
   );
 }
