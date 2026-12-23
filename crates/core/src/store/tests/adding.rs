@@ -27,7 +27,7 @@ impl World {
     }
 
     /// Answers with these projects and what kind each one is.
-    async fn projects(&self, all: &[(&str, &str)]) {
+    async fn kinds_of(&self, all: &[(&str, &str)]) {
         let all: Vec<Value> = all
             .iter()
             .map(|(id, kind)| {
@@ -50,7 +50,7 @@ fn paths(pack: &Pack) -> Vec<&str> {
 #[tokio::test]
 async fn adds_a_resource_pack_with_the_mod_and_the_pack_it_needs() {
     let w = World::new().await;
-    w.projects(&[
+    w.kinds_of(&[
         ("r", "resourcepack"),
         ("base", "resourcepack"),
         ("m", "mod"),
@@ -100,7 +100,7 @@ async fn searches_for_shaders_that_iris_can_run() {
 #[tokio::test]
 async fn adds_iris_with_the_first_shader() {
     let w = World::new().await;
-    w.projects(&[("s", "shader"), (IRIS, "mod"), ("sodium", "mod")])
+    w.kinds_of(&[("s", "shader"), (IRIS, "mod"), ("sodium", "mod")])
         .await;
     w.publish_as(Kind::Shader, "s", json!([])).await;
     w.publish(IRIS, json!([needs("sodium")])).await;
@@ -147,7 +147,7 @@ async fn adds_iris_with_the_first_shader() {
 #[tokio::test]
 async fn falls_back_to_oculus_and_admits_when_there_is_nothing() {
     let w = World::new().await;
-    w.projects(&[(OCULUS, "mod")]).await;
+    w.kinds_of(&[(OCULUS, "mod")]).await;
     w.get(&format!("/project/{IRIS}/version"), json!([])).await;
     w.publish(OCULUS, json!([])).await;
     let pack = w.pack().await;

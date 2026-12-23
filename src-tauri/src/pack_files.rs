@@ -1,0 +1,139 @@
+use std::time::{Duration, SystemTime};
+
+use modwright_core::{Collected, Error, Imported, Missing, Result};
+use serde::Deserialize;
+use tauri::{AppHandle, Manager, ipc::Channel};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+use crate::{App, Step, local, reporter};
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    Modrinth,
+    CurseForge,
+}
+
+/// Returns nothing when the player closes the file picker.
+#[tauri::command]
+pub async fn import_pack(
+    handle: AppHandle,
+    app: App<'_>,
+    progress: Channel<Step>,
+) -> Result<Option<Imported>> {
+    let picker = handle
+        .dialog()
+        .file()
+        .add_filter("Modpack", &["mrpack", "zip"]);
+    let Some(file) = picker.blocking_pick_file() else {
+        return Ok(None);
+    };
+    let store = app.store.lock().await;
+    let imported = store
+        .import_any(&app.api, &local(file)?, &reporter(progress))
+        .await?;
+    Ok(Some(imported))
+}
+
+/// Returns the names of files that couldn't be put in, or nothing when the player
+/// closes the file picker.
+#[tauri::command]
+pub async fn export_pack(
+    handle: AppHandle,
+    app: App<'_>,
+    id: String,
+    format: Format,
+) -> Result<Option<Vec<String>>> {
+    let name = app.store.lock().await.get(&id)?.name;
+    let legal: String = name
+        .chars()
+        .map(|c| if r#"<>:"/\|?*"#.contains(c) { '-' } else { c })
+        .collect();
+    let (kind, ending) = match format {
+        Format::Modrinth => ("Modrinth pack", "mrpack"),
+        Format::CurseForge => ("CurseForge pack", "zip"),
+    };
+    let picker = handle
+        .dialog()
+        .file()
+        .add_filter(kind, &[ending])
+        .set_file_name(format!("{legal}.{ending}"));
+    let Some(file) = picker.blocking_save_file() else {
+        return Ok(None);
+    };
+    let file = local(file)?;
+    let store = app.store.lock().await;
+    Ok(Some(match format {
+        Format::Modrinth => {
+            store.export(&app.api, &id, &file)?;
+            Vec::new()
+        }
+        Format::CurseForge => store.export_curseforge(&app.api, &id, &file).await?,
+    }))
+}
+
+#[tauri::command]
+pub async fn missing_files(app: App<'_>, id: String) -> Result<Vec<Missing>> {
+    app.store.lock().await.missing(&id)
+}
+
+#[tauri::command]
+pub async fn skip_missing(app: App<'_>, id: String, page: String) -> Result<Vec<Missing>> {
+    app.store.lock().await.skip_missing(&id, &page)
+}
+
+/// Only opens pages that the pack is waiting for.
+#[tauri::command]
+pub async fn open_missing(handle: AppHandle, app: App<'_>, id: String, page: String) -> Result<()> {
+    let missing = app.store.lock().await.missing(&id)?;
+    if !missing.iter().any(|m| m.page == page) {
+        return Err(Error::msg("The pack already has that file"));
+    }
+    handle
+        .opener()
+        .open_url(page, None::<&str>)
+        .map_err(|e| Error::msg(format!("Couldn't open your browser: {e}")))
+}
+
+/// Looks in the Downloads folder. `since` is in milliseconds since 1970.
+#[tauri::command]
+pub async fn collect_downloads(
+    handle: AppHandle,
+    app: App<'_>,
+    id: String,
+    since: u64,
+    opened: String,
+) -> Result<Collected> {
+    let downloads = handle
+        .path()
+        .download_dir()
+        .map_err(|e| Error::msg(format!("Couldn't find your Downloads folder: {e}")))?;
+    let since = SystemTime::UNIX_EPOCH + Duration::from_millis(since);
+    let store = app.store.lock().await;
+    store
+        .collect_downloads(&app.api, &id, &downloads, since, &opened)
+        .await
+}
+
+/// Returns nothing when the player closes the file picker.
+#[tauri::command]
+pub async fn choose_download(
+    handle: AppHandle,
+    app: App<'_>,
+    id: String,
+    page: String,
+) -> Result<Option<Collected>> {
+    let picker = handle
+        .dialog()
+        .file()
+        .add_filter("Mod or pack", &["jar", "zip"]);
+    let Some(file) = picker.blocking_pick_file() else {
+        return Ok(None);
+    };
+    let store = app.store.lock().await;
+    let added = store
+        .add_download(&app.api, &id, &page, &local(file)?)
+        .await?;
+    Ok(Some(added))
+}
