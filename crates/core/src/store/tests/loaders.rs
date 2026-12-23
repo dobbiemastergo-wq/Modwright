@@ -65,7 +65,7 @@ impl World {
     }
 
     /// An official launcher that has been set up.
-    fn launcher(&self) -> (PathBuf, Launcher) {
+    pub(super) fn launcher(&self) -> (PathBuf, Launcher) {
         let folder = self.dir.path().join(".minecraft");
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("launcher_profiles.json"), r#"{"profiles":{}}"#).unwrap();
@@ -77,9 +77,10 @@ impl World {
         created.await.unwrap()
     }
 
-    async fn play(&self, launcher: &Launcher, pack: &Pack) -> Result<()> {
+    pub(super) async fn play(&self, launcher: &Launcher, pack: &Pack) -> Result<()> {
         let game = self.store.game_folder(&pack.id).unwrap();
-        launcher.add(&self.api, pack, &game).await
+        let options = self.store.launch_options(&pack.id)?;
+        launcher.add(&self.api, pack, &game, &options).await
     }
 }
 
@@ -107,6 +108,10 @@ async fn makes_and_plays_a_quilt_pack() {
     assert_eq!(chosen_version(&folder, &pack), id);
     assert!(folder.join(format!("versions/{id}/{id}.json")).is_file());
 
+    w.server.reset().await;
+    w.play(&launcher, &pack)
+        .await
+        .expect("playing again needs no server");
     let mut other = pack.clone();
     other.loader_version = "0.29.11".into();
     let says = w.play(&launcher, &other).await.unwrap_err().to_string();
@@ -332,6 +337,36 @@ async fn refuses_a_forge_that_is_damaged_or_does_not_exist() {
     assert!(!folder.join("versions").exists());
 }
 
+#[tokio::test]
+async fn installs_the_first_neoforge_like_forge() {
+    let w = World::new().await;
+    w.get(
+        "/versions/releases/net/neoforged/forge",
+        json!({ "versions": ["1.20.1-47.1.79", "47.1.82", "1.20.1-47.1.106"] }),
+    )
+    .await;
+    let id = "1.20.1-forge-47.1.106";
+    let profile = json!({ "spec": 1, "minecraft": "1.20.1", "json": "/version.json" });
+    let jar = zipped(&[
+        ("install_profile.json", &profile.to_string()),
+        ("version.json", &json!({ "id": id }).to_string()),
+    ]);
+    let at = "/net/neoforged/forge/1.20.1-47.1.106/forge-1.20.1-47.1.106-installer.jar";
+    w.bytes(&format!("{at}.sha1"), sha1(&jar).into()).await;
+    w.bytes(at, jar).await;
+
+    let created = w.store.create(&w.api, "P", "1.20.1", Loader::NeoForge);
+    let mut pack = created.await.unwrap();
+    assert_eq!(pack.loader_version, "47.1.106");
+    let (folder, launcher) = w.launcher();
+    // Some packs write the Minecraft version in front.
+    for version in ["47.1.106", "1.20.1-47.1.106"] {
+        pack.loader_version = version.into();
+        w.play(&launcher, &pack).await.unwrap();
+        assert_eq!(chosen_version(&folder, &pack), id);
+    }
+}
+
 type Try = (Loader, &'static str, Option<&'static str>);
 
 /// The newest Minecraft version a loader supports.
@@ -357,6 +392,12 @@ async fn live_install_forge() {
         (Loader::Forge, NEWEST, None),
     ];
     live_install(&tries).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_install_first_neoforge() {
+    live_install(&[(Loader::NeoForge, "1.20.1", None)]).await;
 }
 
 #[tokio::test]
@@ -395,12 +436,12 @@ async fn live_install(tries: &[Try]) {
         println!("{} {} for {minecraft}", loader.name(), pack.loader_version);
         if let Some(wanted) = wanted {
             let page = api
-                .search_mods(wanted, &minecraft, loader, 0)
+                .search(Kind::Mod, wanted, &minecraft, loader, 0)
                 .await
                 .unwrap();
             let mut hits = page.hits.iter();
             let hit = hits.find(|h| h.title.starts_with(wanted)).unwrap();
-            let added = store.add_mod(&api, &pack.id, &hit.project_id, &quiet);
+            let added = store.add(&api, &pack.id, Kind::Mod, &hit.project_id, false, &quiet);
             let added = added.await.unwrap();
             println!("  added {} and {:?}", hit.title, added.also_added);
             let out = dir.path().join("live.mrpack");
@@ -409,7 +450,8 @@ async fn live_install(tries: &[Try]) {
             assert_eq!(pack.files.len(), added.pack.files.len());
         }
         let game = store.game_folder(&pack.id).unwrap();
-        launcher.add(&api, &pack, &game).await.unwrap();
+        let options = store.launch_options(&pack.id).unwrap();
+        launcher.add(&api, &pack, &game, &options).await.unwrap();
         let id = chosen_version(&folder, &pack);
         let version = fs::read(folder.join(format!("versions/{id}/{id}.json"))).unwrap();
         let version: Value = serde_json::from_slice(&version).unwrap();

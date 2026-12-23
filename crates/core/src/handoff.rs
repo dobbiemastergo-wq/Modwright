@@ -10,11 +10,13 @@ use std::{
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Map, Value, json};
-use sysinfo::{ProcessesToUpdate, System};
+use sysinfo::{Pid, Process, ProcessesToUpdate, System};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-use walkdir::WalkDir;
 
-use crate::{Api, Error, Loader, Pack, Result, loaders::forge, paths::safe_file_name};
+use crate::{
+    Address, Api, Error, Java, LaunchOptions, Loader, Pack, Result, api::FIRST_NEOFORGE, game,
+    java, join, loaders::forge, paths::safe_file_name, settings::is_automatic,
+};
 
 /// The website and Microsoft Store editions each keep their own list.
 const PROFILE_FILES: [&str; 2] = [
@@ -22,9 +24,11 @@ const PROFILE_FILES: [&str; 2] = [
     "launcher_profiles_microsoft_store.json",
 ];
 const LAUNCHER_PROCESSES: [&str; 2] = ["Minecraft.exe", "MinecraftLauncher.exe"];
+const LAUNCHER_SECONDS: u32 = 15;
 const STORE_PACKAGE: &str = "Microsoft.4297127D64EC6_8wekyb3d8bbwe";
+/// The one installation that joins a server. It is used again for the next server.
+const JOIN_KEY: &str = "modwright-join";
 const ICON: &[u8] = include_bytes!("../../../src-tauri/icons/128x128.png");
-const GIB: u64 = 1024 * 1024 * 1024;
 
 /// Where the official launcher keeps its files on this PC.
 pub struct Launcher {
@@ -80,7 +84,68 @@ impl Launcher {
 
     /// Adds the pack to the launcher, or updates it if it is already there, and
     /// puts it at the top so that it is the one selected.
-    pub async fn add(&self, api: &Api, pack: &Pack, game: &Path) -> Result<()> {
+    pub async fn add(
+        &self,
+        api: &Api,
+        pack: &Pack,
+        game: &Path,
+        options: &LaunchOptions,
+    ) -> Result<()> {
+        let (lists, version) = self.install(api, pack, options).await?;
+        for list in lists {
+            edit(&list, |profiles| {
+                // Whoever wants to join that server again can do so from here.
+                profiles.shift_remove(JOIN_KEY);
+                add_profile(profiles, pack, game, &version, options);
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Does the same, with a second installation at the top that goes straight
+    /// to a server. The pack's own installation never does, so that playing it
+    /// from the launcher later on doesn't join a server by surprise. Returns the
+    /// name of the second one.
+    pub async fn add_joining(
+        &self,
+        api: &Api,
+        pack: &Pack,
+        game: &Path,
+        options: &LaunchOptions,
+        server: &str,
+        address: &Address,
+    ) -> Result<String> {
+        let (lists, own_version) = self.install(api, pack, options).await?;
+        let file = self.folder.join("versions").join(&own_version);
+        let file = file.join(format!("{own_version}.json"));
+        let profile: Value = serde_json::from_slice(&fs::read(file)?)?;
+        let arguments = join::arguments(&pack.minecraft, address).await;
+        let version = self.write_version(&join::version(profile, &own_version, &arguments))?;
+
+        let name = format!("{}: {server}", pack.name);
+        for list in lists {
+            edit(&list, |profiles| {
+                // Starts as a copy, to keep what the player set in the launcher.
+                add_profile(profiles, pack, game, &own_version, options);
+                let mut joining = profiles[&key(&pack.id)].clone();
+                joining["name"] = json!(name);
+                joining["lastVersionId"] = json!(version);
+                joining["lastUsed"] = json!(now());
+                profiles.insert(JOIN_KEY.into(), joining);
+            })?;
+        }
+        Ok(name)
+    }
+
+    /// Puts what the pack needs in the launcher's folder. Returns the launcher's
+    /// lists of installations, and the name of the version to play.
+    async fn install(
+        &self,
+        api: &Api,
+        pack: &Pack,
+        options: &LaunchOptions,
+    ) -> Result<(Vec<PathBuf>, String)> {
+        options.check()?;
         if is_running() {
             return Err(Error::msg(
                 "Close the Minecraft Launcher first. It can't pick up the pack while it's open.",
@@ -97,22 +162,26 @@ impl Launcher {
         }
         let version = match pack.loader {
             Loader::Fabric => self.install_fabric(api, pack).await?,
+            Loader::NeoForge if pack.minecraft == FIRST_NEOFORGE => {
+                forge::install(api, pack, &self.folder, self.java()).await?
+            }
             Loader::NeoForge => self.install_neoforge(api, pack).await?,
             Loader::Forge => forge::install(api, pack, &self.folder, self.java()).await?,
             Loader::Quilt => self.install_quilt(api, pack).await?,
         };
-        for list in lists {
-            edit(&list, |profiles| {
-                add_profile(profiles, pack, game, &version)
-            })?;
-        }
-        Ok(())
+        Ok((lists, version))
     }
 
     /// Takes a deleted pack out of the launcher's list.
     pub fn remove(&self, pack_id: &str) -> Result<()> {
         for list in self.lists() {
-            edit(&list, |profiles| drop(profiles.shift_remove(&key(pack_id))))?;
+            edit(&list, |profiles| {
+                profiles.shift_remove(&key(pack_id));
+                let folder = profiles.get(JOIN_KEY).and_then(|p| p["gameDir"].as_str());
+                if folder.is_some_and(|folder| folder.contains(pack_id)) {
+                    profiles.shift_remove(JOIN_KEY);
+                }
+            })?;
         }
         Ok(())
     }
@@ -127,6 +196,10 @@ impl Launcher {
 
     /// Fabric publishes a ready-made version file. The launcher downloads the rest.
     async fn install_fabric(&self, api: &Api, pack: &Pack) -> Result<String> {
+        let id = format!("fabric-loader-{}-{}", pack.loader_version, pack.minecraft);
+        if self.has_version(&id)? {
+            return Ok(id);
+        }
         let profile = api
             .fabric_profile(&pack.minecraft, &pack.loader_version)
             .await?;
@@ -136,8 +209,22 @@ impl Launcher {
     /// Quilt does the same.
     async fn install_quilt(&self, api: &Api, pack: &Pack) -> Result<String> {
         let version = safe_file_name(&pack.loader_version)?;
+        let id = format!("quilt-loader-{version}-{}", pack.minecraft);
+        if self.has_version(&id)? {
+            return Ok(id);
+        }
         let profile = api.quilt_profile(&pack.minecraft, version).await?;
         self.write_version(&profile)
+    }
+
+    /// Whether a version file was downloaded before, so that playing again also
+    /// works when the server can't be reached.
+    fn has_version(&self, id: &str) -> Result<bool> {
+        let id = safe_file_name(id)?;
+        let file = self.folder.join("versions").join(id);
+        let text = fs::read(file.join(format!("{id}.json"))).unwrap_or_default();
+        // A crash can leave half a file, which has to be downloaded again.
+        Ok(serde_json::from_slice::<Value>(&text).is_ok_and(|profile| profile["id"] == id))
     }
 
     fn write_version(&self, profile: &Value) -> Result<String> {
@@ -203,73 +290,101 @@ impl Launcher {
 
     /// The newest Java the launcher (or the player) has installed.
     fn java(&self) -> Option<PathBuf> {
-        let program = if cfg!(windows) { "java.exe" } else { "java" };
-        self.java
-            .iter()
-            .flat_map(|root| WalkDir::new(root).max_depth(6))
-            .filter_map(|entry| Some(entry.ok()?.into_path()))
-            .filter(|path| path.ends_with(Path::new("bin").join(program)))
-            .max_by_key(|path| java_version(path))
+        java::programs(&self.java).max_by_key(|path| java::version(path))
+    }
+
+    /// Every Java on this PC that a pack could use, the newest first.
+    pub fn javas(&self) -> Vec<Java> {
+        java::list(&self.java)
     }
 }
 
-/// Every Java folder has a `release` file with a line like `JAVA_VERSION="21.0.7"`.
-fn java_version(program: &Path) -> Vec<u32> {
-    let home = program.parent().and_then(Path::parent);
-    let text = home.and_then(|h| fs::read_to_string(h.join("release")).ok());
-    let text = text.unwrap_or_default();
-    let version = text.lines().find_map(|l| l.strip_prefix("JAVA_VERSION="));
-    version
-        .unwrap_or_default()
-        .trim_matches('"')
-        .split(['.', '_'])
-        .map_while(|n| n.parse().ok())
-        .collect()
+fn is_running() -> bool {
+    !processes().is_empty()
 }
 
-fn is_running() -> bool {
+fn processes() -> Vec<Pid> {
     let Ok(mut system) = System::new() else {
-        return false;
+        return Vec::new();
     };
     system.refresh_processes(ProcessesToUpdate::All, true);
-    system.processes().values().any(|p| {
+    let is_launcher = |p: &&Process| {
         let name = p.name().to_string_lossy();
         LAUNCHER_PROCESSES
             .iter()
             .any(|l| l.eq_ignore_ascii_case(&name))
-    })
+    };
+    let all = system.processes().values();
+    all.filter(is_launcher).map(Process::pid).collect()
+}
+
+/// Whether the official launcher is open and may be closed. While any Minecraft
+/// is running, it is left alone.
+pub fn can_close_launcher() -> bool {
+    is_running() && !game::any_running()
+}
+
+/// Closes the official launcher, like clicking the X on its window.
+pub async fn close_launcher() -> Result<()> {
+    if game::any_running() {
+        return Err(Error::msg(
+            "Minecraft is running, so the Minecraft Launcher was left open. Close the game first.",
+        ));
+    }
+    if game::close(processes, LAUNCHER_SECONDS).await? {
+        return Ok(());
+    }
+    Err(Error::msg(
+        "The Minecraft Launcher is still open. Close it yourself, then press Play here again.",
+    ))
 }
 
 fn key(pack_id: &str) -> String {
     format!("modwright-{pack_id}")
 }
 
-fn add_profile(profiles: &mut Map<String, Value>, pack: &Pack, game: &Path, version: &str) {
+fn now() -> String {
     let now = OffsetDateTime::now_utc().format(&Rfc3339);
-    let now = now.unwrap_or_else(|_| "1970-01-01T00:00:00Z".into());
-    let profile = profiles.entry(key(&pack.id)).or_insert_with(|| {
-        json!({
-            "type": "custom",
-            "created": now,
-            "icon": format!("data:image/png;base64,{}", BASE64_STANDARD.encode(ICON)),
-            // The launcher's own default of 2 GB is too little for most packs.
-            "javaArgs": format!("-Xmx{}G -XX:+UseG1GC", memory_gb()),
-        })
-    });
-    // Anything else, such as the memory, is left as the player set it.
+    now.unwrap_or_else(|_| "1970-01-01T00:00:00Z".into())
+}
+
+fn add_profile(
+    profiles: &mut Map<String, Value>,
+    pack: &Pack,
+    game: &Path,
+    version: &str,
+    options: &LaunchOptions,
+) {
+    let now = now();
+    let key = key(&pack.id);
+    let is_new = !profiles.contains_key(&key);
+    let profile = profiles
+        .entry(key)
+        .or_insert_with(|| json!({ "type": "custom", "created": now }));
+    // Until the player changes a setting in Modwright, what they set in the
+    // launcher itself is left alone.
+    if (is_new || options.chosen)
+        && let Some(profile) = profile.as_object_mut()
+    {
+        let icon = options.icon.as_deref().unwrap_or(ICON);
+        let icon = format!("data:image/png;base64,{}", BASE64_STANDARD.encode(icon));
+        profile.insert("icon".into(), json!(icon));
+        profile.insert("javaArgs".into(), json!(options.java_args));
+        let mut set = |name: &str, value: Option<Value>| match value {
+            Some(value) => drop(profile.insert(name.into(), value)),
+            None => drop(profile.shift_remove(name)),
+        };
+        set("javaDir", options.java.as_ref().map(|path| json!(path)));
+        set("resolution", options.window.map(|window| json!(window)));
+    }
+    // An amount of memory that Modwright chose earlier grows with the pack.
+    if profile["javaArgs"].as_str().is_some_and(is_automatic) {
+        profile["javaArgs"] = json!(options.java_args);
+    }
     profile["name"] = json!(pack.name);
     profile["gameDir"] = json!(game);
     profile["lastVersionId"] = json!(version);
     profile["lastUsed"] = json!(now);
-}
-
-/// Half of the PC's memory, but no less than 2 GB and no more than 4 GB.
-fn memory_gb() -> u64 {
-    let total = System::new().map_or(0, |mut system| {
-        system.refresh_memory();
-        system.total_memory()
-    });
-    (total.div_ceil(GIB) / 2).clamp(2, 4)
 }
 
 /// Changes the launcher's list of installations. It holds the player's own

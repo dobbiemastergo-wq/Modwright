@@ -2,15 +2,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app_update;
+mod content;
+mod history;
 mod modpacks;
 mod pack_files;
+mod servers;
+mod settings;
 mod share;
 mod skins;
 mod updates;
 
 use modwright_core::{
-    AddOutcome, Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, SearchPage, Store,
-    open_launcher,
+    Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
 };
 use serde::Serialize;
 use skins::Skins;
@@ -73,38 +76,30 @@ async fn play(app: App<'_>, id: String) -> Result<()> {
     let store = app.store.lock().await;
     let launcher = Launcher::find()?;
     launcher
-        .add(&app.api, &store.get(&id)?, &store.game_folder(&id)?)
+        .add(
+            &app.api,
+            &store.get(&id)?,
+            &store.game_folder(&id)?,
+            &store.launch_options(&id)?,
+        )
         .await?;
     open_launcher()
 }
 
 #[tauri::command]
-async fn search_mods(
-    app: App<'_>,
-    text: String,
-    minecraft: String,
-    loader: Loader,
-    offset: u32,
-) -> Result<SearchPage> {
-    app.api.search_mods(&text, &minecraft, loader, offset).await
-}
-
-#[tauri::command]
-async fn add_mod(
-    app: App<'_>,
-    id: String,
-    project: String,
-    progress: Channel<Step>,
-) -> Result<AddOutcome> {
-    let store = app.store.lock().await;
-    store
-        .add_mod(&app.api, &id, &project, &reporter(progress))
-        .await
-}
-
-#[tauri::command]
 async fn remove_file(app: App<'_>, id: String, path: String) -> Result<Pack> {
     app.store.lock().await.remove_file(&id, &path)
+}
+
+/// Whether the official launcher is in the way of playing, and may be closed.
+#[tauri::command(async)]
+fn can_close_launcher() -> bool {
+    modwright_core::can_close_launcher()
+}
+
+#[tauri::command]
+async fn close_launcher() -> Result<()> {
+    modwright_core::close_launcher().await
 }
 
 /// Ids of the packs whose game is running.
@@ -125,6 +120,14 @@ pub(crate) fn local(file: FilePath) -> Result<std::path::PathBuf> {
 
 fn main() {
     tauri::Builder::default()
+        // Has to come first. A second copy would delete the unfinished work of
+        // this one, so opening it again shows this window instead.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -146,11 +149,15 @@ fn main() {
             create_pack,
             delete_pack,
             play,
+            can_close_launcher,
+            close_launcher,
             playing,
             stop,
-            search_mods,
-            add_mod,
             remove_file,
+            content::search_content,
+            content::add_content,
+            content::shader_mod,
+            content::switch_files,
             pack_files::import_pack,
             pack_files::export_pack,
             pack_files::missing_files,
@@ -171,10 +178,40 @@ fn main() {
             skins::export_skin,
             skins::show_exported_skin,
             skins::open_skin_site,
+            history::list_worlds,
+            history::back_up_world,
+            history::restore_world,
+            history::copy_world,
+            history::delete_world,
+            history::delete_world_backup,
+            history::world_icon,
+            history::list_screenshots,
+            history::read_screenshot,
+            history::delete_screenshot,
+            history::show_screenshot,
+            history::list_logs,
+            history::read_log,
+            history::play_time,
+            history::open_pack_folder,
             modpacks::search_modpacks,
             modpacks::install_modpack,
             modpacks::modrinth_app_packs,
             modpacks::bring_over,
+            servers::list_servers,
+            servers::recent_servers,
+            servers::join_server,
+            settings::app_settings,
+            settings::save_app_settings,
+            settings::pack_settings,
+            settings::save_pack_settings,
+            settings::rename_pack,
+            settings::pack_picture,
+            settings::set_pack_picture,
+            settings::pack_cover,
+            settings::set_pack_cover,
+            settings::remove_pack_picture,
+            settings::list_javas,
+            settings::choose_java,
             share::share_pack,
             share::read_code,
             share::install_shared,

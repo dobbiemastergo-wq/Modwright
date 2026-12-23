@@ -17,11 +17,11 @@ use walkdir::WalkDir;
 use super::{Store, TEMP_PREFIX, read_pack, write_pack};
 use crate::{Error, Pack, Result, game::playing, mrpack::SHARED_FOLDERS};
 
-const BACKUPS: &str = "backups";
-const INFO: &str = "backup.json";
-const WORLDS: &str = "saves";
+pub(super) const BACKUPS: &str = "backups";
+pub(super) const INFO: &str = "backup.json";
+pub(super) const WORLDS: &str = "saves";
 /// Worlds can be large, so only this many automatic backups are kept.
-const KEEP: usize = 5;
+pub(super) const KEEP: usize = 5;
 
 /// A change that is under way, and what is left to clean up after one.
 const SWAP: &str = ".swap";
@@ -259,7 +259,7 @@ pub(super) fn recover(folder: &Path) -> Result<()> {
 }
 
 /// Names of the folders in a folder, which doesn't have to exist.
-fn folders_in(folder: &Path) -> Result<Vec<String>> {
+pub(super) fn folders_in(folder: &Path) -> Result<Vec<String>> {
     let mut names = Vec::new();
     if folder.is_dir() {
         for entry in fs::read_dir(folder)? {
@@ -273,7 +273,7 @@ fn folders_in(folder: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
-fn copy(from: &Path, to: &Path) -> Result<()> {
+pub(super) fn copy(from: &Path, to: &Path) -> Result<()> {
     each_file(from, to, |a, b| fs::copy(a, b).map(drop))
 }
 

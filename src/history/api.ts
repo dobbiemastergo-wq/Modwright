@@ -1,0 +1,80 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export interface WorldBackup {
+  id: string;
+  /** Seconds since 1970, like every time here. */
+  created: number;
+  reason: string;
+  /** Part of a backup of the whole pack. */
+  of_pack: boolean;
+}
+
+export interface World {
+  /** The name of its folder, which no other world in the pack has. */
+  folder: string;
+  name: string;
+  /** False when only backups of it are left. */
+  here: boolean;
+  last_played: number | null;
+  mode: string | null;
+  minecraft: string | null;
+  size: number;
+  /** Newest first. */
+  backups: WorldBackup[];
+}
+
+export interface Screenshot {
+  name: string;
+  taken: number;
+}
+
+export interface LogFile {
+  name: string;
+  kind: "log" | "crash" | "java";
+  changed: number;
+}
+
+/** Private things are already taken out. */
+export interface LogText {
+  text: string;
+  /** The start was left out because it is so long. */
+  cut: boolean;
+  crashed: boolean;
+  suspects: string[];
+  details: string;
+}
+
+export interface PlayTime {
+  seconds: number;
+  last_played: number | null;
+}
+
+export const listWorlds = (id: string) => invoke<World[]>("list_worlds", { id });
+export const backUpWorld = (id: string, world: string) =>
+  invoke<void>("back_up_world", { id, world });
+export const restoreWorld = (id: string, world: string, backup: string) =>
+  invoke<void>("restore_world", { id, world, backup });
+/** Gives the name of the copy's folder. */
+export const copyWorld = (id: string, world: string, to: string) =>
+  invoke<string>("copy_world", { id, world, to });
+export const deleteWorld = (id: string, world: string) =>
+  invoke<void>("delete_world", { id, world });
+export const deleteWorldBackup = (id: string, backup: string) =>
+  invoke<void>("delete_world_backup", { id, backup });
+/** Empty when the world has no picture. */
+export const worldIcon = (id: string, world: string) =>
+  invoke<ArrayBuffer>("world_icon", { id, world });
+
+export const listScreenshots = (id: string) => invoke<Screenshot[]>("list_screenshots", { id });
+export const readScreenshot = (id: string, name: string) =>
+  invoke<ArrayBuffer>("read_screenshot", { id, name });
+export const deleteScreenshot = (id: string, name: string) =>
+  invoke<void>("delete_screenshot", { id, name });
+export const showScreenshot = (id: string, name: string) =>
+  invoke<void>("show_screenshot", { id, name });
+
+export const listLogs = (id: string) => invoke<LogFile[]>("list_logs", { id });
+export const readLog = (id: string, name: string) => invoke<LogText>("read_log", { id, name });
+
+export const playTime = (id: string) => invoke<PlayTime>("play_time", { id });
+export const openPackFolder = (id: string) => invoke<void>("open_pack_folder", { id });

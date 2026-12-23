@@ -1,0 +1,131 @@
+//! Switching files in a pack off without removing them. Such a file gets another
+//! ending, in the folder and in `pack.json`, so that the game skips it.
+
+use std::{fs, path::PathBuf};
+
+use serde::Serialize;
+
+use super::{Store, adding::is_shader_mod, read_pack, write_pack};
+use crate::{
+    Error, Kind, Pack, PackFile, Result, kind::OFF, paths::safe_relative, resolve::required,
+};
+
+#[derive(Debug, Serialize)]
+pub struct Switched {
+    pub pack: Pack,
+    /// Titles of others that were switched on because they are needed.
+    pub also: Vec<String>,
+}
+
+impl Store {
+    /// Switches all of these files on or off, or none if one of them can't be.
+    pub fn switch(&self, id: &str, paths: &[String], on: bool) -> Result<Switched> {
+        let folder = self.ready(id)?;
+        let mut pack = read_pack(&folder)?;
+        let mut chosen = Vec::new();
+        for path in paths {
+            let at = pack.files.iter().position(|f| f.path == *path);
+            let at = at.ok_or_else(|| Error::msg("That file isn't in this pack"))?;
+            if pack.files[at].is_on() != on {
+                chosen.push(at);
+            }
+        }
+        let mut also = Vec::new();
+        if on {
+            // Shaders don't say that they need a shader mod.
+            let is_shader = |i: &usize| Kind::of(&pack.files[*i]) == Some(Kind::Shader);
+            let has_one = pack.files.iter().any(|f| is_shader_mod(f) && f.is_on());
+            if chosen.iter().any(is_shader)
+                && !has_one
+                && let Some(i) = pack.files.iter().position(is_shader_mod)
+                && !chosen.contains(&i)
+            {
+                also.push(pack.files[i].title.clone());
+                chosen.push(i);
+            }
+            let start: Vec<&PackFile> = chosen.iter().map(|i| &pack.files[*i]).collect();
+            for i in needed_but_off(&pack, &start) {
+                if !chosen.contains(&i) {
+                    also.push(pack.files[i].title.clone());
+                    chosen.push(i);
+                }
+            }
+        }
+
+        let game = folder.join("files");
+        let mut moves = Moves::default();
+        for i in chosen {
+            let file = &mut pack.files[i];
+            let from = game.join(safe_relative(&file.path)?);
+            if !from.is_file() {
+                return Err(Error::msg(format!(
+                    "{} is missing from the pack's folder. Remove it from the pack or add it again.",
+                    file.title
+                )));
+            }
+            file.path = switched(&file.path, on);
+            moves.make(from, game.join(safe_relative(&file.path)?))?;
+        }
+        write_pack(&folder, &pack)?;
+        moves.keep();
+        Ok(Switched { pack, also })
+    }
+}
+
+/// The path of a file once it is switched on or off.
+pub(super) fn switched(path: &str, on: bool) -> String {
+    let name = path.strip_suffix(OFF).unwrap_or(path);
+    format!("{name}{}", if on { "" } else { OFF })
+}
+
+/// Places in the pack of what these files need and what is switched off.
+pub(super) fn needed_but_off(pack: &Pack, start: &[&PackFile]) -> Vec<usize> {
+    let mut queue = start.to_vec();
+    let mut found = Vec::new();
+    while let Some(file) = queue.pop() {
+        for (i, other) in pack.files.iter().enumerate() {
+            let is_needed = required(&file.dependencies).any(|d| {
+                (d.project_id.is_some() && d.project_id == other.project_id)
+                    || (d.version_id.is_some() && d.version_id == other.version_id)
+            });
+            if is_needed && !other.is_on() && !found.contains(&i) {
+                found.push(i);
+                queue.push(other);
+            }
+        }
+    }
+    found
+}
+
+/// Files that were moved, which go back unless the whole change works out.
+#[derive(Default)]
+pub(super) struct Moves(Vec<(PathBuf, PathBuf)>);
+
+impl Moves {
+    pub fn make(&mut self, from: PathBuf, to: PathBuf) -> Result<()> {
+        if to.exists() {
+            let name = to.file_name().unwrap_or_default().to_string_lossy();
+            return Err(Error::msg(format!(
+                "There is already a file called {name} in this pack"
+            )));
+        }
+        if let Some(folder) = to.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::rename(&from, &to)?;
+        self.0.push((from, to));
+        Ok(())
+    }
+
+    pub fn keep(mut self) {
+        self.0.clear();
+    }
+}
+
+impl Drop for Moves {
+    fn drop(&mut self) {
+        for (from, to) in self.0.iter().rev() {
+            let _ = fs::rename(to, from);
+        }
+    }
+}

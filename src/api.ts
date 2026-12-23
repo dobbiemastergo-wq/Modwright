@@ -68,26 +68,12 @@ export const createPack = (name: string, minecraft: string, loader: Loader) =>
   invoke<Pack>("create_pack", { name, minecraft, loader });
 export const deletePack = (id: string) => invoke<void>("delete_pack", { id });
 export const play = (id: string) => invoke<void>("play", { id });
+/** Whether the official launcher is in the way of playing, and may be closed. */
+export const canCloseLauncher = () => invoke<boolean>("can_close_launcher");
+export const closeLauncher = () => invoke<void>("close_launcher");
 /** Ids of the packs whose game is running. */
 export const playing = () => invoke<string[]>("playing");
 export const stop = (id: string) => invoke<void>("stop", { id });
-export const searchMods = (
-  text: string,
-  pack: Pick<Pack, "minecraft" | "loader">,
-  offset: number,
-) =>
-  invoke<SearchPage>("search_mods", {
-    text,
-    minecraft: pack.minecraft,
-    loader: pack.loader,
-    offset,
-  });
-export const addMod = (id: string, project: string, onStep: (step: Step) => void) =>
-  invoke<{ pack: Pack; also_added: string[]; notes: string[] }>("add_mod", {
-    id,
-    project,
-    progress: reporting(onStep),
-  });
 export const removeFile = (id: string, path: string) => invoke<Pack>("remove_file", { id, path });
 /** Looks for a newer Modwright and downloads it. */
 export const findAppUpdate = () =>

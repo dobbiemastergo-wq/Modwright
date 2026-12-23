@@ -1,0 +1,34 @@
+.played { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+.played p { color: var(--muted); font-size: 16px; }
+.history-section { display: grid; gap: 14px; margin-top: 28px; }
+.history-section > p { color: var(--muted); }
+.history-section > .none { padding: 0; }
+
+.world-list .icon { overflow: hidden; }
+.world-list .icon canvas { width: 100%; height: 100%; image-rendering: pixelated; }
+
+.world-backups { max-height: 40vh; overflow: auto; margin-top: 8px; list-style: none; }
+.world-backups li { display: flex; align-items: center; gap: 6px; padding: 8px 0; }
+.world-backups .what > * { white-space: normal; }
+dialog h3 { margin: 0; font-size: 16px; }
+dialog p + p { margin-top: 10px; }
+dialog form p.careful { margin: 0; color: var(--careful); }
+
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(210px, 11vw), 1fr)); gap: 14px; }
+.shots button { overflow: hidden; aspect-ratio: 16 / 9; padding: 0; border-radius: 20px; background: var(--surface); color: var(--muted); }
+.shots canvas { width: 100%; height: 100%; object-fit: cover; }
+
+.wide-dialog dialog { width: min(1100px, 94vw); }
+.wide-dialog dialog > canvas { display: block; max-width: 100%; max-height: 66vh; margin: 0 auto; border-radius: 14px; }
+.wide-dialog .buttons { flex-wrap: wrap; }
+.wide-dialog .gap { flex: 1; }
+
+.list .log { padding-left: 22px; }
+.log-cause { display: grid; gap: 8px; margin-bottom: 14px; padding: 16px 18px; border: 2px solid var(--danger); border-radius: 18px; }
+.log-cause pre { margin: 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-tools { display: flex; gap: 10px; margin-bottom: 10px; }
+.log-tools button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.log-text { height: 44vh; overflow: auto; margin: 0 0 12px; padding: 14px 16px; border-radius: 14px; background: var(--back); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.log-text .error { color: var(--danger); }
+.log-text .warning { color: var(--careful); }
+.log-text .skipped { color: var(--muted); }

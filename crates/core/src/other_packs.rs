@@ -180,7 +180,7 @@ enum Clue {
 impl Clue {
     fn fits(&self, minecraft: &str, loader: Loader) -> bool {
         match self {
-            Clue::Modrinth(version) => version.runs_on(minecraft, loader),
+            Clue::Modrinth(version) => version.fits(minecraft, loader.accepted_tags()),
             Clue::File(all) => all.iter().filter(|(l, _)| *l == loader).any(|(_, mods)| {
                 let mut own = mods.iter().filter(|m| !m.nested).peekable();
                 own.peek().is_some()

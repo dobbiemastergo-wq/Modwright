@@ -7,10 +7,13 @@ use sha1::Sha1;
 use sha2::{Digest, Sha512};
 use tokio::io::AsyncWriteExt;
 
-use crate::{Dependency, Error, Loader, PackFile, Result};
+use crate::{Dependency, Error, Kind, Loader, PackFile, Result};
 
 const USER_AGENT: &str = concat!("Modwright/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
+/// For this Minecraft version NeoForge was still a copy of Forge, with the same
+/// kind of installer and under Forge's name.
+pub(crate) const FIRST_NEOFORGE: &str = "1.20.1";
 pub(crate) const PAGE_SIZE: u32 = 20;
 /// Modrinth takes lists of ids in the web address, which can only be so long.
 pub(crate) const IDS_PER_REQUEST: usize = 100;
@@ -81,7 +84,7 @@ pub struct Project {
     pub icon_url: Option<String>,
     #[serde(default)]
     pub slug: Option<String>,
-    /// `mod`, `resourcepack`, `shader` or `datapack`.
+    /// `datapack`, or see [`Kind::project_type`].
     #[serde(default)]
     pub project_type: String,
     #[serde(default)]
@@ -124,12 +127,10 @@ pub struct Hashes {
 }
 
 impl Version {
-    pub fn runs_on(&self, minecraft: &str, loader: Loader) -> bool {
+    /// Whether it is for this Minecraft version and has one of these loader tags.
+    pub fn fits(&self, minecraft: &str, tags: &[&str]) -> bool {
         self.game_versions.iter().any(|v| v == minecraft)
-            && self
-                .loaders
-                .iter()
-                .any(|l| loader.accepted_tags().contains(&l.as_str()))
+            && self.loaders.iter().any(|l| tags.contains(&l.as_str()))
     }
 
     pub fn main_file(&self) -> Option<&VersionFile> {
@@ -154,18 +155,34 @@ impl Api {
         Ok(Self { http, endpoints })
     }
 
+    /// Sends a request and waits for the whole answer.
+    pub(crate) async fn fetch(&self, request: reqwest::RequestBuilder) -> Result<Vec<u8>> {
+        let mut attempt = 1;
+        loop {
+            let this_try = request.try_clone().ok_or_else(cant_repeat)?;
+            let outcome = self.send(this_try).await?.bytes().await;
+            let outcome = outcome.map(|body| body.to_vec()).map_err(Error::from);
+            if !start_over(&outcome, attempt).await {
+                return outcome;
+            }
+            attempt += 1;
+        }
+    }
+
+    async fn fetch_json<T: DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T> {
+        serde_json::from_slice(&self.fetch(request).await?).map_err(Error::BadReply)
+    }
+
     pub(crate) async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
         let mut attempt = 1;
         loop {
-            let this_try = request
-                .try_clone()
-                .ok_or_else(|| Error::msg("This request can't be repeated"))?;
+            let this_try = request.try_clone().ok_or_else(cant_repeat)?;
             let outcome = this_try.send().await;
             let retry = match &outcome {
                 Ok(r) => {
                     r.status().is_server_error() || r.status() == StatusCode::TOO_MANY_REQUESTS
                 }
-                Err(e) => e.is_connect() || e.is_timeout(),
+                Err(e) => e.is_request() || e.is_timeout(),
             };
             if !retry || attempt == ATTEMPTS {
                 let response = outcome?;
@@ -174,7 +191,7 @@ impl Api {
                 }
                 return Ok(response.error_for_status()?);
             }
-            tokio::time::sleep(Duration::from_millis(400) * attempt).await;
+            pause(attempt).await;
             attempt += 1;
         }
     }
@@ -184,11 +201,7 @@ impl Api {
         url: String,
         query: &[(&str, String)],
     ) -> Result<T> {
-        Ok(self
-            .send(self.http.get(url).query(query))
-            .await?
-            .json()
-            .await?)
+        self.fetch_json(self.http.get(url).query(query)).await
     }
 
     pub(crate) fn modrinth(&self, path: &str) -> String {
@@ -210,20 +223,21 @@ impl Api {
             .collect())
     }
 
-    pub async fn search_mods(
+    pub async fn search(
         &self,
+        kind: Kind,
         text: &str,
         minecraft: &str,
         loader: Loader,
         offset: u32,
     ) -> Result<SearchPage> {
-        let loaders: Vec<String> = loader
-            .accepted_tags()
+        let loaders: Vec<String> = kind
+            .accepted_tags(loader)
             .iter()
             .map(|tag| format!("categories:{tag}"))
             .collect();
         let facets = serde_json::json!([
-            ["project_type:mod"],
+            [format!("project_type:{}", kind.project_type())],
             [format!("versions:{minecraft}")],
             loaders,
         ]);
@@ -239,24 +253,24 @@ impl Api {
         .await
     }
 
-    /// The best version of a mod for a pack: the newest full release, or the
+    /// The best version of a project for a pack: the newest full release, or the
     /// newest test version if there is no full release.
     pub async fn best_version(
         &self,
         project: &str,
         minecraft: &str,
-        loader: Loader,
+        tags: &[&str],
     ) -> Result<Option<Version>> {
         let mut versions: Vec<Version> = self
             .get(
                 self.modrinth(&format!("/project/{project}/version")),
                 &[
-                    ("loaders", serde_json::to_string(loader.accepted_tags())?),
+                    ("loaders", serde_json::to_string(tags)?),
                     ("game_versions", serde_json::to_string(&[minecraft])?),
                 ],
             )
             .await?;
-        versions.retain(|v| v.runs_on(minecraft, loader));
+        versions.retain(|v| v.fits(minecraft, tags));
         // Dates are ISO 8601 in UTC, so they sort correctly as text.
         versions.sort_by(|a, b| {
             let release = |v: &Version| v.version_type == "release";
@@ -284,7 +298,7 @@ impl Api {
     pub async fn versions_by_hash(&self, sha512: &[String]) -> Result<HashMap<String, Version>> {
         let body = serde_json::json!({ "hashes": sha512, "algorithm": "sha512" });
         let request = self.http.post(self.modrinth("/version_files")).json(&body);
-        Ok(self.send(request).await?.json().await?)
+        self.fetch_json(request).await
     }
 
     /// The newest version of each file for a pack, by the SHA-512 of the file that
@@ -293,24 +307,20 @@ impl Api {
         &self,
         sha512: &[String],
         minecraft: &str,
-        loader: Loader,
+        tags: &[&str],
         only_releases: bool,
     ) -> Result<HashMap<String, Version>> {
         let mut body = serde_json::json!({
             "hashes": sha512,
             "algorithm": "sha512",
-            "loaders": loader.accepted_tags(),
+            "loaders": tags,
             "game_versions": [minecraft],
         });
         if only_releases {
             body["version_types"] = serde_json::json!(["release"]);
         }
         let url = self.modrinth("/version_files/update");
-        Ok(self
-            .send(self.http.post(url).json(&body))
-            .await?
-            .json()
-            .await?)
+        self.fetch_json(self.http.post(url).json(&body)).await
     }
 
     /// The recommended version of a mod loader for a Minecraft version.
@@ -362,7 +372,7 @@ impl Api {
         );
         let expected = self.send(self.http.get(format!("{url}.sha512"))).await?;
         let expected = expected.text().await?;
-        let jar = self.send(self.http.get(&url)).await?.bytes().await?;
+        let jar = self.fetch(self.http.get(&url)).await?;
         if !hex::encode(Sha512::digest(&jar)).eq_ignore_ascii_case(expected.trim()) {
             return Err(Error::msg("The NeoForge download was damaged. Try again."));
         }
@@ -374,12 +384,22 @@ impl Api {
         struct Listing {
             versions: Vec<String>,
         }
+        let first = minecraft == FIRST_NEOFORGE;
+        let name = if first { "forge" } else { "neoforge" };
         let url = format!(
-            "{}/versions/releases/net/neoforged/neoforge",
+            "{}/versions/releases/net/neoforged/{name}",
             self.endpoints.neoforge
         );
-        let listing: Listing = self.get(url, &[]).await?;
-        Ok(newest_neoforge(&listing.versions, minecraft))
+        let versions = self.get::<Listing>(url, &[]).await?.versions;
+        if first {
+            let prefix = format!("{minecraft}-");
+            let mut builds = versions
+                .iter()
+                .rev()
+                .filter_map(|v| v.strip_prefix(&prefix));
+            return Ok(builds.next().map(String::from));
+        }
+        Ok(newest_neoforge(&versions, minecraft))
     }
 
     /// Whether a pack file may point at this address.
@@ -402,6 +422,17 @@ impl Api {
         if let Some(parent) = to.parent() {
             tokio::fs::create_dir_all(parent).await?;
         }
+        let mut attempt = 1;
+        loop {
+            let outcome = self.download_once(file, to).await;
+            if !start_over(&outcome, attempt).await {
+                return outcome;
+            }
+            attempt += 1;
+        }
+    }
+
+    async fn download_once(&self, file: &PackFile, to: &Path) -> Result<()> {
         let wrong = || {
             Error::msg(format!(
                 "The download of {} was damaged. Try again.",
@@ -422,11 +453,29 @@ impl Api {
             out.write_all(&chunk).await?;
         }
         out.flush().await?;
-        if size != file.size || !hex::encode(hash.finalize()).eq_ignore_ascii_case(&file.sha512) {
+        let hash = hex::encode(hash.finalize());
+        if size != file.size || !hash.eq_ignore_ascii_case(&file.sha512) {
             return Err(wrong());
         }
         Ok(())
     }
+}
+
+fn cant_repeat() -> Error {
+    Error::msg("This request can't be repeated")
+}
+
+async fn pause(attempt: u32) {
+    tokio::time::sleep(Duration::from_millis(400) * attempt).await;
+}
+
+/// Whether to try a download again, because the connection was lost halfway.
+async fn start_over<T>(outcome: &Result<T>, attempt: u32) -> bool {
+    let again = attempt < ATTEMPTS && outcome.as_ref().is_err_and(Error::is_cut_off);
+    if again {
+        pause(attempt).await;
+    }
+    again
 }
 
 /// NeoForge versions start with the Minecraft version they are for, without the
