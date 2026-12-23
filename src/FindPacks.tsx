@@ -6,7 +6,7 @@ import { downloads, useJobs } from "./downloads/downloads";
 import { isActive } from "./downloads/queue";
 import { Glyph } from "./icons";
 import * as packsApi from "./packsApi";
-import { JobProgress } from "./downloads/Downloads";
+import { JobProgress } from "./downloads/DownloadList";
 import { FilterChoices, SearchTools } from "./search/FilterTools";
 import { useFilter } from "./search/filters";
 import { Icon } from "./ui";
