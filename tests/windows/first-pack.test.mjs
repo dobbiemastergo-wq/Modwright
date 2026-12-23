@@ -327,8 +327,14 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Updates").click();
     await button("Check for updates").click();
     await page.getByLabel("Update Mod Menu").check();
+    // Iris can hold Sodium on an older version, and then that has an update too.
+    for (const box of await page.getByLabel(/^Update (?!Mod Menu$)/).all()) {
+      if ((await box.getAttribute("type")) !== "checkbox") continue;
+      t.diagnostic(`${await box.getAttribute("aria-label")}, chosen: ${await box.isChecked()}`);
+      await box.uncheck();
+    }
     await page.screenshot({ path: join(screenshots, "updates.png") });
-    await page.getByRole("button", { name: /^Update \d+ selected$/ }).click();
+    await page.getByRole("button", { name: "Update 1 selected" }).click();
     await page.getByText("Before updating Mod Menu").waitFor();
     assert.ok(existsSync(join(mods, newest)));
     assert.ok(!existsSync(join(mods, file.filename)));

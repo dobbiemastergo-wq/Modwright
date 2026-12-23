@@ -262,6 +262,9 @@ async fn live_add_a_resource_pack_and_a_shader() {
         assert_eq!(state, ShaderMod::Ready);
         // The newest versions were just added, so Modrinth has to know them all.
         let report = store.check_updates(&api, &pack.id, &quiet).await.unwrap();
+        for update in &report.updates {
+            println!("{}: {:?}, {:?}", update.title, update.risk, update.reasons);
+        }
         assert!(report.unchecked.is_empty(), "{:?}", report.unchecked);
         assert!(
             report.already_broken.is_empty(),
