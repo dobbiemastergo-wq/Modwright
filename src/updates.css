@@ -1,0 +1,22 @@
+.update-section { display: grid; gap: 14px; margin-top: 28px; }
+.update-section:first-child { margin-top: 0; }
+.update-section > p, .update-heading p { color: var(--muted); }
+.update-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.update-heading > div { flex: 1 1 360px; }
+.update-heading h2 { font-size: 28px; line-height: 1.2; }
+.update-heading p { margin-top: 6px; }
+
+.update-list li { flex-wrap: wrap; gap: 12px 16px; }
+.update-list .what { flex: 1 1 220px; }
+/* A reason that is cut off explains nothing. */
+.update-list .what > * { white-space: normal; overflow-wrap: anywhere; }
+.update-list .what .reason { color: var(--text); font-size: 15px; margin-top: 4px; }
+:is(.update-list, .worlds) input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
+.update-list li input[type="checkbox"] { margin-left: 8px; }
+
+.crash { display: grid; gap: 12px; margin-top: 20px; padding: 24px 26px; border: 2px solid var(--danger); border-radius: 26px; background: var(--surface); }
+.crash .buttons { flex-wrap: wrap; }
+.plain { display: grid; gap: 6px; padding-left: 20px; }
+summary { width: fit-content; padding: 6px 0; color: var(--muted); font-weight: 600; cursor: pointer; }
+.error-text { margin: 8px 0 0; padding: 14px 16px; border-radius: 14px; background: var(--back); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.worlds { display: flex; align-items: start; gap: 12px; margin-top: 16px; }

@@ -587,6 +587,30 @@ async fn names_the_mod_that_crashed_after_an_update() {
     assert!(s.w.store.last_run(&pack.id).unwrap().is_none());
 }
 
+#[tokio::test]
+async fn safe_updates_are_also_safe_without_the_others() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    s.sell("b", 1, fabric("b", "1.0", json!({})), json!([]))
+        .await;
+    s.sell("c", 1, fabric("c", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "b", "c"]).await;
+    let troubled = json!({ "conflicts": { "c": "*" } });
+    s.sell("a", 2, fabric("a", "2.0", troubled), json!([]))
+        .await;
+    let needs_a = json!({ "depends": { "a": ">=2.0" } });
+    s.sell("b", 2, fabric("b", "2.0", needs_a), json!([])).await;
+    s.open().await;
+    let report = s.check(&pack).await;
+    assert_eq!(
+        risks(&report),
+        [("A", Risk::NeedsALook), ("B", Risk::NeedsALook)]
+    );
+    assert!(report.updates[1].reasons[0].contains("B needs A 2.0 or newer"));
+}
+
 /// Checks a real pack with old versions against the real Modrinth.
 #[tokio::test]
 #[ignore = "needs the internet"]
@@ -609,9 +633,9 @@ async fn live_update_an_old_pack() {
             let client = reqwest::Client::builder().user_agent("Modwright tests");
             let request = client.build().unwrap().get(url).query(&query);
             let all: Vec<Value> = request.send().await.unwrap().json().await.unwrap();
-            let releases = all.iter().filter(|v| v["version_type"] == "release");
+            let mut releases = all.iter().filter(|v| v["version_type"] == "release");
             // The oldest full release.
-            let old = releases.last().or(all.last()).unwrap();
+            let old = releases.next_back().or(all.last()).unwrap();
             let file = &old["files"][0];
             pack.files.push(PackFile {
                 path: format!("mods/{}", file["filename"].as_str().unwrap()),

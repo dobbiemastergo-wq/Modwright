@@ -6,6 +6,7 @@ import { FindMods } from "./FindMods";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
 import { Confirm, Icon } from "./ui";
+import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
 
 /** Files in the pack that say they can't work without this one. */
 function neededBy(pack: api.Pack, file: api.PackFile) {
@@ -57,10 +58,12 @@ export function PackPage(props: {
   onError: (error: unknown) => void;
 }) {
   const { pack } = props;
-  const [tab, setTab] = useState<"mods" | "find">(pack.files.length ? "mods" : "find");
+  const [tab, setTab] = useState<"mods" | "find" | "updates">(pack.files.length ? "mods" : "find");
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+
+  const updates = useUpdates(props);
 
   useEffect(() => rememberPack(pack.id), [pack.id]);
 
@@ -125,6 +128,8 @@ export function PackPage(props: {
         </div>
       </section>
 
+      <CrashReport updates={updates} />
+
       <div className="tabs">
         <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>
           In this pack ({pack.files.length})
@@ -132,9 +137,14 @@ export function PackPage(props: {
         <button aria-pressed={tab === "find"} onClick={() => setTab("find")}>
           Find mods
         </button>
+        <button aria-pressed={tab === "updates"} onClick={() => setTab("updates")}>
+          Updates
+        </button>
       </div>
 
-      {tab === "find" ? (
+      {tab === "updates" ? (
+        <Updates pack={pack} updates={updates} />
+      ) : tab === "find" ? (
         <FindMods
           pack={pack}
           onChange={props.onChange}
@@ -168,6 +178,7 @@ export function PackPage(props: {
         </ul>
       )}
 
+      <GoBack updates={updates} />
       {removing && (
         <Confirm
           title={`Remove ${removing.title}?`}

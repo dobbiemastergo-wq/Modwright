@@ -564,6 +564,23 @@ impl<'a> Check<'a> {
                 also_adds: c.extras.iter().map(|f| f.title.clone()).collect(),
             });
         }
+        // The safe ones have to be safe without the others too.
+        loop {
+            let is_safe = |i: &usize| updates[*i].risk == Risk::Safe;
+            let safe: Selection = (0..updates.len()).filter(is_safe).collect();
+            let problems = self.fatal(&safe);
+            let tied = problems.iter().find_map(|p| {
+                let mut involved = safe.iter().filter(|i| self.is_involved(**i, p));
+                Some((*involved.next()?, &p.text))
+            });
+            let Some((i, text)) = tied else {
+                break;
+            };
+            updates[i].risk = Risk::NeedsALook;
+            updates[i].reasons.push(format!(
+                "It has to be updated together with another mod. On its own: {text}"
+            ));
+        }
         updates.sort_by_key(|u| u.title.to_lowercase());
         let setup = Setup {
             minecraft: &self.plan.pack.minecraft,
