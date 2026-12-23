@@ -18,6 +18,7 @@ export function Library(props: {
   onCreate: () => void;
   onImport: () => void;
   onFind: () => void;
+  onUseCode: () => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -31,6 +32,10 @@ export function Library(props: {
       <button onClick={props.onImport} disabled={props.importing !== null}>
         <Glyph name="import" />
         Import a pack
+      </button>
+      <button onClick={props.onUseCode}>
+        <Glyph name="share" />
+        Use a code
       </button>
       <button onClick={props.onCreate}>
         <Glyph name="plus" />

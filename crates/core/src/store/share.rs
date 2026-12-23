@@ -1,0 +1,196 @@
+use std::{
+    collections::{HashMap, HashSet},
+    fs, io,
+};
+
+use serde::Serialize;
+use uuid::Uuid;
+
+use super::{Origin, Source, Store, download_all, write_pack};
+use crate::{
+    Api, Loader, Pack, PackFile, Progress, Result, Version,
+    api::IDS_PER_REQUEST,
+    content::hash_content,
+    paths::safe_file_name,
+    share_code::{self, Contents, Entry},
+};
+
+#[derive(Debug, Serialize)]
+pub struct ShareCode {
+    pub code: String,
+    /// Mods and other files that the code can't hold, because Modrinth doesn't
+    /// have them.
+    pub left_out: Vec<String>,
+}
+
+/// What a code would install.
+#[derive(Debug, Serialize)]
+pub struct SharedPack {
+    pub name: String,
+    pub minecraft: String,
+    pub loader: Loader,
+    pub loader_version: String,
+    pub files: Vec<PackFile>,
+    /// How many files were taken off Modrinth since the code was made.
+    pub missing: usize,
+}
+
+impl Store {
+    /// Makes a code that holds the pack's mods, but none of its settings.
+    pub async fn share(&self, api: &Api, id: &str) -> Result<ShareCode> {
+        let pack = self.get(id)?;
+        let game = self.game_folder(id)?;
+        // Looks at the files themselves, because players also add and replace mods
+        // in the folder.
+        let hashed = tokio::task::spawn_blocking(move || hash_content(&game))
+            .await
+            .map_err(io::Error::from)??;
+        let hashes: Vec<String> = hashed.iter().map(|(_, hash)| hash.clone()).collect();
+        let versions = if hashes.is_empty() {
+            HashMap::new()
+        } else {
+            api.versions_by_hash(&hashes).await?
+        };
+
+        let listed: HashMap<&str, &PackFile> =
+            pack.files.iter().map(|f| (f.path.as_str(), f)).collect();
+        let mut files: Vec<Entry> = Vec::new();
+        let mut left_out = Vec::new();
+        for (path, hash) in &hashed {
+            let (folder, name) = path.split_once('/').unwrap_or_default();
+            let known = listed.get(path.as_str());
+            let entry = versions
+                .get(hash)
+                // A code only says which version, so it can't point at an extra file.
+                .filter(|v| {
+                    v.main_file()
+                        .is_some_and(|f| f.hashes.sha512.eq_ignore_ascii_case(hash))
+                })
+                .and_then(|v| Entry::new(folder, known.is_some_and(|f| f.automatic), &v.id));
+            match entry {
+                Some(entry) => {
+                    if !files.iter().any(|f| f.version_id == entry.version_id) {
+                        files.push(entry);
+                    }
+                }
+                None => left_out.push(known.map_or(name.to_owned(), |f| f.title.clone())),
+            }
+        }
+        let seen: HashSet<&str> = hashed.iter().map(|(path, _)| path.as_str()).collect();
+        let unseen = pack
+            .files
+            .iter()
+            .filter(|f| !seen.contains(f.path.as_str()));
+        left_out.extend(unseen.map(|f| f.title.clone()));
+
+        let code = share_code::write(&Contents {
+            name: pack.name,
+            minecraft: pack.minecraft,
+            loader: pack.loader,
+            loader_version: pack.loader_version,
+            files,
+        })?;
+        Ok(ShareCode { code, left_out })
+    }
+
+    /// Downloads the mods in a code into a new pack.
+    pub async fn install_shared(
+        &self,
+        api: &Api,
+        code: &str,
+        progress: Progress<'_>,
+    ) -> Result<Pack> {
+        let shared = api.read_code(code).await?;
+        // Pasted text can have more around the code.
+        let code = share_code::write(&share_code::read(code)?)?;
+        let mut pack = Pack {
+            id: Uuid::new_v4().to_string(),
+            name: shared.name,
+            version: "1.0.0".into(),
+            minecraft: shared.minecraft,
+            loader: shared.loader,
+            loader_version: shared.loader_version,
+            files: shared.files,
+            origin: None,
+        };
+        let temp = self.temp()?;
+        let game = temp.path.join("files");
+        fs::create_dir(&game)?;
+        download_all(api, &pack.files, &game, progress).await?;
+        pack.origin = Some(Origin::save(&temp.path, Source::Code { code }).await?);
+        write_pack(&temp.path, &pack)?;
+        temp.keep_as(&self.root.join(&pack.id))?;
+        Ok(pack)
+    }
+}
+
+impl Api {
+    /// Looks up what a code would install, without installing it.
+    pub async fn read_code(&self, code: &str) -> Result<SharedPack> {
+        let contents = share_code::read(code)?;
+        let ids: Vec<String> = contents
+            .files
+            .iter()
+            .map(|f| f.version_id.clone())
+            .collect();
+        let versions = self.versions(&ids).await?;
+        let projects: HashSet<String> = versions.values().map(|v| v.project_id.clone()).collect();
+        let projects = self
+            .projects(&projects.into_iter().collect::<Vec<_>>())
+            .await?;
+
+        let mut files = Vec::new();
+        let mut taken = HashSet::new();
+        for entry in &contents.files {
+            let Some(version) = versions.get(&entry.version_id) else {
+                continue;
+            };
+            let Some(file) = version.main_file() else {
+                continue;
+            };
+            let name = safe_file_name(&file.filename)?;
+            let mut path = format!("{}/{name}", entry.folder);
+            // Two projects can use the same file name.
+            if !taken.insert(path.to_lowercase()) {
+                path = format!("{}/{}-{name}", entry.folder, version.id);
+                if !taken.insert(path.to_lowercase()) {
+                    continue;
+                }
+            }
+            let project = projects.get(&version.project_id);
+            files.push(PackFile {
+                path,
+                title: project.map_or(file.filename.clone(), |p| p.title.clone()),
+                version_number: Some(version.version_number.clone()),
+                project_id: Some(version.project_id.clone()),
+                version_id: Some(version.id.clone()),
+                icon_url: project.and_then(|p| p.icon_url.clone()),
+                url: file.url.clone(),
+                sha1: file.hashes.sha1.clone(),
+                sha512: file.hashes.sha512.clone(),
+                size: file.size,
+                automatic: entry.automatic,
+                dependencies: version.dependencies.clone(),
+            });
+        }
+        Ok(SharedPack {
+            missing: contents.files.len() - files.len(),
+            name: contents.name,
+            minecraft: contents.minecraft,
+            loader: contents.loader,
+            loader_version: contents.loader_version,
+            files,
+        })
+    }
+
+    /// Versions by their id. Ids that Modrinth doesn't have are left out.
+    async fn versions(&self, ids: &[String]) -> Result<HashMap<String, Version>> {
+        let mut found = HashMap::new();
+        for chunk in ids.chunks(IDS_PER_REQUEST) {
+            let query = [("ids", serde_json::to_string(chunk)?)];
+            let page: Vec<Version> = self.get(self.modrinth("/versions"), &query).await?;
+            found.extend(page.into_iter().map(|v| (v.id.clone(), v)));
+        }
+        Ok(found)
+    }
+}

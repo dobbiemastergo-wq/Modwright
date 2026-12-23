@@ -169,6 +169,33 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Open pack").click();
   });
 
+  await t.test("share the pack with a code, and add it as a friend would", async () => {
+    await button("Share").click();
+    const code = await page.getByRole("textbox", { name: "Code", exact: true }).inputValue();
+    await button("Copy code").click();
+    await button("Copied").waitFor();
+    await page.screenshot({ path: join(screenshots, "share.png") });
+    const clipboard = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"]);
+    assert.equal(clipboard.toString().trim(), code);
+    // The message about the last deleted or imported pack has a Close button too.
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    await button("Your packs").click();
+    await button("Use a code").click();
+    await page.getByRole("textbox", { name: "Code", exact: true }).fill(`here it is: ${code}`);
+    await page.getByRole("dialog").getByText("Mod Menu", { exact: true }).waitFor();
+    await page.screenshot({ path: join(screenshots, "use-code.png") });
+    await button("Add pack").click();
+    await page.getByText("First pack was added", { exact: false }).waitFor();
+    const copy = readdirSync(packs).find((name) => name !== id);
+    assert.deepEqual(modsIn(copy), modsIn(id));
+
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
+    await button("Open pack").click();
+  });
+
   await t.test("export for CurseForge, and import a pack that needs a download", async () => {
     const file = join(shared, "First pack.zip");
     await button("Export").click();
@@ -434,6 +461,10 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       .getByText("Fabulously Optimized was added", { exact: false })
       .waitFor({ timeout: 180_000 });
     await page.screenshot({ path: join(screenshots, "modpack.png") });
+    const saved = readdirSync(packs).map((pack) =>
+      JSON.parse(readFileSync(join(packs, pack, "pack.json"), "utf8")),
+    );
+    assert.ok(saved.some((pack) => pack.origin?.source.kind === "modrinth"));
   });
 
   await t.test("copy a pack from the Modrinth App", async () => {

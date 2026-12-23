@@ -23,6 +23,7 @@ mod players;
 mod privacy;
 mod resolve;
 mod rules;
+mod share_code;
 mod skins;
 mod store;
 mod versions;
@@ -37,8 +38,8 @@ pub use players::{Players, WornSkin};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, Applied, Change, Collected, Imported, LastRun, LogFile, LogKind, LogText, Missing,
-    PackList, PlayTime, Risk, RunState, Screenshot, Snapshot, Store, Suspect, Unchecked, Update,
-    UpdateReport, WorldBackup, WorldInfo,
+    Origin, PackList, PlayTime, Risk, RunState, Screenshot, ShareCode, SharedPack, Snapshot,
+    Source, Store, Suspect, Unchecked, Update, UpdateReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.

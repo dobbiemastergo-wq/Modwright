@@ -7,6 +7,7 @@ import { Logo } from "./icons";
 import { Library } from "./Library";
 import { PackPage } from "./PackPage";
 import * as packFiles from "./packFilesApi";
+import { UseCode } from "./UseCode";
 
 // The 3D parts are large, so they load when someone opens this page.
 const SkinsPage = lazy(() => import("./skins/SkinsPage"));
@@ -24,6 +25,7 @@ export function App() {
   const [page, setPage] = useState<"packs" | "skins">("packs");
   const [finding, setFinding] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [usingCode, setUsingCode] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [importing, setImporting] = useState<{ step: api.Step | null } | null>(null);
 
@@ -140,6 +142,7 @@ export function App() {
               onOpen={setOpenId}
               onCreate={() => setCreating(true)}
               onFind={() => setFinding(true)}
+              onUseCode={() => setUsingCode(true)}
               onImport={() => void importPack()}
               onNotice={setNotice}
               onError={fail}
@@ -154,6 +157,17 @@ export function App() {
             setCreating(false);
             await reload();
             setOpenId(pack.id);
+          }}
+        />
+      )}
+      {usingCode && (
+        <UseCode
+          onClose={() => setUsingCode(false)}
+          onAdded={async (pack) => {
+            setUsingCode(false);
+            await reload();
+            setOpenId(pack.id);
+            setNotice({ text: `${pack.name} was added to your packs` });
           }}
         />
       )}

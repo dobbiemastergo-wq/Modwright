@@ -17,8 +17,10 @@ mod importing;
 mod last_run;
 mod logs;
 mod modpacks;
+mod origin;
 mod play_time;
 mod screenshots;
+mod share;
 mod updates;
 mod worlds;
 
@@ -27,8 +29,10 @@ pub(crate) use bring_over::LEFT_BEHIND;
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
 pub use logs::{LogFile, LogKind, LogText};
+pub use origin::{Origin, Source};
 pub use play_time::PlayTime;
 pub use screenshots::Screenshot;
+pub use share::{ShareCode, SharedPack};
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
 pub use worlds::{WorldBackup, WorldInfo};
 
@@ -121,6 +125,7 @@ impl Store {
             loader,
             loader_version: api.loader_version(loader, minecraft).await?,
             files: Vec::new(),
+            origin: None,
         };
         let temp = self.temp()?;
         fs::create_dir(temp.path.join("files"))?;
