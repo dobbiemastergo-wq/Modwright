@@ -1,6 +1,6 @@
-//! Everything Modwright does that isn't user interface: storing packs, finding
-//! and downloading mods, updating them safely, and reading and writing `.mrpack`
-//! files.
+//! Everything Modwright does that isn't user interface: storing packs and
+//! skins, finding and downloading mods, updating them safely, and reading and
+//! writing `.mrpack` files.
 
 mod api;
 mod crash;
@@ -11,8 +11,10 @@ mod jar;
 mod model;
 mod mrpack;
 mod paths;
+mod players;
 mod resolve;
 mod rules;
+mod skins;
 mod store;
 mod versions;
 
@@ -21,6 +23,8 @@ pub use error::{Error, Result};
 pub use game::{playing, stop};
 pub use handoff::{Launcher, open_launcher};
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
+pub use players::{Players, WornSkin};
+pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, Applied, Change, LastRun, PackList, Risk, RunState, Snapshot, Store, Suspect,
     Unchecked, Update, UpdateReport,

@@ -277,13 +277,13 @@ fn write_pack(folder: &Path, pack: &Pack) -> Result<()> {
 }
 
 #[cfg(not(test))]
-fn discard(path: &Path) -> Result<()> {
+pub(crate) fn discard(path: &Path) -> Result<()> {
     trash::delete(path).map_err(|e| Error::msg(format!("Couldn't move it to the Recycle Bin: {e}")))
 }
 
 /// Tests shouldn't fill the Recycle Bin of whoever runs them.
 #[cfg(test)]
-fn discard(path: &Path) -> Result<()> {
+pub(crate) fn discard(path: &Path) -> Result<()> {
     if path.is_dir() {
         fs::remove_dir_all(path)?;
     } else {

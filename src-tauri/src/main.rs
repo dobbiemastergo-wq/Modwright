@@ -1,6 +1,7 @@
 // Don't open a console window next to the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod skins;
 mod updates;
 
 use modwright_core::{
@@ -8,6 +9,7 @@ use modwright_core::{
     open_launcher,
 };
 use serde::Serialize;
+use skins::Skins;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use tokio::sync::Mutex;
@@ -156,7 +158,7 @@ async fn export_pack(handle: AppHandle, app: App<'_>, id: String) -> Result<bool
     Ok(true)
 }
 
-fn local(file: FilePath) -> Result<std::path::PathBuf> {
+pub(crate) fn local(file: FilePath) -> Result<std::path::PathBuf> {
     file.into_path()
         .map_err(|_| Error::msg("Choose a file on this PC"))
 }
@@ -164,13 +166,15 @@ fn local(file: FilePath) -> Result<std::path::PathBuf> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             // Not in AppData: Windows can redirect what Microsoft Store apps, such
             // as the official launcher, write there.
-            let packs = app.path().home_dir()?.join("Modwright").join("packs");
+            let data = app.path().home_dir()?.join("Modwright");
+            app.manage(Skins::open(data.join("skins"))?);
             app.manage(Modwright {
                 api: Api::new(Endpoints::default())?,
-                store: Mutex::new(Store::open(packs)?),
+                store: Mutex::new(Store::open(data.join("packs"))?),
             });
             Ok(())
         })
@@ -193,6 +197,13 @@ fn main() {
             updates::list_backups,
             updates::back_up,
             updates::restore_backup,
+            skins::list_skins,
+            skins::save_skin,
+            skins::delete_skin,
+            skins::player_skin,
+            skins::export_skin,
+            skins::show_exported_skin,
+            skins::open_skin_site,
         ])
         .run(tauri::generate_context!())
         .expect("Modwright couldn't start");

@@ -2,14 +2,14 @@
 
 An open-source launcher for Minecraft: Java Edition on Windows that makes modpacks easy to build and safe to update.
 
-> **Status:** early development. You can make packs, add mods from Modrinth, update them safely, import and export `.mrpack` files, and play through the official Minecraft Launcher. There is no release to download yet.
+> **Status:** early development. You can make packs, add mods from Modrinth, update them safely, import and export `.mrpack` files, play through the official Minecraft Launcher, and make and save skins. There is no release to download yet.
 
 ## Planned features
 
 - **Modpack making:** pick a Minecraft version and mod loader, search for mods, and add them with a click. Required mods are added automatically.
 - **Safe updates:** before a pack changes, Modwright checks the mods' own compatibility rules and explains what would break. Every update can be undone.
 - **Import and export:** Modrinth packs (`.mrpack`), with CurseForge support planned if API access is approved.
-- **Skins:** a skin library with a 3D preview, one-click changing, and a built-in editor.
+- **Skins:** a skin library with a 3D preview and a built-in editor. Import a file or copy the skin a player wears. You add the skin in the official launcher, until Modwright has its own sign-in.
 
 Modwright is only a launcher. In-game features such as a HUD come from the mods you install.
 
@@ -22,7 +22,8 @@ With [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/) and Node
 ```sh
 npm ci
 npm run tauri dev      # run the app
-cargo test             # run the tests
+npm test               # run the interface tests
+cargo test             # run the other tests
 npm run tauri build    # make a Windows installer
 ```
 

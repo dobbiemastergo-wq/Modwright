@@ -79,6 +79,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
   padding: 0 max(24px, 50% - var(--page) / 2 + 24px);
   background: var(--back);
 }
+.bar .tabs { gap: 4px; margin: 0; }
 .brand { gap: 12px; margin-block: 14px; padding: 0 8px; background: none; font-size: 20px; font-weight: 700; }
 .logo { width: 36px; stroke-width: 7; stroke-linejoin: round; fill: var(--accent); stroke: var(--accent); }
 .logo .piece { fill: var(--text); stroke: var(--text); }
