@@ -3,6 +3,7 @@
 
 mod api;
 mod error;
+mod game;
 mod handoff;
 mod model;
 mod mrpack;
@@ -14,6 +15,7 @@ mod store;
 
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
+pub use game::{playing, stop};
 pub use handoff::{Launcher, open_launcher};
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use players::{Players, WornSkin};

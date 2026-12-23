@@ -1,5 +1,6 @@
 const shapes = {
   play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />,
+  stop: <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" />,
   plus: <path d="M12 5v14M5 12h14" />,
   import: <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />,
   export: <path d="M12 20V8M7 12l5-5 5 5M5 4h14" />,
