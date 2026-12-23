@@ -1,0 +1,305 @@
+//! Playing through the official Minecraft Launcher. Modwright adds each pack to
+//! it as an installation with its own game folder, the same way the Fabric and
+//! NeoForge installers do, so the player only ever signs in there.
+
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use base64::{Engine, prelude::BASE64_STANDARD};
+use serde_json::{Map, Value, json};
+use sysinfo::{ProcessesToUpdate, System};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use walkdir::WalkDir;
+
+use crate::{Api, Error, Loader, Pack, Result, paths::safe_file_name};
+
+/// The website and Microsoft Store editions each keep their own list.
+const PROFILE_FILES: [&str; 2] = [
+    "launcher_profiles.json",
+    "launcher_profiles_microsoft_store.json",
+];
+const LAUNCHER_PROCESSES: [&str; 2] = ["Minecraft.exe", "MinecraftLauncher.exe"];
+const STORE_PACKAGE: &str = "Microsoft.4297127D64EC6_8wekyb3d8bbwe";
+const ICON: &[u8] = include_bytes!("../../../src-tauri/icons/128x128.png");
+const GIB: u64 = 1024 * 1024 * 1024;
+
+/// Where the official launcher keeps its files on this PC.
+pub struct Launcher {
+    /// The `.minecraft` folder.
+    folder: PathBuf,
+    /// Folders the launcher may have downloaded Java to.
+    java: Vec<PathBuf>,
+    installed: bool,
+}
+
+impl Launcher {
+    pub fn find() -> Result<Self> {
+        let data = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .ok_or_else(|| Error::msg("Playing only works on Windows for now"))?;
+        let folder = data.join(".minecraft");
+        let mut java = vec![folder.join("runtime")];
+        let mut installed = false;
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let package = Path::new(&local).join("Packages").join(STORE_PACKAGE);
+            installed = package.is_dir();
+            java.push(package.join("LocalCache/Local/runtime"));
+        }
+        if let Some(classic) = classic_folder() {
+            installed = true;
+            java.push(classic.join("runtime"));
+        }
+        java.extend(std::env::var_os("JAVA_HOME").map(PathBuf::from));
+        Ok(Self {
+            folder,
+            java,
+            installed,
+        })
+    }
+
+    #[cfg(test)]
+    pub fn at(folder: PathBuf, installed: bool) -> Self {
+        let java = std::env::var_os("JAVA_HOME").map(PathBuf::from);
+        let java = java.into_iter().collect();
+        Self {
+            folder,
+            java,
+            installed,
+        }
+    }
+
+    /// Adds the pack to the launcher, or updates it if it is already there, and
+    /// puts it at the top so that it is the one selected.
+    pub async fn add(&self, api: &Api, pack: &Pack, game: &Path) -> Result<()> {
+        if is_running() {
+            return Err(Error::msg(
+                "Close the Minecraft Launcher first. It can't pick up the pack while it's open.",
+            ));
+        }
+        let lists = self.lists();
+        if lists.is_empty() {
+            // The launcher makes its list the first time it is used.
+            return Err(Error::msg(if self.installed {
+                "The Minecraft Launcher hasn't been set up yet. Open it, sign in, close it, then press Play here again."
+            } else {
+                "The Minecraft Launcher isn't installed. Get it from minecraft.net/download, open it, sign in, close it, then press Play here again."
+            }));
+        }
+        let version = match pack.loader {
+            Loader::Fabric => self.install_fabric(api, pack).await?,
+            Loader::NeoForge => self.install_neoforge(api, pack).await?,
+            Loader::Forge | Loader::Quilt => {
+                return Err(Error::msg(format!(
+                    "Playing {} packs isn't supported yet",
+                    pack.loader.name()
+                )));
+            }
+        };
+        for list in lists {
+            edit(&list, |profiles| {
+                add_profile(profiles, pack, game, &version)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Takes a deleted pack out of the launcher's list.
+    pub fn remove(&self, pack_id: &str) -> Result<()> {
+        for list in self.lists() {
+            edit(&list, |profiles| drop(profiles.shift_remove(&key(pack_id))))?;
+        }
+        Ok(())
+    }
+
+    fn lists(&self) -> Vec<PathBuf> {
+        PROFILE_FILES
+            .iter()
+            .map(|name| self.folder.join(name))
+            .filter(|path| path.is_file())
+            .collect()
+    }
+
+    /// Fabric publishes a ready-made version file. The launcher downloads the rest.
+    async fn install_fabric(&self, api: &Api, pack: &Pack) -> Result<String> {
+        let profile = api
+            .fabric_profile(&pack.minecraft, &pack.loader_version)
+            .await?;
+        let id = profile["id"].as_str().unwrap_or_default();
+        let id = safe_file_name(id)?.to_owned();
+        let folder = self.folder.join("versions").join(&id);
+        fs::create_dir_all(&folder)?;
+        let file = folder.join(format!("{id}.json"));
+        fs::write(file, serde_json::to_vec_pretty(&profile)?)?;
+        Ok(id)
+    }
+
+    /// NeoForge has to patch the game, which only its own installer can do.
+    async fn install_neoforge(&self, api: &Api, pack: &Pack) -> Result<String> {
+        let id = format!("neoforge-{}", safe_file_name(&pack.loader_version)?);
+        let version_file = self.folder.join("versions").join(&id);
+        let version_file = version_file.join(format!("{id}.json"));
+        // The installer writes this file early on, so a marker of our own says
+        // whether it got to the end.
+        let marker = version_file.with_file_name("modwright-installed");
+        if version_file.is_file() && marker.is_file() {
+            return Ok(id);
+        }
+        let java = self.java().ok_or_else(|| {
+            Error::msg(format!(
+                "NeoForge needs Java, which the Minecraft Launcher downloads. Play Minecraft {} \
+                 there once without mods, close it, then try again.",
+                pack.minecraft
+            ))
+        })?;
+
+        let temp = std::env::temp_dir().join(format!("modwright-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&temp)?;
+        let result = async {
+            let jar = temp.join("neoforge-installer.jar");
+            api.neoforge_installer(&pack.loader_version, &jar).await?;
+            let mut command = tokio::process::Command::new(java);
+            command
+                .arg("-jar")
+                .arg(&jar)
+                .arg("--install-client")
+                .arg(&self.folder)
+                .current_dir(&temp)
+                .kill_on_drop(true);
+            #[cfg(windows)]
+            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            let output = command.output().await?;
+            if !output.status.success() || !version_file.is_file() {
+                let text = String::from_utf8_lossy(&output.stdout);
+                let last = text.lines().rev().find(|l| !l.trim().is_empty());
+                return Err(Error::msg(format!(
+                    "NeoForge couldn't be installed: {}",
+                    last.unwrap_or("its installer gave no reason")
+                )));
+            }
+            fs::write(&marker, "")?;
+            Ok(id)
+        }
+        .await;
+        let _ = fs::remove_dir_all(temp);
+        result
+    }
+
+    /// The newest Java the launcher (or the player) has installed.
+    fn java(&self) -> Option<PathBuf> {
+        let program = if cfg!(windows) { "java.exe" } else { "java" };
+        self.java
+            .iter()
+            .flat_map(|root| WalkDir::new(root).max_depth(6))
+            .filter_map(|entry| Some(entry.ok()?.into_path()))
+            .filter(|path| path.ends_with(Path::new("bin").join(program)))
+            .max_by_key(|path| java_version(path))
+    }
+}
+
+/// Every Java folder has a `release` file with a line like `JAVA_VERSION="21.0.7"`.
+fn java_version(program: &Path) -> Vec<u32> {
+    let home = program.parent().and_then(Path::parent);
+    let text = home.and_then(|h| fs::read_to_string(h.join("release")).ok());
+    let text = text.unwrap_or_default();
+    let version = text.lines().find_map(|l| l.strip_prefix("JAVA_VERSION="));
+    version
+        .unwrap_or_default()
+        .trim_matches('"')
+        .split(['.', '_'])
+        .map_while(|n| n.parse().ok())
+        .collect()
+}
+
+fn is_running() -> bool {
+    let Ok(mut system) = System::new() else {
+        return false;
+    };
+    system.refresh_processes(ProcessesToUpdate::All, true);
+    system.processes().values().any(|p| {
+        let name = p.name().to_string_lossy();
+        LAUNCHER_PROCESSES
+            .iter()
+            .any(|l| l.eq_ignore_ascii_case(&name))
+    })
+}
+
+fn key(pack_id: &str) -> String {
+    format!("modwright-{pack_id}")
+}
+
+fn add_profile(profiles: &mut Map<String, Value>, pack: &Pack, game: &Path, version: &str) {
+    let now = OffsetDateTime::now_utc().format(&Rfc3339);
+    let now = now.unwrap_or_else(|_| "1970-01-01T00:00:00Z".into());
+    let profile = profiles.entry(key(&pack.id)).or_insert_with(|| {
+        json!({
+            "type": "custom",
+            "created": now,
+            "icon": format!("data:image/png;base64,{}", BASE64_STANDARD.encode(ICON)),
+            // The launcher's own default of 2 GB is too little for most packs.
+            "javaArgs": format!("-Xmx{}G -XX:+UseG1GC", memory_gb()),
+        })
+    });
+    // Anything else, such as the memory, is left as the player set it.
+    profile["name"] = json!(pack.name);
+    profile["gameDir"] = json!(game);
+    profile["lastVersionId"] = json!(version);
+    profile["lastUsed"] = json!(now);
+}
+
+/// Half of the PC's memory, but no less than 2 GB and no more than 4 GB.
+fn memory_gb() -> u64 {
+    let total = System::new().map_or(0, |mut system| {
+        system.refresh_memory();
+        system.total_memory()
+    });
+    (total.div_ceil(GIB) / 2).clamp(2, 4)
+}
+
+/// Changes the launcher's list of installations. It holds the player's own
+/// installations too, so a copy is kept and the file is replaced in one go.
+fn edit(list: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Result<()> {
+    let odd = || Error::msg("The Minecraft Launcher's list of installations couldn't be read");
+    let text = fs::read(list)?;
+    let mut root: Value = serde_json::from_slice(&text).map_err(|_| odd())?;
+    let profiles = root
+        .as_object_mut()
+        .ok_or_else(odd)?
+        .entry("profiles")
+        .or_insert_with(|| json!({}));
+    change(profiles.as_object_mut().ok_or_else(odd)?);
+
+    let beside = |suffix: &str| {
+        let mut name = OsString::from(list);
+        name.push(suffix);
+        PathBuf::from(name)
+    };
+    fs::write(beside(".modwright-backup"), &text)?;
+    let temp = beside(".modwright-tmp");
+    fs::write(&temp, serde_json::to_vec_pretty(&root)?)?;
+    Ok(fs::rename(temp, list)?)
+}
+
+fn classic_folder() -> Option<PathBuf> {
+    let programs = std::env::var_os("ProgramFiles(x86)")?;
+    let folder = Path::new(&programs).join("Minecraft Launcher");
+    folder.is_dir().then_some(folder)
+}
+
+/// Starts the official launcher. Windows doesn't report whether the Microsoft
+/// Store edition really opened.
+pub fn open_launcher() -> Result<()> {
+    let classic = classic_folder().map(|f| f.join("MinecraftLauncher.exe"));
+    let mut command = match classic.filter(|exe| exe.is_file()) {
+        Some(exe) => std::process::Command::new(exe),
+        None => {
+            let mut explorer = std::process::Command::new("explorer.exe");
+            explorer.arg(format!("shell:AppsFolder\\{STORE_PACKAGE}!Minecraft"));
+            explorer
+        }
+    };
+    command.spawn()?;
+    Ok(())
+}

@@ -1,0 +1,541 @@
+use std::{
+    io::Write,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha512};
+use tempfile::TempDir;
+use wiremock::{
+    Mock, MockServer, ResponseTemplate,
+    matchers::{method, path, query_param},
+};
+
+use super::*;
+use crate::{Endpoints, Launcher};
+
+struct World {
+    server: MockServer,
+    api: Api,
+    store: Store,
+    dir: TempDir,
+}
+
+fn quiet(_: usize, _: usize) {}
+
+impl World {
+    async fn new() -> Self {
+        let server = MockServer::start().await;
+        let api = Api::new(Endpoints {
+            modrinth: server.uri(),
+            fabric: server.uri(),
+            neoforge: server.uri(),
+            neoforge_files: server.uri(),
+            download_hosts: vec!["127.0.0.1".into()],
+            allow_http: true,
+        })
+        .unwrap();
+        let dir = TempDir::new().unwrap();
+        let store = Store::open(dir.path().join("packs")).unwrap();
+        let world = Self {
+            server,
+            api,
+            store,
+            dir,
+        };
+        world
+            .get(
+                "/versions/loader/1.21.1",
+                json!([
+                    { "loader": { "version": "0.17.0-beta", "stable": false } },
+                    { "loader": { "version": "0.16.14", "stable": true } },
+                ]),
+            )
+            .await;
+        world
+    }
+
+    async fn get(&self, at: &str, body: Value) {
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&self.server)
+            .await;
+    }
+
+    fn version(&self, project: &str, deps: Value) -> Value {
+        let body = format!("jar of {project}");
+        json!({
+            "id": format!("{project}-v1"), "project_id": project, "version_number": "1.0",
+            "version_type": "release", "date_published": "2026-01-01T00:00:00Z",
+            "game_versions": ["1.21.1"], "loaders": ["fabric"], "dependencies": deps,
+            "files": [{
+                "url": format!("{}/files/{project}.jar", self.server.uri()),
+                "filename": format!("{project}.jar"), "primary": true, "size": body.len(),
+                "hashes": { "sha1": "", "sha512": hex::encode(Sha512::digest(&body)) },
+            }],
+        })
+    }
+
+    /// Publishes a mod with one version on the fake Modrinth.
+    async fn publish(&self, project: &str, deps: Value) {
+        let version = self.version(project, deps);
+        self.get(&format!("/version/{project}-v1"), version.clone())
+            .await;
+        self.get(&format!("/project/{project}/version"), json!([version]))
+            .await;
+        Mock::given(path(format!("/files/{project}.jar")))
+            .respond_with(ResponseTemplate::new(200).set_body_string(format!("jar of {project}")))
+            .mount(&self.server)
+            .await;
+    }
+
+    async fn titles(&self, ids: &[&str]) {
+        let all: Vec<Value> = ids
+            .iter()
+            .map(|id| json!({ "id": id, "title": id.to_uppercase(), "icon_url": null }))
+            .collect();
+        self.get("/projects", json!(all)).await;
+    }
+
+    async fn pack(&self) -> Pack {
+        self.store
+            .create(&self.api, " My pack ", "1.21.1", Loader::Fabric)
+            .await
+            .unwrap()
+    }
+
+    async fn add(&self, pack: &Pack, project: &str) -> Result<AddOutcome> {
+        self.store
+            .add_mod(&self.api, &pack.id, project, &quiet)
+            .await
+    }
+
+    fn file(&self, pack: &Pack, relative: &str) -> PathBuf {
+        self.dir
+            .path()
+            .join("packs")
+            .join(&pack.id)
+            .join("files")
+            .join(relative)
+    }
+
+    /// Nothing half-finished may be left behind.
+    fn assert_tidy(&self) {
+        let left: Vec<_> = fs::read_dir(self.dir.path().join("packs"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .filter(|n| n.to_string_lossy().starts_with('.'))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+
+    fn zip(&self, index: &Value, extra: &[(&str, &str)]) -> PathBuf {
+        let at = self.dir.path().join("in.mrpack");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&at).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        let index = index.to_string();
+        for (name, body) in [("modrinth.index.json", index.as_str())]
+            .iter()
+            .chain(extra)
+        {
+            zip.start_file(*name, options).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        at
+    }
+
+    fn index(&self, files: Value) -> Value {
+        json!({
+            "formatVersion": 1, "game": "minecraft", "versionId": "2.3", "name": "Imported",
+            "dependencies": { "minecraft": "1.21.1", "fabric-loader": "0.16.14" }, "files": files,
+        })
+    }
+
+    fn index_file(&self, project: &str, at: &str) -> Value {
+        let v = self.version(project, json!([]));
+        let f = &v["files"][0];
+        json!({ "path": at, "hashes": f["hashes"], "downloads": [f["url"]], "fileSize": f["size"] })
+    }
+}
+
+fn needs(project: &str) -> Value {
+    json!({ "project_id": project, "version_id": null, "dependency_type": "required" })
+}
+
+#[tokio::test]
+async fn creates_lists_and_deletes() {
+    let w = World::new().await;
+    let pack = w.pack().await;
+    assert_eq!(
+        (pack.name.as_str(), pack.loader_version.as_str()),
+        ("My pack", "0.16.14")
+    );
+    assert_eq!(w.store.list().unwrap().packs, std::slice::from_ref(&pack));
+    w.store.delete(&pack.id).unwrap();
+    assert!(w.store.list().unwrap().packs.is_empty());
+    assert!(w.store.get("../../etc").is_err());
+    w.assert_tidy();
+}
+
+#[tokio::test]
+async fn reports_damaged_packs_instead_of_hiding_them() {
+    let w = World::new().await;
+    let pack = w.pack().await;
+    fs::write(
+        w.dir.path().join("packs").join(&pack.id).join("pack.json"),
+        "{",
+    )
+    .unwrap();
+    let list = w.store.list().unwrap();
+    assert!(list.packs.is_empty());
+    assert_eq!(list.unreadable, [pack.id]);
+}
+
+#[tokio::test]
+async fn adds_everything_a_mod_needs() {
+    let w = World::new().await;
+    // a needs b by exact version, b needs c, and c needs a again.
+    w.publish(
+        "a",
+        json!([{ "project_id": null, "version_id": "b-v1", "dependency_type": "required" }]),
+    )
+    .await;
+    w.publish("b", json!([needs("c")])).await;
+    w.publish("c", json!([needs("a")])).await;
+    w.titles(&["a", "b", "c"]).await;
+    let pack = w.pack().await;
+
+    let steps = AtomicUsize::new(0);
+    let count = |_, _| {
+        steps.fetch_add(1, Ordering::Relaxed);
+    };
+    let outcome = w
+        .store
+        .add_mod(&w.api, &pack.id, "a", &count)
+        .await
+        .unwrap();
+
+    assert_eq!(outcome.also_added, ["B", "C"]);
+    assert_eq!(steps.into_inner(), 4);
+    assert_eq!(
+        fs::read_to_string(w.file(&pack, "mods/c.jar")).unwrap(),
+        "jar of c"
+    );
+    assert_eq!(w.store.get(&pack.id).unwrap(), outcome.pack);
+    assert!(
+        w.add(&pack, "a").await.is_err(),
+        "adding it twice is refused"
+    );
+    w.assert_tidy();
+
+    let pack = w.store.remove_file(&pack.id, "mods/a.jar").unwrap();
+    assert_eq!(pack.files.len(), 2);
+    assert!(!w.file(&pack, "mods/a.jar").exists());
+}
+
+#[tokio::test]
+async fn refuses_mods_that_clash_either_way_round() {
+    let w = World::new().await;
+    let hates_x =
+        json!([{ "project_id": "x", "version_id": null, "dependency_type": "incompatible" }]);
+    w.publish("x", json!([])).await;
+    w.publish("y", hates_x).await;
+    w.titles(&["x", "y"]).await;
+    for (first, second) in [("x", "y"), ("y", "x")] {
+        let pack = w.pack().await;
+        w.add(&pack, first).await.unwrap();
+        let error = w.add(&pack, second).await.unwrap_err().to_string();
+        assert_eq!(error, "Y says it doesn't work with X, so nothing was added");
+        assert_eq!(w.store.get(&pack.id).unwrap().files.len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn explains_a_missing_requirement_and_adds_nothing() {
+    let w = World::new().await;
+    w.publish("a", json!([needs("gone")])).await;
+    w.get("/project/gone/version", json!([])).await;
+    w.titles(&["a", "gone"]).await;
+    let pack = w.pack().await;
+    let error = w.add(&pack, "a").await.unwrap_err().to_string();
+    assert_eq!(
+        error,
+        "A needs GONE, which has no version for Fabric 1.21.1"
+    );
+    assert!(!w.file(&pack, "mods/a.jar").exists());
+}
+
+#[tokio::test]
+async fn refuses_a_download_with_the_wrong_contents() {
+    let w = World::new().await;
+    Mock::given(path("/files/a.jar"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("JAR OF A"))
+        .mount(&w.server)
+        .await;
+    w.publish("a", json!([])).await;
+    w.titles(&["a"]).await;
+    let pack = w.pack().await;
+    let error = w.add(&pack, "a").await.unwrap_err().to_string();
+    assert!(error.contains("damaged"), "{error}");
+    assert!(!w.file(&pack, "mods/a.jar").exists());
+    w.assert_tidy();
+}
+
+#[tokio::test]
+async fn prefers_releases_over_newer_betas() {
+    let w = World::new().await;
+    let mut beta = w.version("a", json!([]));
+    beta["version_type"] = json!("beta");
+    beta["date_published"] = json!("2026-06-01T00:00:00Z");
+    beta["id"] = json!("a-beta");
+    w.get(
+        "/project/a/version",
+        json!([beta, w.version("a", json!([]))]),
+    )
+    .await;
+    let best = w
+        .api
+        .best_version("a", "1.21.1", Loader::Fabric)
+        .await
+        .unwrap();
+    assert_eq!(best.unwrap().id, "a-v1");
+}
+
+#[tokio::test]
+async fn searches_for_the_packs_version_and_loader() {
+    let w = World::new().await;
+    Mock::given(path("/search"))
+        .and(query_param("query", "sodium"))
+        .and(query_param(
+            "facets",
+            r#"[["project_type:mod"],["versions:1.21.1"],["categories:quilt","categories:fabric"]]"#,
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "hits": [], "offset": 0, "limit": 20, "total_hits": 0 }),
+        ))
+        .expect(1)
+        .mount(&w.server)
+        .await;
+    w.api
+        .search_mods("sodium", "1.21.1", Loader::Quilt, 0)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn survives_an_export_and_import() {
+    let w = World::new().await;
+    w.publish("a", json!([])).await;
+    w.publish("b", json!([])).await;
+    w.titles(&["a", "b"]).await;
+    let pack = w.pack().await;
+    w.add(&pack, "a").await.unwrap();
+    w.add(&pack, "b").await.unwrap();
+    // One mod is edited by hand, there is a setting to share, and a private world.
+    fs::write(w.file(&pack, "mods/b.jar"), "patched").unwrap();
+    for (at, body) in [
+        ("config/a.toml", "x = 1"),
+        ("saves/World/level.dat", "private"),
+    ] {
+        fs::create_dir_all(w.file(&pack, at).parent().unwrap()).unwrap();
+        fs::write(w.file(&pack, at), body).unwrap();
+    }
+    let version = w.version("a", json!([]));
+    let hash = version["files"][0]["hashes"]["sha512"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    Mock::given(method("POST"))
+        .and(path("/version_files"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ hash: version })))
+        .mount(&w.server)
+        .await;
+
+    let out = w.dir.path().join("out.mrpack");
+    w.store.export(&w.api, &pack.id, &out).unwrap();
+    let copy = w.store.import(&w.api, &out, &quiet).await.unwrap();
+
+    assert_ne!(copy.id, pack.id);
+    assert_eq!(
+        (copy.name.as_str(), copy.loader),
+        ("My pack", Loader::Fabric)
+    );
+    assert_eq!(copy.files.len(), 1);
+    assert_eq!(copy.files[0].title, "A");
+    let read = |at| fs::read_to_string(w.file(&copy, at)).ok();
+    assert_eq!(read("mods/a.jar").as_deref(), Some("jar of a"));
+    assert_eq!(read("mods/b.jar").as_deref(), Some("patched"));
+    assert_eq!(read("config/a.toml").as_deref(), Some("x = 1"));
+    assert_eq!(read("saves/World/level.dat"), None);
+    w.assert_tidy();
+}
+
+#[tokio::test]
+async fn import_works_when_mods_cannot_be_identified() {
+    let w = World::new().await;
+    w.publish("a", json!([])).await;
+    let mut server_only = w.index_file("b", "mods/b.jar");
+    server_only["env"] = json!({ "client": "unsupported", "server": "required" });
+    let index = w.index(json!([w.index_file("a", "mods/a.jar"), server_only]));
+    let file = w.zip(
+        &index,
+        &[
+            ("overrides/options.txt", "old"),
+            ("client-overrides/options.txt", "new"),
+            ("server-overrides/server.txt", "no"),
+        ],
+    );
+    let pack = w.store.import(&w.api, &file, &quiet).await.unwrap();
+    assert_eq!(pack.version, "2.3");
+    assert_eq!(
+        pack.files
+            .iter()
+            .map(|f| f.title.as_str())
+            .collect::<Vec<_>>(),
+        ["a.jar"]
+    );
+    assert_eq!(
+        fs::read_to_string(w.file(&pack, "options.txt")).unwrap(),
+        "new"
+    );
+    assert!(!w.file(&pack, "server.txt").exists());
+}
+
+#[tokio::test]
+async fn refuses_harmful_packs_and_leaves_nothing_behind() {
+    let w = World::new().await;
+    w.publish("a", json!([])).await;
+    let mut elsewhere = w.index_file("a", "mods/a.jar");
+    elsewhere["downloads"] = json!(["https://evil.example/a.jar"]);
+    let good = w.index_file("a", "mods/a.jar");
+    let cases = [
+        (json!([w.index_file("a", "../../evil.jar")]), "overrides/x"),
+        (json!([elsewhere]), "overrides/x"),
+        (
+            json!([good.clone(), w.index_file("a", "mods/A.jar")]),
+            "overrides/x",
+        ),
+        (json!([good]), "overrides/../../evil.txt"),
+    ];
+    for (files, extra) in cases {
+        let file = w.zip(&w.index(files.clone()), &[(extra, "evil")]);
+        assert!(
+            w.store.import(&w.api, &file, &quiet).await.is_err(),
+            "{files} {extra}"
+        );
+        assert!(w.store.list().unwrap().packs.is_empty());
+        w.assert_tidy();
+    }
+    fs::write(w.dir.path().join("not.mrpack"), "hello").unwrap();
+    let not = w.dir.path().join("not.mrpack");
+    assert!(w.store.import(&w.api, &not, &quiet).await.is_err());
+}
+
+#[tokio::test]
+async fn hands_a_pack_to_the_official_launcher() {
+    let w = World::new().await;
+    let pack = w.pack().await;
+    let game = w.store.game_folder(&pack.id).unwrap();
+    let id = "fabric-loader-0.16.14-1.21.1";
+    w.get(
+        "/versions/loader/1.21.1/0.16.14/profile/json",
+        json!({ "id": id, "inheritsFrom": "1.21.1" }),
+    )
+    .await;
+    let folder = w.dir.path().join(".minecraft");
+    fs::create_dir(&folder).unwrap();
+    for (installed, says) in [(false, "isn't installed"), (true, "hasn't been set up")] {
+        let launcher = Launcher::at(folder.clone(), installed);
+        let error = launcher.add(&w.api, &pack, &game).await.unwrap_err();
+        assert!(error.to_string().contains(says), "{error}");
+    }
+    let launcher = Launcher::at(folder.clone(), true);
+
+    let list = folder.join("launcher_profiles_microsoft_store.json");
+    let before = json!({ "profiles": { "mine": { "name": "Mine" } }, "settings": { "a": 1 } });
+    fs::write(&list, before.to_string()).unwrap();
+    let read = || -> Value { serde_json::from_slice(&fs::read(&list).unwrap()).unwrap() };
+
+    launcher.add(&w.api, &pack, &game).await.unwrap();
+    let key = format!("modwright-{}", pack.id);
+    let mut edited = read();
+    let profile = &mut edited["profiles"][&key];
+    assert_eq!(profile["name"], "My pack");
+    assert_eq!(profile["lastVersionId"], id);
+    assert_eq!(profile["gameDir"], json!(game));
+    assert!(folder.join(format!("versions/{id}/{id}.json")).is_file());
+
+    // What the player changed in the launcher survives playing again.
+    profile["javaArgs"] = json!("-Xmx8G");
+    fs::write(&list, edited.to_string()).unwrap();
+    launcher.add(&w.api, &pack, &game).await.unwrap();
+    assert_eq!(read()["profiles"][&key]["javaArgs"], "-Xmx8G");
+
+    launcher.remove(&pack.id).unwrap();
+    assert_eq!(read(), before);
+
+    fs::write(&list, "not json").unwrap();
+    assert!(launcher.add(&w.api, &pack, &game).await.is_err());
+    assert_eq!(fs::read_to_string(&list).unwrap(), "not json");
+}
+
+/// Talks to the real services. Run with `cargo test -- --ignored live`.
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_make_share_and_import_a_pack() {
+    let dir = TempDir::new().unwrap();
+    let api = Api::new(Endpoints::default()).unwrap();
+    let store = Store::open(dir.path().join("packs")).unwrap();
+    assert!(
+        api.minecraft_versions()
+            .await
+            .unwrap()
+            .contains(&"1.21.1".to_owned())
+    );
+    for (loader, wanted) in [(Loader::Fabric, "Mod Menu"), (Loader::NeoForge, "Jade")] {
+        let pack = store.create(&api, "Live", "1.21.1", loader).await.unwrap();
+        let page = api.search_mods(wanted, "1.21.1", loader, 0).await.unwrap();
+        let hit = page
+            .hits
+            .iter()
+            .find(|h| h.title.starts_with(wanted))
+            .unwrap();
+        let added = store
+            .add_mod(&api, &pack.id, &hit.project_id, &quiet)
+            .await
+            .unwrap();
+        println!(
+            "{} {}: added {} and {:?}",
+            loader.name(),
+            pack.loader_version,
+            hit.title,
+            added.also_added
+        );
+        let out = dir.path().join("live.mrpack");
+        store.export(&api, &pack.id, &out).unwrap();
+        let copy = store.import(&api, &out, &quiet).await.unwrap();
+        assert_eq!(copy.files.len(), added.pack.files.len());
+        assert!(copy.files.iter().all(|f| f.project_id.is_some()));
+
+        let folder = dir.path().join(format!("minecraft-{}", loader.name()));
+        fs::create_dir(&folder).unwrap();
+        let list = folder.join("launcher_profiles.json");
+        fs::write(&list, r#"{"profiles":{}}"#).unwrap();
+        let game = store.game_folder(&pack.id).unwrap();
+        Launcher::at(folder.clone(), true)
+            .add(&api, &pack, &game)
+            .await
+            .unwrap();
+        let list: Value = serde_json::from_slice(&fs::read(list).unwrap()).unwrap();
+        let version = list["profiles"][format!("modwright-{}", pack.id)]["lastVersionId"].clone();
+        let version = version.as_str().unwrap();
+        assert!(
+            folder
+                .join(format!("versions/{version}/{version}.json"))
+                .is_file()
+        );
+        println!("The official launcher would start {version}");
+    }
+}

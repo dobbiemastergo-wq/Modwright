@@ -1,0 +1,455 @@
+use std::{collections::HashMap, path::Path, time::Duration};
+
+use futures_util::StreamExt;
+use reqwest::{StatusCode, Url};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use sha1::Sha1;
+use sha2::{Digest, Sha512};
+use tokio::io::AsyncWriteExt;
+
+use crate::{Dependency, Error, Loader, PackFile, Result};
+
+const USER_AGENT: &str = concat!("Modwright/", env!("CARGO_PKG_VERSION"));
+const ATTEMPTS: u32 = 3;
+const PAGE_SIZE: u32 = 20;
+/// Modrinth takes lists of ids in the web address, which can only be so long.
+const IDS_PER_REQUEST: usize = 100;
+
+/// Where the services live. Tests point these at a local server.
+#[derive(Debug, Clone)]
+pub struct Endpoints {
+    pub modrinth: String,
+    pub fabric: String,
+    pub neoforge: String,
+    pub neoforge_files: String,
+    /// The only hosts files may come from. The `.mrpack` format defines this list.
+    pub download_hosts: Vec<String>,
+    pub allow_http: bool,
+}
+
+impl Default for Endpoints {
+    fn default() -> Self {
+        Self {
+            modrinth: "https://api.modrinth.com/v2".into(),
+            fabric: "https://meta.fabricmc.net/v2".into(),
+            neoforge: "https://maven.neoforged.net/api/maven".into(),
+            neoforge_files: "https://maven.neoforged.net/releases".into(),
+            download_hosts: [
+                "cdn.modrinth.com",
+                "github.com",
+                "raw.githubusercontent.com",
+                "gitlab.com",
+            ]
+            .map(String::from)
+            .to_vec(),
+            allow_http: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchHit {
+    pub project_id: String,
+    pub title: String,
+    pub description: String,
+    pub author: String,
+    pub downloads: u64,
+    pub icon_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchPage {
+    pub hits: Vec<SearchHit>,
+    pub offset: u32,
+    pub total_hits: u32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Project {
+    pub id: String,
+    pub title: String,
+    pub icon_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Version {
+    pub id: String,
+    pub project_id: String,
+    pub version_number: String,
+    pub version_type: String,
+    pub date_published: String,
+    pub game_versions: Vec<String>,
+    pub loaders: Vec<String>,
+    pub files: Vec<VersionFile>,
+    #[serde(default)]
+    pub dependencies: Vec<Dependency>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct VersionFile {
+    pub url: String,
+    pub filename: String,
+    pub primary: bool,
+    pub size: u64,
+    pub hashes: Hashes,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Hashes {
+    pub sha1: String,
+    pub sha512: String,
+}
+
+impl Version {
+    pub fn runs_on(&self, minecraft: &str, loader: Loader) -> bool {
+        self.game_versions.iter().any(|v| v == minecraft)
+            && self
+                .loaders
+                .iter()
+                .any(|l| loader.accepted_tags().contains(&l.as_str()))
+    }
+
+    pub fn main_file(&self) -> Option<&VersionFile> {
+        self.files.iter().find(|f| f.primary).or(self.files.first())
+    }
+}
+
+#[derive(Clone)]
+pub struct Api {
+    http: reqwest::Client,
+    endpoints: Endpoints,
+}
+
+impl Api {
+    pub fn new(endpoints: Endpoints) -> Result<Self> {
+        let http = reqwest::Client::builder()
+            .user_agent(USER_AGENT)
+            .https_only(!endpoints.allow_http)
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(30))
+            .build()?;
+        Ok(Self { http, endpoints })
+    }
+
+    async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+        let mut attempt = 1;
+        loop {
+            let this_try = request
+                .try_clone()
+                .ok_or_else(|| Error::msg("This request can't be repeated"))?;
+            let outcome = this_try.send().await;
+            let retry = match &outcome {
+                Ok(r) => {
+                    r.status().is_server_error() || r.status() == StatusCode::TOO_MANY_REQUESTS
+                }
+                Err(e) => e.is_connect() || e.is_timeout(),
+            };
+            if !retry || attempt == ATTEMPTS {
+                let response = outcome?;
+                if response.status() == StatusCode::TOO_MANY_REQUESTS {
+                    return Err(Error::RateLimited);
+                }
+                return Ok(response.error_for_status()?);
+            }
+            tokio::time::sleep(Duration::from_millis(400) * attempt).await;
+            attempt += 1;
+        }
+    }
+
+    async fn get<T: DeserializeOwned>(&self, url: String, query: &[(&str, String)]) -> Result<T> {
+        Ok(self
+            .send(self.http.get(url).query(query))
+            .await?
+            .json()
+            .await?)
+    }
+
+    fn modrinth(&self, path: &str) -> String {
+        format!("{}{path}", self.endpoints.modrinth)
+    }
+
+    /// Released Minecraft versions, newest first.
+    pub async fn minecraft_versions(&self) -> Result<Vec<String>> {
+        #[derive(Deserialize)]
+        struct GameVersion {
+            version: String,
+            version_type: String,
+        }
+        let all: Vec<GameVersion> = self.get(self.modrinth("/tag/game_version"), &[]).await?;
+        Ok(all
+            .into_iter()
+            .filter(|v| v.version_type == "release")
+            .map(|v| v.version)
+            .collect())
+    }
+
+    pub async fn search_mods(
+        &self,
+        text: &str,
+        minecraft: &str,
+        loader: Loader,
+        offset: u32,
+    ) -> Result<SearchPage> {
+        let loaders: Vec<String> = loader
+            .accepted_tags()
+            .iter()
+            .map(|tag| format!("categories:{tag}"))
+            .collect();
+        let facets = serde_json::json!([
+            ["project_type:mod"],
+            [format!("versions:{minecraft}")],
+            loaders,
+        ]);
+        self.get(
+            self.modrinth("/search"),
+            &[
+                ("query", text.to_owned()),
+                ("facets", facets.to_string()),
+                ("offset", offset.to_string()),
+                ("limit", PAGE_SIZE.to_string()),
+            ],
+        )
+        .await
+    }
+
+    /// The best version of a mod for a pack: the newest full release, or the
+    /// newest test version if there is no full release.
+    pub async fn best_version(
+        &self,
+        project: &str,
+        minecraft: &str,
+        loader: Loader,
+    ) -> Result<Option<Version>> {
+        let mut versions: Vec<Version> = self
+            .get(
+                self.modrinth(&format!("/project/{project}/version")),
+                &[
+                    ("loaders", serde_json::to_string(loader.accepted_tags())?),
+                    ("game_versions", serde_json::to_string(&[minecraft])?),
+                ],
+            )
+            .await?;
+        versions.retain(|v| v.runs_on(minecraft, loader));
+        // Dates are ISO 8601 in UTC, so they sort correctly as text.
+        versions.sort_by(|a, b| {
+            let release = |v: &Version| v.version_type == "release";
+            (release(b), &b.date_published).cmp(&(release(a), &a.date_published))
+        });
+        Ok(versions.into_iter().next())
+    }
+
+    pub async fn version(&self, id: &str) -> Result<Version> {
+        self.get(self.modrinth(&format!("/version/{id}")), &[])
+            .await
+    }
+
+    pub async fn projects(&self, ids: &[String]) -> Result<HashMap<String, Project>> {
+        let mut found = HashMap::new();
+        for chunk in ids.chunks(IDS_PER_REQUEST) {
+            let query = [("ids", serde_json::to_string(chunk)?)];
+            let page: Vec<Project> = self.get(self.modrinth("/projects"), &query).await?;
+            found.extend(page.into_iter().map(|p| (p.id.clone(), p)));
+        }
+        Ok(found)
+    }
+
+    /// Looks files up by SHA-512. Files Modrinth doesn't know are left out.
+    pub async fn versions_by_hash(&self, sha512: &[String]) -> Result<HashMap<String, Version>> {
+        let body = serde_json::json!({ "hashes": sha512, "algorithm": "sha512" });
+        let request = self.http.post(self.modrinth("/version_files")).json(&body);
+        Ok(self.send(request).await?.json().await?)
+    }
+
+    /// The recommended version of a mod loader for a Minecraft version.
+    pub async fn loader_version(&self, loader: Loader, minecraft: &str) -> Result<String> {
+        let found = match loader {
+            Loader::Fabric => self.fabric_version(minecraft).await?,
+            Loader::NeoForge => self.neoforge_version(minecraft).await?,
+            Loader::Forge | Loader::Quilt => {
+                return Err(Error::msg(format!(
+                    "New {} packs aren't supported yet. You can still import one.",
+                    loader.name()
+                )));
+            }
+        };
+        found.ok_or_else(|| {
+            Error::msg(format!(
+                "{} doesn't support Minecraft {minecraft}",
+                loader.name()
+            ))
+        })
+    }
+
+    async fn fabric_version(&self, minecraft: &str) -> Result<Option<String>> {
+        #[derive(Deserialize)]
+        struct Entry {
+            loader: Build,
+        }
+        #[derive(Deserialize)]
+        struct Build {
+            version: String,
+            stable: bool,
+        }
+        let url = format!("{}/versions/loader/{minecraft}", self.endpoints.fabric);
+        let builds: Vec<Entry> = self.get(url, &[]).await?;
+        let best = builds.iter().find(|b| b.loader.stable).or(builds.first());
+        Ok(best.map(|b| b.loader.version.clone()))
+    }
+
+    /// The version file the official launcher needs to start Fabric.
+    pub async fn fabric_profile(&self, minecraft: &str, loader: &str) -> Result<serde_json::Value> {
+        let url = format!(
+            "{}/versions/loader/{minecraft}/{loader}/profile/json",
+            self.endpoints.fabric
+        );
+        self.get(url, &[]).await
+    }
+
+    /// Downloads NeoForge's installer and checks it against the published hash.
+    pub async fn neoforge_installer(&self, version: &str, to: &Path) -> Result<()> {
+        let url = format!(
+            "{}/net/neoforged/neoforge/{version}/neoforge-{version}-installer.jar",
+            self.endpoints.neoforge_files
+        );
+        let expected = self.send(self.http.get(format!("{url}.sha512"))).await?;
+        let expected = expected.text().await?;
+        let jar = self.send(self.http.get(&url)).await?.bytes().await?;
+        if !hex::encode(Sha512::digest(&jar)).eq_ignore_ascii_case(expected.trim()) {
+            return Err(Error::msg("The NeoForge download was damaged. Try again."));
+        }
+        Ok(tokio::fs::write(to, jar).await?)
+    }
+
+    async fn neoforge_version(&self, minecraft: &str) -> Result<Option<String>> {
+        #[derive(Deserialize)]
+        struct Listing {
+            versions: Vec<String>,
+        }
+        let url = format!(
+            "{}/versions/releases/net/neoforged/neoforge",
+            self.endpoints.neoforge
+        );
+        let listing: Listing = self.get(url, &[]).await?;
+        Ok(newest_neoforge(&listing.versions, minecraft))
+    }
+
+    /// Whether a pack file may point at this address.
+    pub fn may_download(&self, url: &str) -> bool {
+        Url::parse(url).is_ok_and(|u| {
+            let scheme = u.scheme() == "https" || self.endpoints.allow_http;
+            let host = u.host_str().unwrap_or_default();
+            scheme && self.endpoints.download_hosts.iter().any(|h| h == host)
+        })
+    }
+
+    /// Downloads a file and refuses it unless its size and hash are as expected.
+    pub async fn download(&self, file: &PackFile, to: &Path) -> Result<()> {
+        if !self.may_download(&file.url) {
+            return Err(Error::msg(format!(
+                "{} would be downloaded from a site Modwright doesn't trust",
+                file.title
+            )));
+        }
+        if let Some(parent) = to.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+        let wrong = || {
+            Error::msg(format!(
+                "The download of {} was damaged. Try again.",
+                file.title
+            ))
+        };
+        let response = self.send(self.http.get(&file.url)).await?;
+        let mut stream = response.bytes_stream();
+        let mut out = tokio::fs::File::create(to).await?;
+        let (mut hash, mut size) = (Sha512::new(), 0u64);
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk?;
+            size += chunk.len() as u64;
+            if size > file.size {
+                return Err(wrong());
+            }
+            hash.update(&chunk);
+            out.write_all(&chunk).await?;
+        }
+        out.flush().await?;
+        if size != file.size || !hex::encode(hash.finalize()).eq_ignore_ascii_case(&file.sha512) {
+            return Err(wrong());
+        }
+        Ok(())
+    }
+}
+
+/// NeoForge versions start with the Minecraft version they are for, without the
+/// old leading "1.": 21.1.77 is for 1.21.1, 21.0.10 for 1.21, 26.1.2.5 for 26.1.2.
+fn newest_neoforge(versions: &[String], minecraft: &str) -> Option<String> {
+    let old_style = minecraft.strip_prefix("1.");
+    let mut parts: Vec<&str> = old_style.unwrap_or(minecraft).split('.').collect();
+    let wanted = if old_style.is_some() { 2 } else { 3 };
+    parts.resize(wanted, "0");
+    let prefix = parts.join(".") + ".";
+    // The server lists them oldest first.
+    let mut matching = versions.iter().rev().filter(|v| v.starts_with(&prefix));
+    let newest = matching.clone().next();
+    matching.find(|v| !v.contains('-')).or(newest).cloned()
+}
+
+/// SHA-1 and SHA-512 of a file on disk.
+pub fn hash_file(path: &Path) -> std::io::Result<(String, String)> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let (mut one, mut five) = (Sha1::new(), Sha512::new());
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            return Ok((hex::encode(one.finalize()), hex::encode(five.finalize())));
+        }
+        one.update(&buffer[..n]);
+        five.update(&buffer[..n]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_neoforge_to_minecraft() {
+        let all: Vec<String> = [
+            "21.0.10-beta",
+            "21.0.167",
+            "21.1.76",
+            "21.1.77",
+            "21.10.3-beta",
+            "21.10.64",
+            "26.1.0.19-beta",
+            "26.1.2.5-beta",
+        ]
+        .map(String::from)
+        .to_vec();
+        let pick = |mc| newest_neoforge(&all, mc);
+        assert_eq!(pick("1.21").as_deref(), Some("21.0.167"));
+        assert_eq!(pick("1.21.1").as_deref(), Some("21.1.77"));
+        assert_eq!(pick("1.21.10").as_deref(), Some("21.10.64"));
+        assert_eq!(pick("26.1").as_deref(), Some("26.1.0.19-beta"));
+        assert_eq!(pick("26.1.2").as_deref(), Some("26.1.2.5-beta"));
+        assert_eq!(pick("1.12.2"), None);
+    }
+
+    #[test]
+    fn only_downloads_from_known_hosts() {
+        let api = Api::new(Endpoints::default()).unwrap();
+        assert!(api.may_download("https://cdn.modrinth.com/data/x/y.jar"));
+        for bad in [
+            "http://cdn.modrinth.com/x",
+            "https://evil.example/x",
+            "https://cdn.modrinth.com.evil.example/x",
+            "https://cdn.modrinth.com@evil.example/x",
+            "file:///etc/passwd",
+            "nonsense",
+        ] {
+            assert!(!api.may_download(bad), "{bad}");
+        }
+    }
+}
