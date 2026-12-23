@@ -34,8 +34,8 @@ export function Glyph({ name }: { name: keyof typeof shapes }) {
 export function Logo() {
   return (
     <svg className="logo" viewBox="0 0 64 64" aria-hidden>
-      <path d="M9 19h8l8 18h14l8-18h8v38H45V46H19v11H9Z" />
-      <path className="piece" d="M26 8h12l-4 17h-4Z" />
+      <path fillRule="evenodd" d="M11 9h40v35H21v13H11Zm5 3v29h30V12Z" />
+      <path className="piece" d="M27.5 23h7v7h-7Z" />
     </svg>
   );
 }

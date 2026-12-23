@@ -7,4 +7,5 @@
 .removal section { display: grid; justify-items: start; gap: 10px; padding: 16px 18px; border-radius: 18px; background: var(--back); }
 .removal label { display: flex; align-items: start; gap: 12px; cursor: pointer; }
 .removal input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
+.removal p { margin: 0; }
 .removal p, .removal span { overflow-wrap: anywhere; }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
 import { ChangeVersion } from "./ChangeVersion";
@@ -10,6 +10,7 @@ import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
 import { MakeFaster } from "./MakeFaster";
 import { MissingFiles } from "./MissingFiles";
+import { ModPage, type Viewing } from "./modPage/ModPage";
 import { PackContents } from "./PackContents";
 import { PlayButton } from "./PlayButton";
 import { PackServers } from "./servers/Servers";
@@ -40,6 +41,17 @@ export function PackPage(props: {
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
 
+  const [viewing, setViewing] = useState<Viewing | null>(null);
+  const scrolled = useRef(0);
+  function open(page: Viewing) {
+    scrolled.current = window.scrollY;
+    setViewing(page);
+  }
+  // A page starts at its top, and going back returns to the same place in the list.
+  useLayoutEffect(() => {
+    window.scrollTo(0, viewing ? 0 : scrolled.current);
+  }, [viewing]);
+
   const updates = useUpdates(props);
 
   useEffect(() => rememberPack(pack.id), [pack.id]);
@@ -55,7 +67,19 @@ export function PackPage(props: {
   }
 
   return (
-    <>
+    // The rest is hidden behind a mod's page, not gone, so a search is still there afterwards.
+    <div className={viewing ? "behind-page" : undefined}>
+      {viewing && (
+        <ModPage
+          pack={pack}
+          viewing={viewing}
+          onChange={props.onChange}
+          onRemove={setRemoving}
+          onBack={() => setViewing(null)}
+          onNotice={props.onNotice}
+          onError={props.onError}
+        />
+      )}
       <button className="quiet back" onClick={props.onBack}>
         <Glyph name="back" />
         Your packs
@@ -153,6 +177,7 @@ export function PackPage(props: {
           pack={pack}
           onChange={props.onChange}
           onRemove={setRemoving}
+          onOpen={open}
           onNotice={props.onNotice}
           onError={props.onError}
         />
@@ -162,6 +187,7 @@ export function PackPage(props: {
           onChange={props.onChange}
           onRemove={setRemoving}
           onFind={() => setTab("find")}
+          onOpen={open}
           onNotice={props.onNotice}
           onError={props.onError}
         />
@@ -188,6 +214,6 @@ export function PackPage(props: {
           onClose={() => setDeleting(false)}
         />
       )}
-    </>
+    </div>
   );
 }

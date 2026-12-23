@@ -194,6 +194,7 @@ impl Api {
                 sha512: file.hashes.sha512.clone(),
                 size: file.size,
                 automatic: entry.automatic,
+                pinned: false,
                 dependencies: version.dependencies.clone(),
             });
         }

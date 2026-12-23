@@ -1,4 +1,4 @@
-//! Updating Modwright itself. Pack and mod updates are something else.
+//! Updating Packyard itself. Pack and mod updates are something else.
 
 use std::time::Duration;
 
@@ -29,7 +29,7 @@ impl From<&Update> for NewVersion {
     }
 }
 
-/// Looks for a newer Modwright and downloads it, so that installing is quick.
+/// Looks for a newer Packyard and downloads it, so that installing is quick.
 /// Returns nothing when this is the newest version.
 #[tauri::command]
 pub async fn find_app_update(
@@ -39,7 +39,7 @@ pub async fn find_app_update(
     if !enabled(&handle) {
         return Ok(None);
     }
-    let failed = |e| Error::msg(format!("Couldn't check for a new Modwright: {e}"));
+    let failed = |e| Error::msg(format!("Couldn't check for a new Packyard: {e}"));
     let updater = handle
         .updater_builder()
         // Not `timeout`, which would also cut off a slow download that is going fine.
@@ -67,7 +67,7 @@ pub async fn find_app_update(
     Ok(Some(found))
 }
 
-/// Closes Modwright, installs the new version and opens it again. Only returns
+/// Closes Packyard, installs the new version and opens it again. Only returns
 /// if that failed.
 #[tauri::command]
 pub async fn install_app_update(app: App<'_>, ready: State<'_, AppUpdate>) -> Result<()> {

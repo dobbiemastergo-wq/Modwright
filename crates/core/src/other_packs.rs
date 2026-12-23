@@ -58,7 +58,7 @@ pub async fn import_prism(
         .ok_or_else(|| Error::msg("This pack doesn't say which Minecraft version it needs"))?;
     if info.components.iter().any(|c| c.uid == LITELOADER) {
         return Err(Error::msg(
-            "This pack uses LiteLoader, which Modwright doesn't support",
+            "This pack uses LiteLoader, which Packyard doesn't support",
         ));
     }
     let (loader, loader_version) = [
@@ -237,7 +237,7 @@ async fn work_out(api: &Api, game: &Path) -> Result<(String, Loader, String)> {
         }
     }
     Err(Error::msg(
-        "Modwright can't tell which Minecraft version these mods are for. Make a new pack with \
+        "Packyard can't tell which Minecraft version these mods are for. Make a new pack with \
          the right version and add the mods there.",
     ))
 }
