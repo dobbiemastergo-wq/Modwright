@@ -159,6 +159,8 @@ main { max-width: var(--page); margin: 0 auto; padding: 4px 32px 96px; }
 .search input { min-height: 54px; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; color: var(--text); font-size: 16px; }
 .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr)); gap: 10px; list-style: none; }
 .list li {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -166,6 +168,13 @@ main { max-width: var(--page); margin: 0 auto; padding: 4px 32px 96px; }
   border-radius: 22px;
   background: var(--surface);
 }
+/* Wide enough for "Installing…", so a row doesn't shift when its button changes. */
+.list li > button { min-width: 126px; }
+/* Most mods are added within a moment. Dimming every button for that long looks like a flicker. */
+.list li > button:disabled { transition: opacity 0.2s 0.5s; }
+.list li progress { position: absolute; inset: auto 0 0; height: 5px; border-radius: 0; }
+.what .have { color: var(--safe); font-weight: 600; }
+.have .glyph { width: 15px; margin-right: 5px; vertical-align: -2px; stroke-width: 3.5; }
 .icon { flex: none; width: 56px; height: 56px; border-radius: 15px; object-fit: cover; background: var(--raised); }
 .icon.blank { display: grid; place-items: center; color: var(--muted); font-size: 22px; font-weight: 700; }
 .what { flex: 1; min-width: 0; display: grid; }
