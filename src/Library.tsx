@@ -7,6 +7,7 @@ import { looks } from "./covers/looks";
 import { Glyph } from "./icons";
 import { lastPack } from "./lastPack";
 import { PlayButton } from "./PlayButton";
+import { JumpBackIn } from "./servers/Servers";
 import { Progress } from "./ui";
 
 function describe(pack: Pack) {
@@ -90,6 +91,7 @@ export function Library(props: {
           </div>
         </div>
       </section>
+      <JumpBackIn packs={packs} onNotice={props.onNotice} onError={props.onError} />
       <div className="heading">
         <h2>{others.length ? "Your other packs" : "Add another pack"}</h2>
         {buttons}

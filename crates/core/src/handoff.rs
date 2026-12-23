@@ -14,7 +14,7 @@ use sysinfo::{ProcessesToUpdate, System};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
-    Api, Error, Java, LaunchOptions, Loader, Pack, Result, java, loaders::forge,
+    Address, Api, Error, Java, LaunchOptions, Loader, Pack, Result, java, join, loaders::forge,
     paths::safe_file_name, settings::is_automatic,
 };
 
@@ -25,6 +25,8 @@ const PROFILE_FILES: [&str; 2] = [
 ];
 const LAUNCHER_PROCESSES: [&str; 2] = ["Minecraft.exe", "MinecraftLauncher.exe"];
 const STORE_PACKAGE: &str = "Microsoft.4297127D64EC6_8wekyb3d8bbwe";
+/// The one installation that joins a server. It is used again for the next server.
+const JOIN_KEY: &str = "modwright-join";
 const ICON: &[u8] = include_bytes!("../../../src-tauri/icons/128x128.png");
 
 /// Where the official launcher keeps its files on this PC.
@@ -88,6 +90,60 @@ impl Launcher {
         game: &Path,
         options: &LaunchOptions,
     ) -> Result<()> {
+        let (lists, version) = self.install(api, pack, options).await?;
+        for list in lists {
+            edit(&list, |profiles| {
+                // Whoever wants to join that server again can do so from here.
+                profiles.shift_remove(JOIN_KEY);
+                add_profile(profiles, pack, game, &version, options);
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Does the same, with a second installation at the top that goes straight
+    /// to a server. The pack's own installation never does, so that playing it
+    /// from the launcher later on doesn't join a server by surprise. Returns the
+    /// name of the second one.
+    pub async fn add_joining(
+        &self,
+        api: &Api,
+        pack: &Pack,
+        game: &Path,
+        options: &LaunchOptions,
+        server: &str,
+        address: &Address,
+    ) -> Result<String> {
+        let (lists, own_version) = self.install(api, pack, options).await?;
+        let file = self.folder.join("versions").join(&own_version);
+        let file = file.join(format!("{own_version}.json"));
+        let profile: Value = serde_json::from_slice(&fs::read(file)?)?;
+        let arguments = join::arguments(&pack.minecraft, address).await;
+        let version = self.write_version(&join::version(profile, &own_version, &arguments))?;
+
+        let name = format!("{}: {server}", pack.name);
+        for list in lists {
+            edit(&list, |profiles| {
+                // Starts as a copy, to keep what the player set in the launcher.
+                add_profile(profiles, pack, game, &own_version, options);
+                let mut joining = profiles[&key(&pack.id)].clone();
+                joining["name"] = json!(name);
+                joining["lastVersionId"] = json!(version);
+                joining["lastUsed"] = json!(now());
+                profiles.insert(JOIN_KEY.into(), joining);
+            })?;
+        }
+        Ok(name)
+    }
+
+    /// Puts what the pack needs in the launcher's folder. Returns the launcher's
+    /// lists of installations, and the name of the version to play.
+    async fn install(
+        &self,
+        api: &Api,
+        pack: &Pack,
+        options: &LaunchOptions,
+    ) -> Result<(Vec<PathBuf>, String)> {
         options.check()?;
         if is_running() {
             return Err(Error::msg(
@@ -109,18 +165,19 @@ impl Launcher {
             Loader::Forge => forge::install(api, pack, &self.folder, self.java()).await?,
             Loader::Quilt => self.install_quilt(api, pack).await?,
         };
-        for list in lists {
-            edit(&list, |profiles| {
-                add_profile(profiles, pack, game, &version, options)
-            })?;
-        }
-        Ok(())
+        Ok((lists, version))
     }
 
     /// Takes a deleted pack out of the launcher's list.
     pub fn remove(&self, pack_id: &str) -> Result<()> {
         for list in self.lists() {
-            edit(&list, |profiles| drop(profiles.shift_remove(&key(pack_id))))?;
+            edit(&list, |profiles| {
+                profiles.shift_remove(&key(pack_id));
+                let folder = profiles.get(JOIN_KEY).and_then(|p| p["gameDir"].as_str());
+                if folder.is_some_and(|folder| folder.contains(pack_id)) {
+                    profiles.shift_remove(JOIN_KEY);
+                }
+            })?;
         }
         Ok(())
     }
@@ -237,6 +294,11 @@ fn key(pack_id: &str) -> String {
     format!("modwright-{pack_id}")
 }
 
+fn now() -> String {
+    let now = OffsetDateTime::now_utc().format(&Rfc3339);
+    now.unwrap_or_else(|_| "1970-01-01T00:00:00Z".into())
+}
+
 fn add_profile(
     profiles: &mut Map<String, Value>,
     pack: &Pack,
@@ -244,8 +306,7 @@ fn add_profile(
     version: &str,
     options: &LaunchOptions,
 ) {
-    let now = OffsetDateTime::now_utc().format(&Rfc3339);
-    let now = now.unwrap_or_else(|_| "1970-01-01T00:00:00Z".into());
+    let now = now();
     let key = key(&pack.id);
     let is_new = !profiles.contains_key(&key);
     let profile = profiles

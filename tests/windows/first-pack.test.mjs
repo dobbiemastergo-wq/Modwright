@@ -360,6 +360,34 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.equal(entry().icon, old);
   });
 
+  await t.test("go back to a server that was played on", async () => {
+    const logs = join(packs, id, "files", "logs");
+    mkdirSync(logs, { recursive: true });
+    const log = join(logs, "latest.log");
+    writeFileSync(log, "[00:00:01] [Render thread/INFO]: Connecting to mc.example.net, 25570\n");
+    await button("Servers").click();
+    await page.getByText("mc.example.net:25570", { exact: true }).waitFor();
+    await page.screenshot({ path: join(screenshots, "servers.png") });
+    await button("Your packs").click();
+    await page.getByRole("region", { name: "Jump back in" }).waitFor();
+    await page.screenshot({ path: join(screenshots, "jump-back-in.png") });
+    await button("Play on mc.example.net:25570").click();
+    const joining = await until("the server to reach the launcher", () => entries()["modwright-join"]);
+    assert.equal(joining.name, "First pack: mc.example.net:25570");
+    const version = joining.lastVersionId;
+    const file = join(minecraft, "versions", version, `${version}.json`);
+    const { arguments: options } = JSON.parse(readFileSync(file, "utf8"));
+    assert.deepEqual(options.game.slice(-2), ["--quickPlayMultiplayer", "mc.example.net:25570"]);
+    assert.notEqual(entries()[`modwright-${id}`].lastVersionId, version);
+
+    // Playing the pack itself doesn't join the server.
+    await button("Play on mc.example.net:25570").waitFor();
+    await button("Play").click();
+    await until("the server to be gone", () => !entries()["modwright-join"]);
+    rmSync(log);
+    await button("Open pack").click();
+  });
+
   await t.test("show Playing, and stop the game", async () => {
     const { gameDir } = entries()[`modwright-${id}`];
     game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir]);

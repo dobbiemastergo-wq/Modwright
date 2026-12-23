@@ -12,12 +12,14 @@ mod game;
 mod handoff;
 mod jar;
 mod java;
+mod join;
 mod kind;
 mod loaders;
 mod model;
 mod modpacks;
 mod modrinth_app;
 mod mrpack;
+mod nbt;
 mod other_packs;
 mod paths;
 mod players;
@@ -34,6 +36,7 @@ pub use error::{Error, Result};
 pub use game::{playing, stop};
 pub use handoff::{Launcher, open_launcher};
 pub use java::Java;
+pub use join::Address;
 pub use kind::Kind;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
@@ -42,8 +45,8 @@ pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, Applied, Change, Collected, Cover, Imported, LastRun, Missing, Origin, PackList,
-    PackSettingsPage, Risk, RunState, ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store,
-    Suspect, Switched, Unchecked, Update, UpdateReport,
+    PackSettingsPage, RecentServer, Risk, RunState, Server, ShaderMod, ShareCode, SharedPack,
+    Snapshot, Source, Store, Suspect, Switched, Unchecked, Update, UpdateReport,
 };
 
 /// Called with (files finished, files in total) while downloads run.

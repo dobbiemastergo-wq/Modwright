@@ -20,6 +20,7 @@ mod importing;
 mod loaders;
 mod modpacks;
 mod origin;
+mod servers;
 mod settings;
 mod share;
 mod updates;
