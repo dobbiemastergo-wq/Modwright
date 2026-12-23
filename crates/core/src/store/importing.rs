@@ -7,7 +7,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Origin, Source, Store, read_pack, write_pack};
+use super::{Origin, Source, Store, culprit::is_searching, read_pack, write_pack};
 use crate::{
     Api, Error, Pack, Progress, Result, ServerPack,
     api::hash_file,
@@ -87,6 +87,9 @@ impl Store {
     /// Makes a zip that runs a server for this pack.
     pub async fn make_server(&self, api: &Api, id: &str, to: &Path) -> Result<ServerPack> {
         let folder = self.folder(id)?;
+        if is_searching(&folder) {
+            self.ready(id)?;
+        }
         let (pack, missing) = (read_pack(&folder)?, self.missing(id)?);
         server_pack::make(api, &pack, &missing, &folder.join("files"), to).await
     }

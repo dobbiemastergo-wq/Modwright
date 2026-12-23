@@ -8,6 +8,7 @@ use walkdir::WalkDir;
 use super::{
     Snapshot, Store,
     backups::{BACKUPS, WORLDS, folders_in, list},
+    culprit::worlds_aside,
     discard,
     worlds::{WORLD_BACKUPS, all_backups},
 };
@@ -56,7 +57,7 @@ impl Store {
             all.push(StoredPack {
                 size: folder_size(&folder),
                 mods: content.iter().map(|f| folder_size(&game.join(f))).sum(),
-                worlds: folder_size(&game.join(WORLDS)),
+                worlds: folder_size(&game.join(WORLDS)) + folder_size(&worlds_aside(&folder)),
                 backups_size: backups.iter().map(|f| folder_size(&folder.join(f))).sum(),
                 backups: stored_backups(&folder)?,
                 id: pack.id,
@@ -101,7 +102,8 @@ pub(super) fn newest_deleted(pack: &Path) -> i64 {
 }
 
 fn stored_backups(pack: &Path) -> Result<Vec<StoredBackup>> {
-    let here = folders_in(&pack.join("files").join(WORLDS))?;
+    let mut here = folders_in(&pack.join("files").join(WORLDS))?;
+    here.extend(folders_in(&worlds_aside(pack))?);
     let here: HashSet<String> = here.iter().map(|w| w.to_lowercase()).collect();
     let gone = |world: &String| !here.contains(&world.to_lowercase());
 

@@ -106,17 +106,17 @@ export function PlayButton(props: {
       setPlaying(false);
     });
 
-  // Only looks at this when the button appears: every shortcut opens the page anew.
-  const wanted = useRef(props.play);
-  const start = useRef(async () => {
-    if (!wanted.current) return;
-    wanted.current = false;
+  // Once is enough: every shortcut opens the page anew.
+  const started = useRef(false);
+  async function start() {
+    if (!props.play || started.current) return;
+    started.current = true;
     props.onPlay?.();
     const running = await api.playing().catch((): string[] => []);
     const already = downloads.jobs.some((job) => job.task.key === playKey(pack.id));
     if (!already && !running.includes(pack.id)) await play(false);
-  });
-  useEffect(() => void start.current(), []);
+  }
+  useEffect(() => void start(), [props.play]);
 
   if (playing) {
     return (

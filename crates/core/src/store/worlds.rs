@@ -295,7 +295,7 @@ pub(super) fn all_backups(pack: &Path) -> Result<Vec<(WorldBackup, String, PathB
 }
 
 /// Names of the folders that Minecraft would show as a world.
-fn worlds_in(saves: &Path) -> Result<Vec<String>> {
+pub(super) fn worlds_in(saves: &Path) -> Result<Vec<String>> {
     let mut names = folders_in(saves)?;
     names.retain(|name| {
         let file = |file: &str| saves.join(name).join(file).is_file();

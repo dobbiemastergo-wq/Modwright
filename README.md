@@ -13,6 +13,7 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 - **Try a mod:** add a mod on trial. After you play, keep it, or undo it together with what it brought along.
 - **Safe removing:** before a mod goes, see which worlds you played with it and back up just those. Mods that only it needed can go too.
 - **Make it faster:** one button suggests well-known performance mods that fit the pack, and leaves out what clashes with it.
+- **Find the broken mod:** when a pack crashes or acts strange, Packyard switches part of the mods off, you play and say whether it still happens, until only the cause is left. Your worlds are put away in the meantime, and everything is put back afterwards.
 - **Another version:** change a pack's Minecraft version or mod loader. Packyard first shows which mods have a version for it, then makes a changed copy, or changes the pack after a backup.
 - **Mod pages:** read a mod's description, pictures and changelogs, choose which version to install, and keep a mod on the version it has.
 - **Import and export:** Modrinth packs (`.mrpack`) both ways, CurseForge packs (`.zip`) as far as that goes without access to CurseForge's API, and packs from Prism Launcher, MultiMC or a zip with mods. Mods that are only on CurseForge are downloaded by you, and Packyard adds them.

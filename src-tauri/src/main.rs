@@ -4,6 +4,7 @@
 mod app_update;
 mod by_hand;
 mod content;
+mod culprit;
 mod desktop;
 mod downloads;
 mod faster;
@@ -296,6 +297,12 @@ fn main() {
             storage::unused_versions,
             storage::delete_versions,
             storage::all_screenshots,
+            culprit::current_search,
+            culprit::start_search,
+            culprit::answer_search,
+            culprit::undo_answer,
+            culprit::resume_search,
+            culprit::end_search,
             faster::faster_mods,
             faster::add_faster_mods,
             trying::try_mod,

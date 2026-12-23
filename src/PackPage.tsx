@@ -3,6 +3,7 @@ import type { ExpectPack, Notice } from "./App";
 import * as api from "./api";
 import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
+import { CulpritOffer, CulpritSearch, useSearch } from "./culprit/FindCulprit";
 import { downloads } from "./downloads/downloads";
 import { ExportPack } from "./ExportPack";
 import { DropFiles } from "./files/DropFiles";
@@ -42,6 +43,8 @@ export function PackPage(props: {
   const [tab, setTab] = useState<
     "mods" | "find" | "updates" | "servers" | "history" | "settings"
   >(pack.files.length || pack.loader === "vanilla" ? "mods" : "find");
+  // Not while the page is open, because then the list moves when a mod is added.
+  const [small] = useState(pack.files.length > 0);
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -60,6 +63,12 @@ export function PackPage(props: {
   const updates = useUpdates(props);
   const adding = useAddFiles(props);
   useByHand(props);
+  const searching = useSearch(pack.id, props.onError);
+  const { play, onPlay } = props;
+  useEffect(() => {
+    // A shortcut then only shows how far the search is.
+    if (searching.search && play) onPlay();
+  }, [searching.search, play, onPlay]);
 
   useEffect(() => rememberPack(pack.id), [pack.id]);
 
@@ -74,6 +83,10 @@ export function PackPage(props: {
     }
   }
 
+  // Part of the pack is set aside then, so there is nothing else to do with it.
+  if (searching.search) {
+    return <CulpritSearch {...props} search={searching.search} searching={searching} />;
+  }
   return (
     // The rest is hidden behind a mod's page, not gone, so a search is still there afterwards.
     <div className={viewing ? "behind-page" : undefined}>
@@ -92,7 +105,7 @@ export function PackPage(props: {
         <Glyph name="back" />
         Your packs
       </button>
-      <section className={`feature compact ${pack.files.length ? "small" : ""}`}>
+      <section className={`feature compact ${small ? "small" : ""}`}>
         <Cover id={pack.id} />
         <div className="feature-body">
           <div>
@@ -120,8 +133,8 @@ export function PackPage(props: {
             <ExportPack pack={pack} onNotice={props.onNotice} onError={props.onError} />
             <PlayButton
               pack={pack}
-              play={props.play}
-              onPlay={props.onPlay}
+              play={play && searching.search === null}
+              onPlay={onPlay}
               onNotice={props.onNotice}
               onError={props.onError}
             />
@@ -159,6 +172,7 @@ export function PackPage(props: {
         </button>
       </div>
 
+      {tab === "mods" && <CulpritOffer pack={pack} searching={searching} />}
       {tab === "settings" ? (
         <PackSettings pack={pack} onChange={props.onChange} onError={props.onError} />
       ) : tab === "servers" ? (
