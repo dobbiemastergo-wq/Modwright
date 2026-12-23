@@ -41,7 +41,7 @@ pub use players::{Players, WornSkin};
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, Origin, PackList,
+    AddOutcome, Applied, Change, Collected, Cover, Imported, LastRun, Missing, Origin, PackList,
     PackSettingsPage, Risk, RunState, ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store,
     Suspect, Switched, Unchecked, Update, UpdateReport,
 };

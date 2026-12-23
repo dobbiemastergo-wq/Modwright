@@ -9,7 +9,7 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 - **Modpack making:** pick a Minecraft version and mod loader, search for mods, and add them with a click. Required mods are added automatically.
 - **Safe updates:** before a pack changes, Modwright checks the mods' own compatibility rules and explains what would break. Every update can be undone.
 - **Import and export:** Modrinth packs (`.mrpack`) both ways, CurseForge packs (`.zip`) as far as that goes without access to CurseForge's API, and packs from Prism Launcher, MultiMC or a zip with mods. Mods that are only on CurseForge are downloaded by you, and Modwright adds them.
-- **Settings:** RAM, window size and Java options for all packs or for one, with a suggestion that suits the pack and the PC. A pack can have its own name, picture and Java.
+- **Settings:** RAM, window size and Java options for all packs or for one, with a suggestion that suits the pack and the PC. A pack can have its own name and Java, and one of 38 drawn landscapes or your own picture as its cover.
 - **Share codes:** a code holds the mod list itself, so sharing needs no server or account. Settings and mods that aren't on Modrinth are left out.
 - **Skins:** a skin library with a 3D preview and a built-in editor. Import a file or copy the skin a player wears. You add the skin in the official launcher, until Modwright has its own sign-in.
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Defaults, PackSettings, Window};
+use crate::{Cover, Defaults, PackSettings, Window};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nicon";
 const JPEG: &[u8] = b"\xff\xd8\xffpicture";
@@ -124,4 +124,20 @@ async fn keeps_settings_apart_from_the_pack_itself() {
     w.store.set_picture(&pack.id, &picture, &icon).unwrap();
     assert_eq!(w.store.picture(&pack.id).unwrap(), Some(picture));
     assert_eq!(w.store.list().unwrap().packs.len(), 1);
+
+    // A landscape and a picture replace each other.
+    let cover = Cover {
+        look: "desert".into(),
+        seed: 3,
+    };
+    assert_eq!(w.store.cover(&pack.id).unwrap(), None);
+    w.store.set_cover(&pack.id, &cover, &icon).unwrap();
+    assert_eq!(w.store.cover(&pack.id).unwrap(), Some(cover.clone()));
+    assert_eq!(w.store.picture(&pack.id).unwrap(), None);
+    w.store.set_picture(&pack.id, &base64(JPEG), &icon).unwrap();
+    assert_eq!(w.store.cover(&pack.id).unwrap(), None);
+    w.store.set_cover(&pack.id, &cover, &icon).unwrap();
+    w.store.remove_picture(&pack.id).unwrap();
+    assert_eq!(w.store.cover(&pack.id).unwrap(), None);
+    assert!(!folder.join("icon.png").exists());
 }

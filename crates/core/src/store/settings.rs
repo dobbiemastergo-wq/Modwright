@@ -4,7 +4,7 @@
 use std::{fs, io::ErrorKind, path::Path};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::{Store, read_pack, write_pack};
 use crate::{
@@ -17,8 +17,18 @@ const SETTINGS: &str = "settings.json";
 const PICTURE: &str = "picture.jpg";
 /// A small square version of the picture, for the official launcher.
 const ICON: &str = "icon.png";
+/// The landscape the player chose instead of a picture.
+const COVER: &str = "cover.json";
 const MAX_PICTURE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_NAME: usize = 80;
+
+/// One of the landscapes that Modwright draws. The interface knows them by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cover {
+    pub look: String,
+    /// Another number gives other hills.
+    pub seed: u32,
+}
 
 /// Everything the settings page of a pack shows.
 #[derive(Debug, Serialize)]
@@ -113,16 +123,30 @@ impl Store {
         let icon = image(icon, b"\x89PNG\r\n\x1a\n")?;
         write(&folder.join(ICON), &icon)?;
         write(&folder.join(PICTURE), &picture)?;
+        remove(&folder.join(COVER))?;
         choose(&folder)
     }
 
+    /// The landscape the player chose, if they did.
+    pub fn cover(&self, id: &str) -> Result<Option<Cover>> {
+        read(&self.folder(id)?.join(COVER))
+    }
+
+    /// Replaces the picture, if there is one. The icon is a PNG, as base64.
+    pub fn set_cover(&self, id: &str, cover: &Cover, icon: &str) -> Result<()> {
+        let folder = self.folder(id)?;
+        let icon = image(icon, b"\x89PNG\r\n\x1a\n")?;
+        write(&folder.join(ICON), &icon)?;
+        write(&folder.join(COVER), &serde_json::to_vec(cover)?)?;
+        remove(&folder.join(PICTURE))?;
+        choose(&folder)
+    }
+
+    /// Also forgets a chosen landscape, so the pack gets its automatic one.
     pub fn remove_picture(&self, id: &str) -> Result<()> {
         let folder = self.folder(id)?;
-        for name in [PICTURE, ICON] {
-            match fs::remove_file(folder.join(name)) {
-                Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
-                _ => {}
-            }
+        for name in [PICTURE, COVER, ICON] {
+            remove(&folder.join(name))?;
         }
         choose(&folder)
     }
@@ -156,6 +180,13 @@ fn image(base64: &str, start: &[u8]) -> Result<Vec<u8>> {
         return Err(Error::msg("That picture is too large"));
     }
     Ok(bytes)
+}
+
+fn remove(file: &Path) -> Result<()> {
+    match fs::remove_file(file) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
+    }
 }
 
 fn read_bytes(file: &Path) -> Result<Option<Vec<u8>>> {

@@ -27,7 +27,7 @@ pub(crate) use bring_over::LEFT_BEHIND;
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
 pub use origin::{Origin, Source};
-pub use settings::PackSettingsPage;
+pub use settings::{Cover, PackSettingsPage};
 pub use share::{ShareCode, SharedPack};
 pub use switching::Switched;
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};

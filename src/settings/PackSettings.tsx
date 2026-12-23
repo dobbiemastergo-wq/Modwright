@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import * as packs from "../api";
+import { ChooseLandscape } from "../covers/ChooseLandscape";
+import { chosenLook } from "../Cover";
 import { Status } from "../ui";
 import * as api from "./api";
 import { Memory, Setting, TextSetting, WindowSize } from "./controls";
-import { changePicture, removePicture, usePicture } from "./pictures";
+import { changeCover, changePicture, removePicture, useArt } from "./pictures";
 import "./settings.css";
 import { useSaved } from "./useSaved";
 
@@ -13,7 +15,9 @@ function NameAndPicture(props: {
   onError: (error: unknown) => void;
 }) {
   const { pack } = props;
-  const picture = usePicture(pack.id);
+  const art = useArt(pack.id);
+  const { look, seed } = chosenLook(pack.id, art);
+  const [choosing, setChoosing] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [tries, setTries] = useState(0);
 
@@ -39,18 +43,35 @@ function NameAndPicture(props: {
       </Setting>
       <Setting title="Picture" text="Shown here and in the Minecraft Launcher.">
         <div className="buttons">
+          <button onClick={() => setChoosing(true)}>Choose a landscape</button>
           <button onClick={() => file.current?.click()}>
-            {picture ? "Change picture" : "Choose a picture"}
+            {art?.picture ? "Change picture" : "Choose a picture"}
           </button>
-          {picture && (
+          {art && !art.picture && (
+            <button onClick={() => void changeCover(pack.id, look, seed + 1).catch(props.onError)}>
+              Shuffle the hills
+            </button>
+          )}
+          {(art?.picture || art?.cover) && (
             <button
               className="quiet"
               onClick={() => void removePicture(pack.id).catch(props.onError)}
             >
-              Remove picture
+              {art.picture ? "Remove picture" : "Back to automatic"}
             </button>
           )}
         </div>
+        {choosing && (
+          <ChooseLandscape
+            id={pack.id}
+            chosen={art?.picture ? null : look}
+            onChoose={(next) => {
+              setChoosing(false);
+              void changeCover(pack.id, next, 0).catch(props.onError);
+            }}
+            onClose={() => setChoosing(false)}
+          />
+        )}
         <input
           ref={file}
           type="file"

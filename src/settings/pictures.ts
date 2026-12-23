@@ -1,23 +1,42 @@
 import { useSyncExternalStore } from "react";
-import { packPicture, removePackPicture, setPackPicture } from "./api";
+import { drawLandscape } from "../covers/drawLandscape";
+import type { Look } from "../covers/looks";
+import {
+  type PackCover,
+  packCover,
+  packPicture,
+  removePackPicture,
+  setPackCover,
+  setPackPicture,
+} from "./api";
 
 const MAX_WIDTH = 1920;
 const ICON_SIZE = 128;
 
-/** Pictures by pack, shared by every place that shows them. Null means none. */
-const pictures = new Map<string, string | null>();
+/** What the player chose for a pack. With neither, its landscape is automatic. */
+export interface Art {
+  /** An address for an image. */
+  picture: string | null;
+  cover: PackCover | null;
+}
+
+/** By pack, and shared by every place that shows it. Null while it loads. */
+const arts = new Map<string, Art | null>();
 const listeners = new Set<() => void>();
 
-function keep(id: string, picture: string | null) {
-  pictures.set(id, picture);
+function keep(id: string, art: Art) {
+  arts.set(id, art);
   for (const listener of listeners) listener();
 }
 
 async function load(id: string) {
-  pictures.set(id, null);
-  // Without its picture, a pack shows its landscape.
-  const picture = await packPicture(id).catch(() => null);
-  if (picture) keep(id, `data:image/jpeg;base64,${picture}`);
+  arts.set(id, null);
+  // If these can't be read, a pack still has its automatic landscape.
+  const [picture, cover] = await Promise.all([
+    packPicture(id).catch(() => null),
+    packCover(id).catch(() => null),
+  ]);
+  keep(id, { picture: picture && `data:image/jpeg;base64,${picture}`, cover });
 }
 
 function subscribe(listener: () => void) {
@@ -25,15 +44,14 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-/** The picture the player gave this pack, as an address for an image. */
-export function usePicture(id: string) {
+export function useArt(id: string) {
   return useSyncExternalStore(subscribe, () => {
-    if (!pictures.has(id)) void load(id);
-    return pictures.get(id) ?? null;
+    if (!arts.has(id)) void load(id);
+    return arts.get(id) ?? null;
   });
 }
 
-function draw(image: ImageBitmap, width: number, height: number, type: string) {
+function draw(image: ImageBitmap | HTMLImageElement, width: number, height: number, type: string) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -54,10 +72,22 @@ export async function changePicture(id: string, file: Blob) {
   const picture = draw(image, width, height, "image/jpeg");
   const icon = draw(image, ICON_SIZE, ICON_SIZE, "image/png");
   await setPackPicture(id, picture.split(",")[1], icon.split(",")[1]);
-  keep(id, picture);
+  keep(id, { picture, cover: null });
 }
 
 export async function removePicture(id: string) {
   await removePackPicture(id);
-  keep(id, null);
+  keep(id, { picture: null, cover: null });
+}
+
+export async function changeCover(id: string, look: Look, seed: number) {
+  const cover = { look: look.id, seed };
+  const image = await drawLandscape(look, seedFor(id, cover), ICON_SIZE);
+  await setPackCover(id, cover, draw(image, ICON_SIZE, ICON_SIZE, "image/png").split(",")[1]);
+  keep(id, { picture: null, cover });
+}
+
+/** Every pack has its own hills, also when two packs have the same look. */
+export function seedFor(id: string, { look, seed }: PackCover) {
+  return `${id} ${look} ${seed}`;
 }

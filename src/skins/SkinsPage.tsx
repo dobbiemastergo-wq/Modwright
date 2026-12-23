@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Notice } from "../App";
-import { Cover } from "../Cover";
+import { Landscape } from "../covers/Landscape";
+import { looks } from "../covers/looks";
 import { Glyph } from "../icons";
 import { Confirm } from "../ui";
 import * as api from "./api";
@@ -235,7 +236,7 @@ function Details(props: {
   return (
     <section className="skin-details" aria-label={skin.name}>
       <div className="skin-scene">
-        <Cover id="skins" />
+        <Landscape look={looks[0]} seed="skins" />
         {read && <SkinView pixels={read.pixels} arms={read.arms} />}
       </div>
       <input

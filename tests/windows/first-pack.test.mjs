@@ -325,6 +325,13 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByRole("heading", { name: "Renamed pack" }).waitFor();
     await page.getByLabel("Picture file").setInputFiles("src-tauri/icons/128x128.png");
     await button("Remove picture").waitFor();
+    await button("Choose a landscape").click();
+    await button("Desert").click();
+    await button("Back to automatic").waitFor();
+    assert.ok(existsSync(join(packs, id, "cover.json")));
+    assert.ok(!existsSync(join(packs, id, "picture.jpg")));
+    await page.getByLabel("Picture file").setInputFiles("src-tauri/icons/128x128.png");
+    await button("Remove picture").waitFor();
     const java = page.getByRole("combobox", { name: "Java", exact: true });
     await until("the list of Java", async () => (await java.locator("option").count()) > 1);
     await java.selectOption({ index: 1 });
