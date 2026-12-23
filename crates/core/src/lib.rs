@@ -1,9 +1,12 @@
 //! Everything Modwright does that isn't user interface: storing packs and
 //! skins, finding and downloading mods, updating them safely, and reading and
-//! writing `.mrpack` files.
+//! writing pack files.
 
 mod api;
+mod archive;
+mod content;
 mod crash;
+mod curseforge;
 mod error;
 mod game;
 mod handoff;
@@ -14,6 +17,7 @@ mod model;
 mod modpacks;
 mod modrinth_app;
 mod mrpack;
+mod other_packs;
 mod paths;
 mod players;
 mod privacy;
@@ -32,9 +36,9 @@ pub use modrinth_app::{AppPack, ModrinthApp};
 pub use players::{Players, WornSkin};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Change, LastRun, LogFile, LogKind, LogText, PackList, PlayTime, Risk,
-    RunState, Screenshot, Snapshot, Store, Suspect, Unchecked, Update, UpdateReport, WorldBackup,
-    WorldInfo,
+    AddOutcome, Applied, Change, Collected, Imported, LastRun, LogFile, LogKind, LogText, Missing,
+    PackList, PlayTime, Risk, RunState, Screenshot, Snapshot, Store, Suspect, Unchecked, Update,
+    UpdateReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.
