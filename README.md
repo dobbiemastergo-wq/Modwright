@@ -2,7 +2,7 @@
 
 An open-source launcher for Minecraft: Java Edition on Windows that makes modpacks easy to build and safe to update.
 
-> **Status:** early development. You can make packs, add mods from Modrinth, install Modrinth modpacks, bring packs over from the Modrinth App, update packs safely, import and export pack files, play through the official Minecraft Launcher, and make and save skins. There is no release to download yet.
+> **Status:** early development. You can make packs, add mods from Modrinth, install Modrinth modpacks, bring packs over from the Modrinth App, update packs safely, import and export pack files, share a pack's mods with a code, play through the official Minecraft Launcher, and make and save skins. There is no release to download yet.
 
 ## Planned features
 
@@ -10,6 +10,7 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 - **Safe updates:** before a pack changes, Modwright checks the mods' own compatibility rules and explains what would break. Every update can be undone.
 - **Import and export:** Modrinth packs (`.mrpack`) both ways, CurseForge packs (`.zip`) as far as that goes without access to CurseForge's API, and packs from Prism Launcher, MultiMC or a zip with mods. Mods that are only on CurseForge are downloaded by you, and Modwright adds them.
 - **Settings:** RAM, window size and Java options for all packs or for one, with a suggestion that suits the pack and the PC. A pack can have its own name, picture and Java.
+- **Share codes:** a code holds the mod list itself, so sharing needs no server or account. Settings and mods that aren't on Modrinth are left out.
 - **Skins:** a skin library with a 3D preview and a built-in editor. Import a file or copy the skin a player wears. You add the skin in the official launcher, until Modwright has its own sign-in.
 
 Modwright is only a launcher. In-game features such as a HUD come from the mods you install.

@@ -121,6 +121,29 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.screenshot({ path: join(screenshots, "pack.png") });
   });
 
+  await t.test("remove a mod in the search results, and add it again", async () => {
+    const before = modsIn(id);
+    await button("Remove Mod Menu").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await button("Add Mod Menu").waitFor();
+    assert.deepEqual(modsIn(id), before.filter((name) => !name.startsWith("modmenu")));
+
+    // Adding a mod must not move the list, not even for a moment.
+    await page.evaluate(() => {
+      const list = document.querySelector(".list");
+      const tops = (window.listTops = new Set());
+      const look = () => {
+        tops.add(list.getBoundingClientRect().top + window.scrollY);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await button("Add Mod Menu").click();
+    await button("Remove Mod Menu").waitFor();
+    assert.equal(await page.evaluate(() => window.listTops.size), 1);
+    assert.deepEqual(modsIn(id), before);
+  });
+
   await t.test("export the pack, import it as a friend would, and delete that one", async () => {
     const file = join(shared, "First pack.mrpack");
     await button("Export").click();
@@ -142,6 +165,33 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Import a pack").waitFor();
     await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
     assert.ok(existsSync(join(packs, id, "pack.json")));
+    await button("Open pack").click();
+  });
+
+  await t.test("share the pack with a code, and add it as a friend would", async () => {
+    await button("Share").click();
+    const code = await page.getByRole("textbox", { name: "Code", exact: true }).inputValue();
+    await button("Copy code").click();
+    await button("Copied").waitFor();
+    await page.screenshot({ path: join(screenshots, "share.png") });
+    const clipboard = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"]);
+    assert.equal(clipboard.toString().trim(), code);
+    // The message about the last deleted or imported pack has a Close button too.
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    await button("Your packs").click();
+    await button("Use a code").click();
+    await page.getByRole("textbox", { name: "Code", exact: true }).fill(`here it is: ${code}`);
+    await page.getByRole("dialog").getByText("Mod Menu", { exact: true }).waitFor();
+    await page.screenshot({ path: join(screenshots, "use-code.png") });
+    await button("Add pack").click();
+    await page.getByText("First pack was added", { exact: false }).waitFor();
+    const copy = readdirSync(packs).find((name) => name !== id);
+    assert.deepEqual(modsIn(copy), modsIn(id));
+
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
     await button("Open pack").click();
   });
 

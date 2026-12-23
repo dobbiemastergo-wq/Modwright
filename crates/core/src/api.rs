@@ -13,7 +13,7 @@ const USER_AGENT: &str = concat!("Modwright/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
 pub(crate) const PAGE_SIZE: u32 = 20;
 /// Modrinth takes lists of ids in the web address, which can only be so long.
-const IDS_PER_REQUEST: usize = 100;
+pub(crate) const IDS_PER_REQUEST: usize = 100;
 
 /// Where the services live. Tests point these at a local server.
 #[derive(Debug, Clone)]
