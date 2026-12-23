@@ -1,4 +1,5 @@
 use super::*;
+use crate::Source;
 
 impl World {
     /// Publishes modpack versions as (id, type, day, Minecraft version, file name).
@@ -79,6 +80,11 @@ async fn installs_the_newest_release_of_a_modpack() {
         .await
         .unwrap();
     assert_eq!(pack.name, "Imported");
+    let source = Source::Modrinth {
+        project: "modpack".into(),
+        version: "new".into(),
+    };
+    assert_eq!(pack.origin.as_ref().unwrap().source, source);
     assert!(w.file(&pack, "mods/a.jar").is_file());
     w.assert_tidy();
 }
