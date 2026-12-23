@@ -176,8 +176,8 @@ struct Java {
 
 /// How a loader's server is installed and started.
 struct Start {
-    /// The jar's name in the zip.
-    jar: &'static str,
+    /// The jar's name in the zip. Minecraft's own server may not be in there.
+    jar: Option<&'static str>,
     /// What to run once, and the files that are there when that worked.
     install: Option<(String, &'static [&'static str])>,
     run: Run,
@@ -253,7 +253,7 @@ impl Api {
                 })?;
                 tokio::fs::write(to, jar.bytes().await?).await?;
                 Ok(Start {
-                    jar: "fabric-server.jar",
+                    jar: Some("fabric-server.jar"),
                     install: None,
                     run: Run::Jar("fabric-server.jar".into()),
                 })
@@ -265,10 +265,10 @@ impl Api {
                 self.checked_jar(&installer.url, "Quilt's installer", to)
                     .await?;
                 Ok(Start {
-                    jar: "quilt-installer.jar",
+                    jar: Some("quilt-installer.jar"),
                     install: Some((
                         format!(
-                            "quilt-installer.jar install server {minecraft} {version} \
+                            "java -jar quilt-installer.jar install server {minecraft} {version} \
                              --install-dir=. --download-server"
                         ),
                         &["quilt-server-launch.jar", "server.jar"],
@@ -279,8 +279,11 @@ impl Api {
             Loader::NeoForge if minecraft != FIRST_NEOFORGE => {
                 self.neoforge_installer(version, to).await?;
                 Ok(Start {
-                    jar: "neoforge-installer.jar",
-                    install: Some(("neoforge-installer.jar --installServer".into(), installed)),
+                    jar: Some("neoforge-installer.jar"),
+                    install: Some((
+                        "java -jar neoforge-installer.jar --installServer".into(),
+                        installed,
+                    )),
                     run: Run::Script("neoforge-".into()),
                 })
             }
@@ -294,14 +297,30 @@ impl Api {
                 let full = plain(&full)?;
                 self.forge_installer(pack.loader, full, to).await?;
                 Ok(Start {
-                    jar: "forge-installer.jar",
-                    install: Some(("forge-installer.jar --installServer".into(), installed)),
+                    jar: Some("forge-installer.jar"),
+                    install: Some((
+                        "java -jar forge-installer.jar --installServer".into(),
+                        installed,
+                    )),
                     run: Run::Script(format!("forge-{full}")),
                 })
             }
-            Loader::Vanilla => Err(Error::msg(
-                "A pack without a mod loader can't be made into a server yet",
-            )),
+            Loader::Vanilla => {
+                let details = self.minecraft_details(minecraft).await?;
+                let url = details["downloads"]["server"]["url"].as_str();
+                let url = url.ok_or_else(|| {
+                    Error::msg(format!("Minecraft {minecraft} has no server to download"))
+                })?;
+                let path = url.strip_prefix("https://").unwrap_or_default();
+                for part in path.split('/') {
+                    plain(part)?;
+                }
+                Ok(Start {
+                    jar: None,
+                    install: Some((format!("curl -fL -o server.jar https://{path}"), installed)),
+                    run: Run::Jar("server.jar".into()),
+                })
+            }
         }
     }
 
@@ -352,7 +371,7 @@ impl Start {
             format!(
                 "{}goto run\n:download\n\
                  echo Downloading the server. This takes a few minutes, and only happens once.\n\
-                 java -jar {run}\n{mark}{}",
+                 {run}\n{mark}{}",
                 there("download"),
                 there("failed")
             )
@@ -381,7 +400,7 @@ impl Start {
             format!(
                 "if ! {{ {there}; }}; then\n  \
                  echo \"Downloading the server. This takes a few minutes, and only happens once.\"\n  \
-                 java -jar {run}{mark}\n  {{ {there}; }} || failed\nfi"
+                 {run}{mark}\n  {{ {there}; }} || failed\nfi"
             )
         });
         let run = match &self.run {
@@ -439,8 +458,10 @@ fn write(
     zip.write_all(start.bat(java).as_bytes())?;
     zip.start_file("start.sh", options.unix_permissions(0o755))?;
     zip.write_all(start.sh(java).as_bytes())?;
-    zip.start_file(start.jar, options)?;
-    io::copy(&mut File::open(jar)?, &mut zip)?;
+    if let Some(name) = start.jar {
+        zip.start_file(name, options)?;
+        io::copy(&mut File::open(jar)?, &mut zip)?;
+    }
 
     let folders = SHARED_FOLDERS
         .into_iter()

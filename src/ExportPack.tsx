@@ -127,12 +127,10 @@ export function ExportPack(props: {
                 <span>{c.hint}</span>
               </button>
             ))}
-            {pack.loader !== "vanilla" && (
-              <button aria-label="Server" onClick={() => void saveServer()}>
-                <strong>Server</strong>
-                <span>Runs a Minecraft server for this pack, so you can play together.</span>
-              </button>
-            )}
+            <button aria-label="Server" onClick={() => void saveServer()}>
+              <strong>Server</strong>
+              <span>Runs a Minecraft server for this pack, so you can play together.</span>
+            </button>
           </div>
           <div className="buttons">
             <button onClick={() => setChoosing(false)}>Cancel</button>
