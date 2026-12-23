@@ -11,6 +11,9 @@ use crate::{
     Api, Error, Loader, Pack, PackFile, Progress, Result, mrpack, paths::safe_relative, resolve,
 };
 
+mod bring_over;
+mod modpacks;
+
 const PARALLEL_DOWNLOADS: usize = 6;
 /// Unfinished work lives in folders with this prefix, so that a crash never
 /// leaves a half-made pack in the list.

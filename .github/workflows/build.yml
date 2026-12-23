@@ -44,7 +44,7 @@ jobs:
           if-no-files-found: error
       - name: Install the app and use it like a new player
         run: node --test tests/windows/first-pack.test.mjs
-        timeout-minutes: 8
+        timeout-minutes: 12
       - uses: actions/upload-artifact@v4
         if: always()
         with:

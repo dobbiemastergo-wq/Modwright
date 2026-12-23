@@ -10,6 +10,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright-core";
@@ -106,6 +107,48 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Stop").click();
     await button("Play").waitFor();
     assert.equal(await closed, 0, "the game closed by itself and wasn't killed");
+  });
+
+  await t.test("install a modpack from Modrinth", async () => {
+    await button("Modwright").click();
+    await button("Find packs").click();
+    await page.getByLabel("Minecraft version").selectOption("1.21.1");
+    await page.getByLabel("Search modpacks").fill("Fabulously Optimized");
+    await button("Install Fabulously Optimized").waitFor();
+    await page.screenshot({ path: join(screenshots, "find-packs.png") });
+    await button("Install Fabulously Optimized").click();
+    await page
+      .getByText("Fabulously Optimized was added", { exact: false })
+      .waitFor({ timeout: 180_000 });
+    await page.screenshot({ path: join(screenshots, "modpack.png") });
+  });
+
+  await t.test("copy a pack from the Modrinth App", async () => {
+    const theirs = join(process.env.APPDATA, "ModrinthApp");
+    const world = join("saves", "World", "level.dat");
+    mkdirSync(join(theirs, "profiles", "Mine", "saves", "World"), { recursive: true });
+    writeFileSync(join(theirs, "profiles", "Mine", world), "my world");
+    const db = new DatabaseSync(join(theirs, "app.db"));
+    db.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE settings (id INTEGER, custom_dir TEXT);
+      CREATE TABLE instances (id TEXT, path TEXT, applied_content_set_id TEXT, name TEXT, last_played INTEGER);
+      CREATE TABLE instance_content_sets (id TEXT, game_version TEXT, loader TEXT, loader_version TEXT);
+      INSERT INTO settings VALUES (0, NULL);
+      INSERT INTO instances VALUES ('i', 'Mine', 's', 'My old pack', 1);
+      INSERT INTO instance_content_sets VALUES ('s', '1.21.1', 'fabric', '0.16.14');
+    `);
+    // The database stays open here, as it does while the Modrinth App runs.
+    await button("Modwright").click();
+    await button("Find packs").click();
+    await button("From the Modrinth App (1)").click();
+    await page.screenshot({ path: join(screenshots, "modrinth-app.png") });
+    await button("Copy My old pack").click();
+    await page.getByText("My old pack was added", { exact: false }).waitFor();
+    db.close();
+    const copied = readdirSync(packs).map((pack) => join(packs, pack, "files", world));
+    const [copy] = copied.filter((file) => existsSync(file));
+    assert.equal(readFileSync(copy, "utf8"), "my world");
   });
 
   await t.test("uninstall, and keep the packs", async () => {

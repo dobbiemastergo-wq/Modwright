@@ -6,6 +6,8 @@ mod error;
 mod game;
 mod handoff;
 mod model;
+mod modpacks;
+mod modrinth_app;
 mod mrpack;
 mod paths;
 mod resolve;
@@ -16,6 +18,7 @@ pub use error::{Error, Result};
 pub use game::{playing, stop};
 pub use handoff::{Launcher, open_launcher};
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
+pub use modrinth_app::{AppPack, ModrinthApp};
 pub use store::{AddOutcome, PackList, Store};
 
 /// Called with (files finished, files in total) while downloads run.

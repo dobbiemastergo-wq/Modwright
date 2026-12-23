@@ -1,6 +1,8 @@
 // Don't open a console window next to the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod modpacks;
+
 use modwright_core::{
     AddOutcome, Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, SearchPage, Store,
     open_launcher,
@@ -185,6 +187,10 @@ fn main() {
             remove_file,
             import_pack,
             export_pack,
+            modpacks::search_modpacks,
+            modpacks::install_modpack,
+            modpacks::modrinth_app_packs,
+            modpacks::bring_over,
         ])
         .run(tauri::generate_context!())
         .expect("Modwright couldn't start");
