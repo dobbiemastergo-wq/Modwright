@@ -142,6 +142,7 @@ pub async fn import(
         loader,
         loader_version: loader_version.to_owned(),
         files,
+        origin: None,
     })
 }
 

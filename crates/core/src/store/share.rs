@@ -6,7 +6,7 @@ use std::{
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::{Store, download_all, write_pack};
+use super::{Origin, Source, Store, download_all, write_pack};
 use crate::{
     Api, Loader, Pack, PackFile, Progress, Result, Version,
     api::IDS_PER_REQUEST,
@@ -113,7 +113,9 @@ impl Store {
         progress: Progress<'_>,
     ) -> Result<Pack> {
         let shared = api.read_code(code).await?;
-        let pack = Pack {
+        // Pasted text can have more around the code.
+        let code = share_code::write(&share_code::read(code)?)?;
+        let mut pack = Pack {
             id: Uuid::new_v4().to_string(),
             name: shared.name,
             version: "1.0.0".into(),
@@ -121,11 +123,13 @@ impl Store {
             loader: shared.loader,
             loader_version: shared.loader_version,
             files: shared.files,
+            origin: None,
         };
         let temp = self.temp()?;
         let game = temp.path.join("files");
         fs::create_dir(&game)?;
         download_all(api, &pack.files, &game, progress).await?;
+        pack.origin = Some(Origin::save(&temp.path, Source::Code { code }).await?);
         write_pack(&temp.path, &pack)?;
         temp.keep_as(&self.root.join(&pack.id))?;
         Ok(pack)

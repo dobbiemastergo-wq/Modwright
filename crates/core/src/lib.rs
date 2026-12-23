@@ -40,9 +40,9 @@ pub use project_page::{Member, PageLicense, Picture, ProjectPage, VersionChoice}
 pub use resolve::Wanted;
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, PackList, Risk, RunState,
-    ShaderMod, ShareCode, SharedPack, Snapshot, Store, Suspect, Switched, Unchecked, Update,
-    UpdateReport,
+    AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, Origin, PackList, Risk,
+    RunState, ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store, Suspect, Switched,
+    Unchecked, Update, UpdateReport,
 };
 
 /// Called with (files finished, files in total) while downloads run.

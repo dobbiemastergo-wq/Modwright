@@ -1,4 +1,4 @@
-use super::{Store, download_all};
+use super::{Source, Store, download_all};
 use crate::{Api, Error, Pack, PackFile, Progress, Result, modpacks::pack_file};
 
 impl Store {
@@ -40,6 +40,11 @@ impl Store {
         let temp = self.temp()?;
         // The steps the player sees are the mods, which come next.
         download_all(api, &[download], &temp.path, &|_, _| {}).await?;
-        self.import(api, &temp.path.join(name), progress).await
+        let source = Source::Modrinth {
+            project: version.project_id.clone(),
+            version: version.id.clone(),
+        };
+        let file = temp.path.join(name);
+        Ok(self.import_as(api, &file, source, progress).await?.pack)
     }
 }
