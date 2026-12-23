@@ -10,7 +10,7 @@ use std::{
 
 use serde::Serialize;
 
-use super::{Change, Snapshot, Store, read_pack};
+use super::{Change, Snapshot, Store, read_pack, storage::newest_deleted};
 use crate::{
     Pack, Result,
     crash::{Clue, Ending, classes, clues, core_of, ending, reached_menu, summary},
@@ -62,7 +62,9 @@ impl Store {
     pub fn last_run(&self, id: &str) -> Result<Option<LastRun>> {
         let folder = self.folder(id)?;
         let automatic = self.backups(id)?.into_iter().find(|b| !b.by_hand);
-        let Some(backup) = automatic.filter(|b| !b.changes.is_empty()) else {
+        let Some(backup) =
+            automatic.filter(|b| !b.changes.is_empty() && b.created > newest_deleted(&folder))
+        else {
             return Ok(None);
         };
         let game = folder.join("files");

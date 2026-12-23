@@ -18,6 +18,11 @@ use crate::{
     java, join, loaders::forge, paths::safe_file_name, settings::is_automatic,
 };
 
+mod versions;
+
+pub use versions::UnusedVersion;
+pub(crate) use versions::make_folder;
+
 /// The website and Microsoft Store editions each keep their own list.
 const PROFILE_FILES: [&str; 2] = [
     "launcher_profiles.json",
@@ -233,7 +238,7 @@ impl Launcher {
         let id = profile["id"].as_str().unwrap_or_default();
         let id = safe_file_name(id)?.to_owned();
         let folder = self.folder.join("versions").join(&id);
-        fs::create_dir_all(&folder)?;
+        make_folder(&folder)?;
         let file = folder.join(format!("{id}.json"));
         fs::write(file, serde_json::to_vec_pretty(profile)?)?;
         Ok(id)
@@ -258,6 +263,8 @@ impl Launcher {
             ))
         })?;
 
+        // Somebody else may have installed this version before.
+        let is_new = !version_file.with_file_name("").exists();
         let temp = std::env::temp_dir().join(format!("packyard-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&temp)?;
         let result = async {
@@ -283,6 +290,9 @@ impl Launcher {
                 )));
             }
             fs::write(&marker, "")?;
+            if is_new {
+                versions::mark(&version_file.with_file_name(""))?;
+            }
             Ok(id)
         }
         .await;

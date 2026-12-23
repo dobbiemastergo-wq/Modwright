@@ -22,6 +22,7 @@ use zip::ZipArchive;
 use crate::{
     Api, Error, Loader, Pack, Result,
     api::hash_file,
+    handoff::make_folder,
     paths::{safe_file_name, safe_relative},
 };
 
@@ -243,7 +244,7 @@ pub async fn install(
     java: Option<PathBuf>,
 ) -> Result<String> {
     let build = safe_file_name(&pack.loader_version)?;
-    if let Some(id) = installed(folder, &marker_text(pack))? {
+    if let Some(id) = find(folder, pack)? {
         return Ok(id);
     }
     let full = match pack.loader {
@@ -281,7 +282,8 @@ fn marker_text(pack: &Pack) -> String {
 
 /// The launcher's name for a Forge that was installed before. It can't be
 /// worked out from the version, because Forge changed how it names them.
-fn installed(folder: &Path, marker: &str) -> Result<Option<String>> {
+pub fn find(folder: &Path, pack: &Pack) -> Result<Option<String>> {
+    let marker = marker_text(pack);
     let Ok(versions) = fs::read_dir(folder.join("versions")) else {
         return Ok(None);
     };
@@ -318,6 +320,7 @@ impl Installer<'_> {
         let id = version["id"].as_str().unwrap_or_default();
         let id = safe_file_name(id)?.to_owned();
         let target = self.folder.join("versions").join(&id);
+        make_folder(&target)?;
         let text = serde_json::to_vec_pretty(&version)?;
         write_whole(&target.join(format!("{id}.json")), &text)?;
         fs::write(target.join(MARKER), marker_text(self.pack))?;

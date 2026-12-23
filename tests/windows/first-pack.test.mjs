@@ -592,6 +592,46 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   });
 
+  await t.test("find that screenshot, and clean up old backups and loaders", async () => {
+    await button("Screenshots").click();
+    await page.getByRole("button", { name: /^Screenshot of .* in / }).click();
+    await page.locator('.wide-dialog canvas[width="128"]').waitFor();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    // Joining a server left another unused one behind earlier.
+    // One that Packyard installed for a pack that is gone, and one that is not ours.
+    const versions = join(minecraft, "versions");
+    const inUse = entries()[`modwright-${id}`].lastVersionId;
+    const [ours, theirs] = ["quilt-loader-0.1-1.21.1", "quilt-loader-0.2-1.21.1"];
+    for (const version of [ours, theirs]) {
+      mkdirSync(join(versions, version));
+      writeFileSync(join(versions, version, `${version}.json`), "{}");
+    }
+    writeFileSync(join(versions, ours, "packyard-made"), "");
+
+    const backups = join(packs, id, "world-backups");
+    assert.ok(readdirSync(backups).length > 0);
+    await button("Settings").click();
+    await button("Open storage").click();
+    const pack = page.getByRole("region", { name: "First pack" });
+    await pack.locator("summary").click();
+    for (const box of await pack.getByRole("checkbox", { name: /^Home/ }).all()) await box.check();
+    await page.screenshot({ path: join(screenshots, "storage.png"), fullPage: true });
+    await page.getByRole("button", { name: /^Delete \d+ backups? \(/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Delete backup/ }).click();
+    await until("the backups to be deleted", () => readdirSync(backups).length === 0);
+    assert.ok(existsSync(join(packs, id, "files", "saves", "Home", "level.dat")));
+
+    await page.getByRole("button", { name: /^Delete (it|all \d+) \(/ }).click();
+    await button("Delete versions").click();
+    await until("the loader to be deleted", () => !existsSync(join(versions, ours)));
+    assert.ok(existsSync(join(versions, theirs)));
+    assert.ok(existsSync(join(versions, inUse)));
+
+    await button("Packs").click();
+    await button("Open pack").click();
+  });
+
   await t.test("update an old mod, see a crash, and undo it", async () => {
     // Swaps Mod Menu for the first version that was made for this Minecraft.
     const query = new URLSearchParams({ loaders: '["fabric"]', game_versions: '["1.21.1"]' });

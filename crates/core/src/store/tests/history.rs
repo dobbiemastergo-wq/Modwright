@@ -7,7 +7,7 @@ use crate::{LogKind, level::tests::write as write_level};
 
 impl World {
     /// Makes a world whose only region file says this.
-    fn build(&self, pack: &Pack, folder: &str, region: &str) {
+    pub(super) fn build(&self, pack: &Pack, folder: &str, region: &str) {
         let at = self.file(pack, &format!("saves/{folder}"));
         fs::create_dir_all(at.join("region")).unwrap();
         write_level(&at.join("level.dat"), &format!("The {folder}"));

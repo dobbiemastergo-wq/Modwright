@@ -25,7 +25,7 @@ use super::{
 };
 use crate::{Error, Result, level};
 
-const WORLD_BACKUPS: &str = "world-backups";
+pub(super) const WORLD_BACKUPS: &str = "world-backups";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Info {
@@ -257,7 +257,7 @@ fn clean_up(pack: &Path, world: &str) {
 }
 
 /// Every world in every backup, with where it is. Newest first.
-fn all_backups(pack: &Path) -> Result<Vec<(WorldBackup, String, PathBuf)>> {
+pub(super) fn all_backups(pack: &Path) -> Result<Vec<(WorldBackup, String, PathBuf)>> {
     let mut all = Vec::new();
     for (kind, of_pack) in [(BACKUPS, true), (WORLD_BACKUPS, false)] {
         for id in folders_in(&pack.join(kind))? {
