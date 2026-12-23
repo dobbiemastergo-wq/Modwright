@@ -48,7 +48,12 @@ jobs:
       - run: cargo test --workspace --locked
       - name: Test against the real Modrinth and mod loader services
         run: cargo test --locked -p modwright-core -- --ignored --nocapture live
-      - run: npx tauri build
+      - name: Build the installer
+        shell: bash
+        run: |
+          # The cache can hold an installer from an earlier build, with another name.
+          rm -rf target/release/bundle
+          npx tauri build
       - uses: actions/upload-artifact@v4
         with:
           name: Packyard-installer
