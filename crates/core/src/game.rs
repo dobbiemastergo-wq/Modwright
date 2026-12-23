@@ -9,6 +9,8 @@ use crate::{Error, Result};
 
 /// Saving a large world can take a while.
 const CLOSING_SECONDS: u32 = 30;
+/// In half seconds.
+const ASK_EVERY: u32 = 6;
 
 /// Ids of the packs whose game is running now.
 pub fn playing() -> Vec<String> {
@@ -18,13 +20,20 @@ pub fn playing() -> Vec<String> {
 /// Asks the game to close, like clicking the X on its window, so that it saves
 /// the world first. It is never killed.
 pub async fn stop(pack_id: &str) -> Result<()> {
-    let mine = || games().into_iter().filter(|(id, _)| id == pack_id);
-    for (_, pid) in mine() {
-        ask_to_close(pid)?;
-    }
-    for _ in 0..CLOSING_SECONDS * 2 {
-        if mine().next().is_none() {
+    for step in 0..CLOSING_SECONDS * 2 {
+        let mine: Vec<Pid> = games()
+            .into_iter()
+            .filter_map(|(id, pid)| (id == pack_id).then_some(pid))
+            .collect();
+        if mine.is_empty() {
             return Ok(());
+        }
+        // Asked again every few seconds, because a game that is still loading
+        // may not have a window yet, or may not listen to it.
+        if step % ASK_EVERY == 0 {
+            for pid in mine {
+                ask_to_close(pid)?;
+            }
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
@@ -63,8 +72,7 @@ fn pack_of(game: &Path) -> Option<String> {
     (in_packs && Uuid::try_parse(id).is_ok()).then(|| id.to_owned())
 }
 
-/// Sends every window of the game the message that clicking its X sends. The
-/// `taskkill` command does the same on paper, but doesn't reach Java's windows.
+/// Sends every window of the game the message that clicking its X sends.
 #[cfg(windows)]
 fn ask_to_close(pid: Pid) -> Result<()> {
     use windows_sys::{
