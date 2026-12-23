@@ -31,6 +31,13 @@ pub enum RuleKind {
     Discourages,
 }
 
+/// Which game the file would be used in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Player,
+    Server,
+}
+
 #[derive(Debug, Clone)]
 pub struct Rule {
     pub kind: RuleKind,
@@ -62,10 +69,17 @@ impl Mod {
 /// Lists the mods in a file, for a player's game (not a server). Empty when the
 /// file has nothing this loader understands, as with plain libraries.
 pub fn read(path: &Path, loader: Loader) -> Result<Vec<Mod>> {
+    read_for(Side::Player, path, loader)
+}
+
+/// The same for either side. Mods that say they are only for the other side are
+/// left out, and so is what they only need there.
+pub fn read_for(side: Side, path: &Path, loader: Loader) -> Result<Vec<Mod>> {
     let mut mods = Vec::new();
     read_zip(
         &mut ZipArchive::new(File::open(path)?)?,
         loader,
+        side,
         0,
         &mut mods,
     );
@@ -128,28 +142,30 @@ fn text<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<String> {
 fn read_zip<R: Read + Seek>(
     zip: &mut ZipArchive<R>,
     loader: Loader,
+    side: Side,
     depth: usize,
     mods: &mut Vec<Mod>,
 ) {
     let nested = match loader {
-        Loader::Fabric => read_fabric(zip, depth, mods),
+        Loader::Fabric => read_fabric(zip, side, depth, mods),
         // Quilt only looks at the Fabric file of mods that don't have its own.
-        Loader::Quilt if zip.index_for_name(QUILT).is_some() => read_quilt(zip, depth, mods),
-        Loader::Quilt => read_fabric(zip, depth, mods),
+        Loader::Quilt if zip.index_for_name(QUILT).is_some() => read_quilt(zip, side, depth, mods),
+        Loader::Quilt => read_fabric(zip, side, depth, mods),
         Loader::NeoForge => read_forge(
             zip,
             &["META-INF/neoforge.mods.toml", "META-INF/mods.toml"],
+            side,
             depth,
             mods,
         ),
-        Loader::Forge => read_forge(zip, &["META-INF/mods.toml"], depth, mods),
+        Loader::Forge => read_forge(zip, &["META-INF/mods.toml"], side, depth, mods),
     };
     if depth == MAX_DEPTH {
         return;
     }
     for name in nested {
         if let Some(mut inner) = open_nested(zip, &name) {
-            read_zip(&mut inner, loader, depth + 1, mods);
+            read_zip(&mut inner, loader, side, depth + 1, mods);
         }
     }
 }
@@ -163,6 +179,7 @@ fn json<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<Value> {
 /// Returns the files nested in this one.
 fn read_fabric<R: Read + Seek>(
     zip: &mut ZipArchive<R>,
+    side: Side,
     depth: usize,
     mods: &mut Vec<Mod>,
 ) -> Vec<String> {
@@ -172,7 +189,11 @@ fn read_fabric<R: Read + Seek>(
     let Some(id) = json["id"].as_str() else {
         return Vec::new();
     };
-    if json["environment"] == "server" {
+    let other = match side {
+        Side::Player => "server",
+        Side::Server => "client",
+    };
+    if json["environment"] == other {
         return Vec::new();
     }
     let mut rules = Vec::new();
@@ -208,6 +229,7 @@ fn read_fabric<R: Read + Seek>(
 /// Follows <https://github.com/QuiltMC/rfcs/blob/main/specification/0002-quilt.mod.json.md>
 fn read_quilt<R: Read + Seek>(
     zip: &mut ZipArchive<R>,
+    side: Side,
     depth: usize,
     mods: &mut Vec<Mod>,
 ) -> Vec<String> {
@@ -218,7 +240,7 @@ fn read_quilt<R: Read + Seek>(
     let Some(id) = info["id"].as_str() else {
         return Vec::new();
     };
-    if json["minecraft"]["environment"] == "dedicated_server" {
+    if json["minecraft"]["environment"] == quilt_other(side) {
         return Vec::new();
     }
     let version = info["version"].as_str().and_then(real_version);
@@ -234,17 +256,17 @@ fn read_quilt<R: Read + Seek>(
         .filter_map(|entry| match entry {
             // Any one of a list is enough.
             Value::Array(any) => {
-                let mut rule = quilt_rule(any.first()?, RuleKind::Needs)?;
+                let mut rule = quilt_rule(any.first()?, RuleKind::Needs, side)?;
                 rule.unless.extend(any[1..].iter().flat_map(quilt_targets));
                 Some(rule)
             }
-            one => quilt_rule(one, RuleKind::Needs),
+            one => quilt_rule(one, RuleKind::Needs, side),
         })
         .collect();
     // A list in "breaks" only counts when all of it is there. That is too rare to
     // support, and `quilt_rule` skips it.
     let breaks = list(&info["breaks"]).iter();
-    rules.extend(breaks.filter_map(|entry| quilt_rule(entry, RuleKind::Breaks)));
+    rules.extend(breaks.filter_map(|entry| quilt_rule(entry, RuleKind::Breaks, side)));
 
     mods.push(Mod {
         id: id.to_owned(),
@@ -257,6 +279,14 @@ fn read_quilt<R: Read + Seek>(
     strings(&info["jars"])
 }
 
+/// Quilt's name for the side that doesn't matter now.
+fn quilt_other(side: Side) -> &'static str {
+    match side {
+        Side::Player => "dedicated_server",
+        Side::Server => "client",
+    }
+}
+
 fn list(value: &Value) -> &[Value] {
     value.as_array().map(Vec::as_slice).unwrap_or_default()
 }
@@ -267,8 +297,8 @@ fn quilt_id(entry: &Value) -> Option<String> {
     id.rsplit(':').next().map(str::to_owned)
 }
 
-fn quilt_rule(entry: &Value, kind: RuleKind) -> Option<Rule> {
-    if entry["environment"] == "dedicated_server" {
+fn quilt_rule(entry: &Value, kind: RuleKind, side: Side) -> Option<Rule> {
+    if entry["environment"] == quilt_other(side) {
         return None;
     }
     let optional = kind == RuleKind::Needs && entry["optional"] == true;
@@ -341,13 +371,18 @@ fn real_version(text: &str) -> Option<String> {
 fn read_forge<R: Read + Seek>(
     zip: &mut ZipArchive<R>,
     names: &[&str],
+    side: Side,
     depth: usize,
     mods: &mut Vec<Mod>,
 ) -> Vec<String> {
     let file = names.iter().find_map(|name| text(zip, name));
     if let Some(info) = file.and_then(|t| t.parse::<toml::Table>().ok()) {
+        let players_only = info.get("clientSideOnly").and_then(|v| v.as_bool()) == Some(true);
+        if players_only && side == Side::Server {
+            return Vec::new();
+        }
         let manifest = text(zip, "META-INF/MANIFEST.MF").unwrap_or_default();
-        let mut rules = forge_rules(&info);
+        let mut rules = forge_rules(&info, side);
         let list = info.get("mods").and_then(|m| m.as_array());
         for entry in list.into_iter().flatten() {
             let get = |key: &str| entry.get(key).and_then(|v| v.as_str());
@@ -379,8 +414,12 @@ fn read_forge<R: Read + Seek>(
         .collect()
 }
 
-fn forge_rules(info: &toml::Table) -> HashMap<String, Vec<Rule>> {
+fn forge_rules(info: &toml::Table, side: Side) -> HashMap<String, Vec<Rule>> {
     let mut all = HashMap::new();
+    let other = match side {
+        Side::Player => "server",
+        Side::Server => "client",
+    };
     let tables = info.get("dependencies").and_then(|d| d.as_table());
     for (owner, list) in tables.into_iter().flatten() {
         let mut rules = Vec::new();
@@ -389,7 +428,7 @@ fn forge_rules(info: &toml::Table) -> HashMap<String, Vec<Rule>> {
             let Some(target) = get("modId") else {
                 continue;
             };
-            if get("side").is_some_and(|s| s.eq_ignore_ascii_case("server")) {
+            if get("side").is_some_and(|s| s.eq_ignore_ascii_case(other)) {
                 continue;
             }
             // Forge has `mandatory`. NeoForge replaced it with `type`.

@@ -9,12 +9,13 @@ use uuid::Uuid;
 
 use super::{Store, read_pack, write_pack};
 use crate::{
-    Api, Error, Pack, Progress, Result,
+    Api, Error, Pack, Progress, Result, ServerPack,
     archive::Archive,
     content::{list_rest, own_mod},
     curseforge::{self, same_name},
     mrpack, other_packs,
     paths::safe_file_name,
+    server_pack,
 };
 
 const MISSING: &str = "missing.json";
@@ -101,6 +102,13 @@ impl Store {
         let folder = self.folder(id)?;
         let (pack, missing) = (read_pack(&folder)?, self.missing(id)?);
         curseforge::export(api, &pack, &missing, &folder.join("files"), to).await
+    }
+
+    /// Makes a zip that runs a server for this pack.
+    pub async fn make_server(&self, api: &Api, id: &str, to: &Path) -> Result<ServerPack> {
+        let folder = self.folder(id)?;
+        let (pack, missing) = (read_pack(&folder)?, self.missing(id)?);
+        server_pack::make(api, &pack, &missing, &folder.join("files"), to).await
     }
 
     pub fn missing(&self, id: &str) -> Result<Vec<Missing>> {

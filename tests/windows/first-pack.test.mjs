@@ -242,6 +242,22 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Open pack").click();
   });
 
+  await t.test("make a server, without the mods only players need", async () => {
+    const file = join(shared, "First pack server.zip");
+    await button("Export").click();
+    await button("Server").click();
+    chooseFile(file);
+    const dialog = page.getByRole("dialog", { name: "The server for First pack is ready" });
+    await dialog.getByText("Mod Menu", { exact: true }).waitFor();
+    await page.screenshot({ path: join(screenshots, "server.png") });
+    await dialog.getByRole("button", { name: "Close" }).click();
+    const tar = join(process.env.SystemRoot, "System32", "tar.exe");
+    const inside = execFileSync(tar, ["-tf", file]).toString();
+    assert.match(inside, /^start\.bat/m);
+    assert.match(inside, /^mods\/fabric-api/m);
+    assert.doesNotMatch(inside, /modmenu/);
+  });
+
   await t.test("explain that the official launcher is missing", async () => {
     await button("Play").click();
     await page.getByText("The Minecraft Launcher isn't installed", { exact: false }).waitFor();

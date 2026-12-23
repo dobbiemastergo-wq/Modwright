@@ -3,6 +3,8 @@ import type { Notice } from "./App";
 import type { Pack } from "./api";
 import { Glyph } from "./icons";
 import { exportPack, type Format } from "./packFilesApi";
+import { ServerReady } from "./ServerReady";
+import { makeServer, type ServerPack } from "./serverPackApi";
 import { Dialog } from "./ui";
 import "./packFiles.css";
 
@@ -28,6 +30,7 @@ export function ExportPack(props: {
   const { pack } = props;
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [server, setServer] = useState<ServerPack | null>(null);
 
   async function save(format: Format) {
     setChoosing(false);
@@ -42,6 +45,18 @@ export function ExportPack(props: {
       } else if (leftOut) {
         props.onNotice({ text: `${pack.name} was exported` });
       }
+    } catch (error) {
+      props.onError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveServer() {
+    setChoosing(false);
+    setBusy(true);
+    try {
+      setServer(await makeServer(pack.id));
     } catch (error) {
       props.onError(error);
     } finally {
@@ -64,11 +79,23 @@ export function ExportPack(props: {
                 <span>{c.hint}</span>
               </button>
             ))}
+            <button aria-label="Server" onClick={() => void saveServer()}>
+              <strong>Server</strong>
+              <span>Runs a Minecraft server for this pack, so you can play together.</span>
+            </button>
           </div>
           <div className="buttons">
             <button onClick={() => setChoosing(false)}>Cancel</button>
           </div>
         </Dialog>
+      )}
+      {server && (
+        <ServerReady
+          name={pack.name}
+          server={server}
+          onClose={() => setServer(null)}
+          onError={props.onError}
+        />
       )}
     </>
   );

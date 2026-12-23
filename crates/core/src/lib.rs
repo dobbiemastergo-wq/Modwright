@@ -21,6 +21,7 @@ mod paths;
 mod players;
 mod resolve;
 mod rules;
+mod server_pack;
 mod share_code;
 mod skins;
 mod store;
@@ -33,6 +34,7 @@ pub use handoff::{Launcher, open_launcher};
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
 pub use players::{Players, WornSkin};
+pub use server_pack::ServerPack;
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, PackList, Risk, RunState,
