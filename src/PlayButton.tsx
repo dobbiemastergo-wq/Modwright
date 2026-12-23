@@ -52,7 +52,7 @@ export function PlayButton(props: {
     run(async () => {
       await api.play(pack.id);
       props.onNotice({
-        text: `The Minecraft Launcher is opening. Pick ${pack.name} next to its Play button, then press Play.`,
+        text: `The Minecraft Launcher is opening with ${pack.name} selected. Just press Play there.`,
         stay: true,
       });
     });
