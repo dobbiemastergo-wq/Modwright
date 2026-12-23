@@ -191,7 +191,7 @@ function Steps(props: SearchProps) {
           )}
           <button
             className="primary"
-            onClick={() => (search.ending ? end(false) : next(() => api.resumeSearch(pack.id)))}
+            onClick={() => (search.ending ? end(search.switch_off) : next(() => api.resumeSearch(pack.id)))}
           >
             Try again
           </button>

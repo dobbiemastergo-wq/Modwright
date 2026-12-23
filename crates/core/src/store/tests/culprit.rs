@@ -4,7 +4,10 @@ use super::{
     updates::{Shop, fabric, jar},
     *,
 };
-use crate::{Answer, Search, SearchStep, SearchedMod, level::tests::write as write_level};
+use crate::{
+    Answer, Search, SearchStep, SearchedMod, level::tests::write as write_level,
+    store::culprit::stopping::stop_after,
+};
 
 impl Shop {
     fn world(&self, pack: &Pack, name: &str, region: &str) {
@@ -234,4 +237,250 @@ async fn needs_mods_and_a_world_that_exists() {
     fs::write(s.w.file(&empty, "mods/x.jar.disabled"), jar(&[])).unwrap();
     assert!(s.w.store.start_search(&empty.id, None).is_err());
     assert!(s.w.store.search(&empty.id).unwrap().is_none());
+}
+
+const WORLDS: [(&str, &str); 2] = [("Farm", "cows"), ("Home", "mine")];
+
+impl Shop {
+    /// Everything of the player that a search touches, wherever it is now.
+    fn assert_untouched(&self, pack: &Pack, mods: &[String], when: &str) {
+        assert_eq!(self.mods(pack), mods, "{when}");
+        assert_eq!(self.saves(pack), ["Farm", "Home"], "{when}");
+        for (world, region) in WORLDS {
+            assert_eq!(self.region(pack, world).unwrap(), region, "{when}");
+            let level = self.w.file(pack, &format!("saves/{world}/level.dat"));
+            assert!(level.is_file(), "{when}");
+        }
+        assert_eq!(self.read(pack, "config/a.toml").unwrap(), "own", "{when}");
+        assert_eq!(self.read(pack, "options.txt").unwrap(), "key_a:x", "{when}");
+        let folders = backups::folders_in(&self.folder(pack)).unwrap();
+        let known = ["files", ".tmp-search"];
+        assert!(
+            folders.iter().all(|f| known.contains(&f.as_str())),
+            "{when}"
+        );
+    }
+
+    /// The real worlds must never be in the game while mods are away.
+    fn assert_worlds_are_safe(&self, pack: &Pack, when: &str) {
+        let away = self.folder(pack).join("search");
+        let mods_away = fs::read_dir(away.join("mods")).is_ok_and(|mut all| all.next().is_some());
+        let place = match mods_away {
+            true => away.join("saves"),
+            // Without mods away they are in one of the two places.
+            false if away.join("saves").exists() => away.join("saves"),
+            false => self.w.file(pack, "saves"),
+        };
+        for (world, region) in WORLDS {
+            let file = place.join(world).join("region/r.0.0.mca");
+            assert_eq!(fs::read_to_string(file).unwrap(), region, "{when}");
+        }
+    }
+}
+
+/// Everything that can be done in a search, from the state it is done in.
+type Doing = fn(&Store, &str) -> Result<()>;
+
+/// Does something again and again, each time stopped one step later, opens the app
+/// again and lets `finish` go on from there. Returns how many steps there were.
+fn stop_at_every_step(
+    s: &Shop,
+    pack: &Pack,
+    before: &Path,
+    doing: Doing,
+    finish: impl Fn(&Store, &str),
+) -> usize {
+    let folder = s.folder(pack);
+    for steps in 0..200 {
+        fs::remove_dir_all(&folder).unwrap();
+        backups::copy(before, &folder).unwrap();
+        stop_after(Some(steps));
+        let result = doing(&s.w.store, &pack.id);
+        stop_after(None);
+        let when = format!("stopped after {steps} steps");
+        s.assert_worlds_are_safe(pack, &when);
+        // Opening the app cleans up what it left behind.
+        let store = Store::open(s.w.dir.path().join("packs")).unwrap();
+        finish(&store, &when);
+        if result.is_ok() {
+            return steps;
+        }
+    }
+    panic!("it never ends");
+}
+
+#[tokio::test]
+async fn everything_comes_back_wherever_the_app_is_stopped() {
+    let (s, pack) = shop().await;
+    let id = pack.id.as_str();
+    let store = &s.w.store;
+    let mods = s.mods(&pack);
+    let keep = |name: &str| {
+        let to = s.w.dir.path().join(name);
+        backups::copy(&s.folder(&pack), &to).unwrap();
+        to
+    };
+    // The state before each of these, with what the player did in the game.
+    let fresh = keep("fresh");
+    store.start_search(id, Some("Home".into())).unwrap();
+    s.world(&pack, "Home", "holes");
+    s.world(&pack, "New", "test");
+    s.write(&pack, "config/a.toml", "reset");
+    s.write(&pack, "options.txt", "");
+    let trying = keep("trying");
+    let search = store.answer_search(id, Answer::Happens).unwrap();
+    s.world(&pack, "Home", "holes");
+    let trying_again = keep("trying-again");
+    let done = s.find(&pack, search, "c-1.jar");
+    assert_eq!(done.step, SearchStep::Found);
+    s.world(&pack, "Home", "holes");
+    let found = keep("found");
+
+    let stop = |store: &Store, when: &str| {
+        if store.search(id).unwrap().is_some() {
+            store.end_search(id, false).unwrap();
+        }
+        assert_eq!(store.get(id).unwrap(), pack, "{when}");
+        s.assert_untouched(&pack, &mods, when);
+    };
+    let go_on = |store: &Store, when: &str| {
+        let Some(search) = store.search(id).unwrap() else {
+            // It was stopped before the search began.
+            return s.assert_untouched(&pack, &mods, when);
+        };
+        if !search.ending {
+            let was_ready = search.ready;
+            let search = store.resume_search(id).unwrap();
+            assert!(search.ready, "{when}");
+            // Otherwise the last try is still going on, with its worlds.
+            if !was_ready {
+                assert_eq!(s.mods(&pack).len() + search.off.len(), 6, "{when}");
+                assert_eq!(s.saves(&pack), ["Home"], "{when}");
+                assert_eq!(s.region(&pack, "Home").unwrap(), "mine", "{when}");
+            }
+            assert_eq!(s.find(&pack, search, "c-1.jar").step, SearchStep::Found);
+        }
+        stop(store, when);
+    };
+    let start: Doing = |s, id| s.start_search(id, Some("Home".into())).map(drop);
+    let answer: Doing = |s, id| s.answer_search(id, Answer::Happens).map(drop);
+    let undo: Doing = |s, id| s.undo_answer(id).map(drop);
+    let end: Doing = |s, id| s.end_search(id, false).map(drop);
+    for (before, doing) in [
+        (&fresh, start),
+        (&trying, answer),
+        (&trying_again, undo),
+        (&trying, end),
+        (&found, end),
+    ] {
+        let steps = stop_at_every_step(&s, &pack, before, doing, stop);
+        assert!(steps > 5, "only {steps} steps");
+        stop_at_every_step(&s, &pack, before, doing, go_on);
+    }
+
+    // Switching the mod off at the end is finished too, whatever is asked then.
+    let switch_off: Doing = |s, id| s.end_search(id, true).map(drop);
+    let steps = stop_at_every_step(&s, &pack, &found, switch_off, |store, when| {
+        let mut off = Vec::new();
+        if let Some(search) = store.search(id).unwrap() {
+            let chosen = search.ending;
+            assert_eq!(search.switch_off, chosen, "{when}");
+            store.end_search(id, false).unwrap();
+            if !chosen {
+                return s.assert_untouched(&pack, &mods, when);
+            }
+        }
+        let expected: Vec<String> = mods
+            .iter()
+            .map(|m| match m.as_str() {
+                "c-1.jar" | "d-1.jar" => format!("{m}.disabled"),
+                _ => m.clone(),
+            })
+            .collect();
+        s.assert_untouched(&pack, &expected, when);
+        for file in store.get(id).unwrap().files {
+            assert!(s.w.file(&pack, &file.path).is_file(), "{when}");
+            off.extend((!file.is_on()).then_some(file.title));
+        }
+        assert_eq!(off, ["C", "D"], "{when}");
+    });
+    assert!(steps > 5);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn nothing_moves_while_the_game_is_open() {
+    let (s, pack) = shop().await;
+    let id = pack.id.as_str();
+    let store = &s.w.store;
+    let mods = s.mods(&pack);
+    store.start_search(id, Some("Home".into())).unwrap();
+    let on = s.mods(&pack);
+
+    // Started from the official launcher, so the app has no part in it.
+    let mut game = std::process::Command::new("sh")
+        .args(["-c", "read wait; true", "sh", "--gameDir"])
+        .arg(s.w.file(&pack, "").to_str().unwrap().trim_end_matches('/'))
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    while !crate::playing().iter().any(|p| p == id) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    for error in [
+        store.answer_search(id, Answer::Fine).unwrap_err(),
+        store.undo_answer(id).unwrap_err(),
+        store.resume_search(id).unwrap_err(),
+        store.end_search(id, true).unwrap_err(),
+        store.delete(id).unwrap_err(),
+    ] {
+        assert!(error.to_string().contains("Close Minecraft"), "{error}");
+    }
+    assert_eq!(s.mods(&pack), on);
+    assert_eq!(s.saves(&pack), ["Home"]);
+    s.world(&pack, "Home", "holes");
+    game.kill().unwrap();
+    game.wait().unwrap();
+
+    let search = store.search(id).unwrap().unwrap();
+    assert!(!search.ending && search.played == 0);
+    store.end_search(id, false).unwrap();
+    s.assert_untouched(&pack, &mods, "after the game");
+}
+
+#[tokio::test]
+async fn deleting_and_updating_wait_until_the_search_is_over() {
+    let (mut s, pack) = shop().await;
+    let id = pack.id.as_str();
+    s.sell("a", 2, fabric("a", "2.0", json!({})), json!([]))
+        .await;
+    s.open().await;
+    let report = s.check(&pack).await;
+    let keys: Vec<String> = report.updates.iter().map(|u| u.key.clone()).collect();
+    assert_eq!(keys.len(), 1);
+    let store = &s.w.store;
+    let mods = s.mods(&pack);
+
+    // The update was checked before the search, and is applied during it.
+    store.start_search(id, Some("Home".into())).unwrap();
+    let on = s.mods(&pack);
+    for error in [
+        store.apply_updates(id, &keys).unwrap_err(),
+        store.remove_file(id, "mods/a-1.jar").unwrap_err(),
+        store.delete(id).unwrap_err(),
+    ] {
+        assert!(
+            error.to_string().contains("finding the broken mod"),
+            "{error}"
+        );
+    }
+    assert_eq!(s.mods(&pack), on);
+    store.end_search(id, false).unwrap();
+    s.assert_untouched(&pack, &mods, "after a refused update");
+
+    store.apply_updates(id, &keys).unwrap();
+    assert!(s.mods(&pack).contains(&"a-2.jar".into()));
+    assert_eq!(s.region(&pack, "Home").unwrap(), "mine");
+    store.delete(id).unwrap();
+    assert!(store.get(id).is_err());
 }

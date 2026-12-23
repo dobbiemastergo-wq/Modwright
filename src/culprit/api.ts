@@ -30,6 +30,8 @@ export interface Search {
   ready: boolean;
   /** Putting everything back was cut short. */
   ending: boolean;
+  /** The player chose to switch off what was found. */
+  switch_off: boolean;
 }
 
 export const currentSearch = (id: string) => invoke<Search | null>("current_search", { id });

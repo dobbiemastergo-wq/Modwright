@@ -24,6 +24,7 @@ use super::{
     screenshots::files_in,
     switching::switched,
     worlds::worlds_in,
+    write_pack,
 };
 use crate::{
     Error, Loader, Pack, PackFile, Result,
@@ -63,6 +64,8 @@ struct State {
     ready: bool,
     /// The search is over, and everything is on its way back.
     ending: bool,
+    /// What was found is switched off at the end.
+    switch_off: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -105,6 +108,8 @@ pub struct Search {
     pub ready: bool,
     /// Putting everything back was cut short.
     pub ending: bool,
+    /// The player chose to switch off what was found.
+    pub switch_off: bool,
 }
 
 impl Store {
@@ -143,21 +148,24 @@ impl Store {
             world,
             ready: false,
             ending: false,
+            switch_off: false,
         };
 
         let temp = folder.join(format!("{TEMP_PREFIX}{SEARCH}"));
         remove(&temp)?;
+        step()?;
         fs::create_dir_all(temp.join(KEPT))?;
         if game.join(CONFIG).is_dir() {
-            copy(&game.join(CONFIG), &temp.join(KEPT).join(CONFIG))?;
+            copy_folder(&game.join(CONFIG), &temp.join(KEPT).join(CONFIG))?;
         }
         for (name, path) in files_in(&game)? {
             if name.starts_with("options") && name.ends_with(".txt") {
+                step()?;
                 fs::copy(path, temp.join(KEPT).join(name))?;
             }
         }
         state.write(&temp)?;
-        fs::rename(&temp, folder.join(SEARCH))?;
+        shift(&temp, &folder.join(SEARCH))?;
         prepare(&folder, &mut state)?;
         Ok(state.show())
     }
@@ -188,34 +196,28 @@ impl Store {
     }
 
     /// Puts everything back as it was before the search. `switch_off` then switches
-    /// off the mods that were found, with the ones that need them.
+    /// off the mods that were found, with the ones that need them. If this was cut
+    /// short, the first choice stands.
     pub fn end_search(&self, id: &str, switch_off: bool) -> Result<Pack> {
         let folder = self.unused(id)?;
-        let mut state = State::read(&folder.join(SEARCH))?;
-        let shown = state.show();
-        state.ending = true;
-        state.write(&folder.join(SEARCH))?;
-        put_back(&folder, state.world.as_deref())?;
-
-        let mut pack = read_pack(&folder)?;
-        if switch_off {
-            let mut tracked = Vec::new();
-            for file in shown.found.iter().chain(&shown.dependents) {
-                let path = format!("{MODS}/{}", file.file);
-                if pack.files.iter().any(|f| f.path == path) {
-                    tracked.push(path);
-                    continue;
-                }
-                // Put in the folder by hand, so the pack doesn't list it.
-                let from = folder.join("files").join(&path);
+        let aside = folder.join(SEARCH);
+        let mut state = State::read(&aside)?;
+        if !state.ending {
+            state.ending = true;
+            state.switch_off = switch_off;
+            for path in state.to_switch_off() {
                 let to = folder.join("files").join(switched(&path, false));
-                if from.is_file() && !to.exists() {
-                    fs::rename(from, to)?;
+                if to.exists() {
+                    let name = to.file_name().unwrap_or_default().to_string_lossy();
+                    return Err(Error::msg(format!(
+                        "There is already a file called {name} in this pack"
+                    )));
                 }
             }
-            pack = self.switch(id, &tracked, false)?.pack;
+            state.write(&aside)?;
         }
-        Ok(pack)
+        put_back(&folder, &state)?;
+        read_pack(&folder)
     }
 
     fn change_search(
@@ -267,8 +269,19 @@ impl State {
 
     fn write(&self, aside: &Path) -> Result<()> {
         let temp = aside.join("search.json.tmp");
+        step()?;
         fs::write(&temp, serde_json::to_vec(self)?)?;
-        Ok(fs::rename(temp, aside.join(STATE))?)
+        shift(&temp, &aside.join(STATE))
+    }
+
+    /// Paths of the mods that go off when everything is back.
+    fn to_switch_off(&self) -> Vec<String> {
+        if !self.switch_off {
+            return Vec::new();
+        }
+        let shown = self.show();
+        let mods = shown.found.iter().chain(&shown.dependents);
+        mods.map(|m| format!("{MODS}/{}", m.file)).collect()
     }
 
     fn show(&self) -> Search {
@@ -287,6 +300,7 @@ impl State {
             world: self.world.clone(),
             ready: self.ready,
             ending: self.ending,
+            switch_off: self.switch_off,
         };
         match self.line.next(&self.answers) {
             Next::Try(next) => {
@@ -424,7 +438,7 @@ fn prepare(folder: &Path, state: &mut State) -> Result<()> {
         let (saves, real) = (game.join(WORLDS), aside.join(WORLDS));
         fs::create_dir_all(&saves)?;
         if !real.exists() {
-            fs::rename(&saves, &real).map_err(in_use)?;
+            shift(&saves, &real)?;
             fs::create_dir_all(&saves)?;
         }
         fs::create_dir_all(aside.join(MODS))?;
@@ -444,15 +458,15 @@ fn prepare(folder: &Path, state: &mut State) -> Result<()> {
                         m.file
                     )));
                 }
-                fs::rename(from, to).map_err(in_use)?;
+                shift(&from, &to)?;
             }
         }
         clear_test_worlds(&saves, &real, state.world.as_deref())?;
         if let Some(world) = &state.world {
             let fresh = aside.join("fresh");
             remove(&fresh)?;
-            copy(&real.join(world), &fresh)?;
-            fs::rename(fresh, saves.join(world))?;
+            copy_folder(&real.join(world), &fresh)?;
+            shift(&fresh, &saves.join(world))?;
         }
     }
     state.ready = true;
@@ -460,16 +474,17 @@ fn prepare(folder: &Path, state: &mut State) -> Result<()> {
 }
 
 /// Gives the player back everything that was set aside.
-fn put_back(folder: &Path, world: Option<&str>) -> Result<()> {
+fn put_back(folder: &Path, state: &State) -> Result<()> {
     let (game, aside) = (folder.join("files"), folder.join(SEARCH));
     fs::create_dir_all(game.join(MODS))?;
     for (name, path) in files_in(&aside.join(MODS))? {
         let to = game.join(MODS).join(name);
         if to.exists() {
             // Added again during the search.
+            step()?;
             discard(&path)?;
         } else {
-            fs::rename(path, to).map_err(in_use)?;
+            shift(&path, &to)?;
         }
     }
 
@@ -477,29 +492,46 @@ fn put_back(folder: &Path, world: Option<&str>) -> Result<()> {
     // As long as they are set aside, the worlds in the game are only for testing.
     if real.exists() {
         if saves.exists() {
-            clear_test_worlds(&saves, &real, world)?;
-            fs::remove_dir_all(&saves).map_err(in_use)?;
+            clear_test_worlds(&saves, &real, state.world.as_deref())?;
+            remove(&saves)?;
         }
-        fs::rename(&real, &saves).map_err(in_use)?;
+        shift(&real, &saves)?;
     }
 
     let kept = aside.join(KEPT);
     for (name, path) in files_in(&kept)? {
-        fs::rename(path, game.join(name)).map_err(in_use)?;
+        shift(&path, &game.join(name))?;
     }
     if kept.join(CONFIG).is_dir() {
         let used = aside.join("used-config");
         if game.join(CONFIG).exists() {
             remove(&used)?;
-            fs::rename(game.join(CONFIG), &used).map_err(in_use)?;
+            shift(&game.join(CONFIG), &used)?;
         }
-        fs::rename(kept.join(CONFIG), game.join(CONFIG)).map_err(in_use)?;
+        shift(&kept.join(CONFIG), &game.join(CONFIG))?;
+    }
+
+    // Part of the search, so that it's also finished when it is cut short.
+    let off = state.to_switch_off();
+    if !off.is_empty() {
+        for path in &off {
+            let from = game.join(path);
+            if from.exists() {
+                shift(&from, &game.join(switched(path, false)))?;
+            }
+        }
+        let mut pack = read_pack(folder)?;
+        for file in pack.files.iter_mut().filter(|f| off.contains(&f.path)) {
+            file.path = switched(&file.path, false);
+        }
+        step()?;
+        write_pack(folder, &pack)?;
     }
 
     // In one go, so that a search is never half gone.
     let done = folder.join(format!("{TEMP_PREFIX}{SEARCH}"));
     remove(&done)?;
-    fs::rename(&aside, &done).map_err(in_use)?;
+    shift(&aside, &done)?;
     let _ = fs::remove_dir_all(done);
     Ok(())
 }
@@ -510,12 +542,15 @@ fn clear_test_worlds(saves: &Path, real: &Path, copied: Option<&str>) -> Result<
     for name in folders_in(saves)? {
         let world = saves.join(&name);
         if copied == Some(name.as_str()) {
-            fs::remove_dir_all(world).map_err(in_use)?;
-        } else if discard(&world).is_err() {
+            remove(&world)?;
+            continue;
+        }
+        step()?;
+        if discard(&world).is_err() {
             let mut names = (1..).map(|n| real.join(format!("{name} (test {n})")));
             let free = names.find(|path| !path.exists());
             let free: PathBuf = free.unwrap_or_else(|| real.join(&name));
-            fs::rename(world, free).map_err(in_use)?;
+            shift(&world, &free)?;
         }
     }
     Ok(())
@@ -523,14 +558,62 @@ fn clear_test_worlds(saves: &Path, real: &Path, copied: Option<&str>) -> Result<
 
 fn remove(folder: &Path) -> Result<()> {
     if folder.exists() {
-        fs::remove_dir_all(folder)?;
+        step()?;
+        fs::remove_dir_all(folder).map_err(in_use)?;
     }
     Ok(())
 }
+
+fn shift(from: &Path, to: &Path) -> Result<()> {
+    step()?;
+    fs::rename(from, to).map_err(in_use)
+}
+
+fn copy_folder(from: &Path, to: &Path) -> Result<()> {
+    step()?;
+    fs::create_dir_all(to)?;
+    step()?;
+    copy(from, to)
+}
+
+/// Comes before everything that changes files. Tests stop the app here.
+#[cfg(not(test))]
+fn step() -> Result<()> {
+    Ok(())
+}
+
+#[cfg(test)]
+pub(super) use stopping::step;
 
 fn in_use(_: std::io::Error) -> Error {
     Error::msg(
         "Some of the pack's files are in use. Close Minecraft and any window that shows the \
          pack's folder, then try again.",
     )
+}
+
+#[cfg(test)]
+pub(super) mod stopping {
+    use std::cell::Cell;
+
+    use crate::{Error, Result};
+
+    thread_local! {
+        static STEPS_LEFT: Cell<Option<usize>> = const { Cell::new(None) };
+    }
+
+    /// From this many steps on nothing works any more, as if the app was closed.
+    pub fn stop_after(steps: Option<usize>) {
+        STEPS_LEFT.set(steps);
+    }
+
+    pub fn step() -> Result<()> {
+        match STEPS_LEFT.get() {
+            Some(0) => Err(Error::msg("The app was stopped")),
+            left => {
+                STEPS_LEFT.set(left.map(|n| n - 1));
+                Ok(())
+            }
+        }
+    }
 }

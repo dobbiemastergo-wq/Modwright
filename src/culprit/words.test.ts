@@ -17,6 +17,7 @@ const search = (some: Partial<Search>): Search => ({
   world: null,
   ready: true,
   ending: false,
+  switch_off: false,
   ...some,
 });
 

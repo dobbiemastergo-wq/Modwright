@@ -666,6 +666,64 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await until("the mods to be gone", () => modsIn(id).join() === before.join());
   });
 
+  await t.test("find the mod that breaks the pack, and get everything back", async () => {
+    // The last game crashed on Mod Menu, so that one goes off first.
+    const files = join(packs, id, "files");
+    const world = (name) => join(files, "saves", name, "region", "r.0.0.mca");
+    mkdirSync(join(files, "saves", "Farm", "region"), { recursive: true });
+    writeFileSync(join(files, "saves", "Farm", "level.dat"), "not a real one");
+    writeFileSync(world("Farm"), "cows");
+    const home = readFileSync(world("Home"), "utf8");
+    const before = modsIn(id);
+    const menu = before.find((name) => name.startsWith("modmenu"));
+
+    await page.getByRole("button", { name: /^In this pack/ }).click();
+    await button("Find the broken mod").click();
+    await page.getByLabel("Try it in").selectOption("Home");
+    await page.screenshot({ path: join(screenshots, "find-broken-mod.png") });
+    await button("Start").click();
+    await page.getByText("Try 1", { exact: true }).waitFor();
+    assert.deepEqual(modsIn(id), before.filter((name) => name !== menu));
+    assert.deepEqual(readdirSync(join(files, "saves")), ["Home"], "other worlds are put away");
+
+    // It is still going on after closing the app.
+    await close();
+    await open();
+    await button("Open pack").click();
+    await page.getByText("Try 1", { exact: true }).waitFor();
+    const { gameDir, lastUsed } = entries()[`modwright-${id}`];
+    await button("Play").click();
+    await until("the try to be handed over", () => {
+      return entries()[`modwright-${id}`].lastUsed !== lastUsed;
+    });
+
+    // The game is started from the official launcher, and nothing moves meanwhile.
+    game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir]);
+    await page.getByText("Playing", { exact: true }).waitFor();
+    await sleep(3000); // Its window opens a moment after the program starts.
+    writeFileSync(world("Home"), "holes");
+    await button("Yes, still broken").click();
+    await page.getByText("It is using this pack", { exact: false }).waitFor();
+    assert.equal(readFileSync(world("Home"), "utf8"), "holes");
+    await page.screenshot({ path: join(screenshots, "broken-mod-try.png"), fullPage: true });
+    await button("Stop").click();
+    await button("Play").waitFor();
+
+    await button("No, it's fine").click();
+    await page.getByRole("heading", { name: "Mod Menu breaks this pack" }).waitFor();
+    await page.screenshot({ path: join(screenshots, "broken-mod-found.png"), fullPage: true });
+    await button("Switch it off").click();
+    await page.getByText("Everything else is back as it was", { exact: false }).waitFor();
+    const expected = before.map((name) => (name === menu ? `${menu}.disabled` : name));
+    assert.deepEqual(modsIn(id), expected.sort());
+    assert.equal(readFileSync(world("Home"), "utf8"), home);
+    assert.equal(readFileSync(world("Farm"), "utf8"), "cows");
+
+    await page.getByRole("switch", { name: "Use Mod Menu", exact: true }).click();
+    await until("Mod Menu to be on", () => modsIn(id).join() === before.join());
+    rmSync(join(files, "saves", "Farm"), { recursive: true });
+  });
+
   await t.test("make a copy for another Minecraft version, and change that one back", async () => {
     const move = async (version) => {
       await button("Change version").click();
