@@ -82,7 +82,7 @@ pub async fn import(
     let (loader, loader_version) = Loader::ALL
         .into_iter()
         .find_map(|l| Some((l, index.dependencies.get(l.mrpack_key())?)))
-        .ok_or_else(|| Error::msg("This pack uses a mod loader Modwright doesn't know"))?;
+        .ok_or_else(|| Error::msg("This pack uses a mod loader Packyard doesn't know"))?;
     let loader_version = match loader {
         Loader::Forge => forge::build_number(minecraft, loader_version),
         _ => loader_version,
@@ -100,7 +100,7 @@ pub async fn import(
             .find(|u| api.may_download(u))
             .ok_or_else(|| {
                 Error::msg(format!(
-                    "{} would be downloaded from a site Modwright doesn't trust",
+                    "{} would be downloaded from a site Packyard doesn't trust",
                     entry.path
                 ))
             })?;
@@ -150,7 +150,7 @@ fn read_index(zip: &mut Archive, root: &str) -> Result<Index> {
     let index: Index = serde_json::from_slice(&text)?;
     if index.format_version != 1 || index.game != "minecraft" {
         return Err(Error::msg(
-            "This pack was made for a newer format than Modwright understands",
+            "This pack was made for a newer format than Packyard understands",
         ));
     }
     Ok(index)

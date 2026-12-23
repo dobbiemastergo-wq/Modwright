@@ -294,7 +294,7 @@ async fn exports_to_curseforge_only_what_may_be_shared() {
     );
     drop(zip);
 
-    // Modwright itself gets back what couldn't be put in.
+    // Packyard itself gets back what couldn't be put in.
     let Imported { pack, missing, .. } = w.open(&out).await.unwrap();
     assert_eq!(titles(&pack), ["FREE", "CLOSED"]);
     assert_eq!((missing[0].project, missing[0].file), (Some(7), Some(70)));

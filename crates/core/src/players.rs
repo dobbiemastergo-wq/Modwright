@@ -68,7 +68,7 @@ impl Players {
     pub fn new() -> Result<Self> {
         Ok(Self {
             http: Client::builder()
-                .user_agent(concat!("Modwright/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("Packyard/", env!("CARGO_PKG_VERSION")))
                 .timeout(Duration::from_secs(20))
                 .build()?,
             names: "https://api.minecraftservices.com/minecraft/profile/lookup/name".into(),

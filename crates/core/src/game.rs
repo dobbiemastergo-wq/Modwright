@@ -119,10 +119,10 @@ mod tests {
         let id = "6f1c1f0e-0f43-4b4c-9d3b-1f1f6a1f0a11";
         let pack = |path: String| pack_of(Path::new(&path));
         assert_eq!(
-            pack(format!("/home/me/Modwright/packs/{id}/files")).as_deref(),
+            pack(format!("/home/me/Packyard/packs/{id}/files")).as_deref(),
             Some(id)
         );
-        assert_eq!(pack(format!("/home/me/Modwright/packs/{id}")), None);
+        assert_eq!(pack(format!("/home/me/Packyard/packs/{id}")), None);
         assert_eq!(pack(format!("/elsewhere/{id}/files")), None);
         assert_eq!(pack("/home/me/packs/mine/files".into()), None);
         assert_eq!(pack("files".into()), None);

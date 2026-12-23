@@ -34,6 +34,15 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Look for the old name in what players see
+        shell: bash
+        run: |
+          # Branches from before the rename can still bring it back.
+          if git grep -n Modwright -- src src-tauri crates index.html ':!src-tauri/installer.nsh' \
+            | grep -vE 'dobbiemastergo-wq/Modwright|join\("Modwright"\)|used to be called Modwright'; then
+            echo "::error::The app is called Packyard now."
+            exit 1
+          fi
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -42,7 +51,7 @@ jobs:
       - run: npx tauri build
       - uses: actions/upload-artifact@v4
         with:
-          name: Modwright-installer
+          name: Packyard-installer
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
       # Saved before the last test, so a failure there doesn't make the next

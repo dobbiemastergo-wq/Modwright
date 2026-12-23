@@ -9,7 +9,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::{Dependency, Error, Loader, PackFile, Result};
 
-const USER_AGENT: &str = concat!("Modwright/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("Packyard/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
 pub(crate) const PAGE_SIZE: u32 = 20;
 /// Modrinth takes lists of ids in the web address, which can only be so long.
@@ -395,7 +395,7 @@ impl Api {
     pub async fn download(&self, file: &PackFile, to: &Path) -> Result<()> {
         if !self.may_download(&file.url) {
             return Err(Error::msg(format!(
-                "{} would be downloaded from a site Modwright doesn't trust",
+                "{} would be downloaded from a site Packyard doesn't trust",
                 file.title
             )));
         }

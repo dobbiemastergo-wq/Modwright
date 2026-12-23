@@ -5,7 +5,7 @@ import { Dialog } from "./ui";
 
 const CHECK_EVERY = 6 * 60 * 60 * 1000;
 
-/** A button that appears once a newer Modwright is downloaded and ready to install. */
+/** A button that appears once a newer Packyard is downloaded and ready to install. */
 export function AppUpdate({ onError }: { onError: (error: unknown) => void }) {
   const [found, setFound] = useState<Awaited<ReturnType<typeof api.findAppUpdate>>>(null);
   const [asking, setAsking] = useState(false);
@@ -39,15 +39,15 @@ export function AppUpdate({ onError }: { onError: (error: unknown) => void }) {
     <>
       <button className="app-update" onClick={() => setAsking(true)}>
         <Glyph name="import" />
-        Update Modwright
+        Update Packyard
       </button>
       {asking && (
         <Dialog
-          title={`Modwright ${found.version} is ready`}
+          title={`Packyard ${found.version} is ready`}
           onClose={() => !installing && setAsking(false)}
         >
           {found.notes && <p className="release-notes">{found.notes}</p>}
-          <p>Modwright closes for a moment and opens again. Your packs stay as they are.</p>
+          <p>Packyard closes for a moment and opens again. Your packs stay as they are.</p>
           <div className="buttons">
             <button disabled={installing} onClick={() => setAsking(false)}>
               Later

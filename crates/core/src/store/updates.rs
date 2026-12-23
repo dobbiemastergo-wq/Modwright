@@ -64,7 +64,7 @@ pub struct UpdateReport {
     pub updates: Vec<Update>,
     /// Broken rules in the pack as it is now, which no update is to blame for.
     pub already_broken: Vec<String>,
-    /// Mods that Modwright can't update.
+    /// Mods that Packyard can't update.
     pub unchecked: Vec<Unchecked>,
 }
 
@@ -209,7 +209,7 @@ fn is_mod(file: &PackFile) -> bool {
     file.path.starts_with("mods/")
 }
 
-/// The mods that are exactly as Modwright put them there.
+/// The mods that are exactly as Packyard put them there.
 fn updatable<'a>(pack: &'a Pack, game: &Path) -> Result<(Vec<&'a PackFile>, Vec<Unchecked>)> {
     let (mut files, mut unchecked) = (Vec::new(), Vec::new());
     for file in pack.files.iter().filter(|f| is_mod(f)) {
@@ -371,7 +371,7 @@ fn to_download(candidates: &[Candidate]) -> Vec<PackFile> {
 /// A plan with the rules of all files involved, to try out selections with.
 struct Check<'a> {
     plan: &'a Plan,
-    /// The mods folder as it is now, including files Modwright didn't put there.
+    /// The mods folder as it is now, including files Packyard didn't put there.
     now: Vec<Installed>,
     /// Rules of new files by their hash.
     new: HashMap<&'a str, Option<Arc<Vec<Mod>>>>,
@@ -536,7 +536,7 @@ impl<'a> Check<'a> {
                 }
                 if c.file.as_ref().is_some_and(|f| self.has_no_rules(f)) {
                     reasons.push(
-                        "It doesn't say what it needs in a way Modwright can read, so it wasn't checked."
+                        "It doesn't say what it needs in a way Packyard can read, so it wasn't checked."
                             .into(),
                     );
                 }

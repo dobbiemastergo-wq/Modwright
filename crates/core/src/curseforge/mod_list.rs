@@ -32,7 +32,7 @@ pub enum Place {
         project: Option<u64>,
         file: Option<u64>,
     },
-    /// Written by Modwright for files it wasn't allowed to put in the pack.
+    /// Written by Packyard for files it wasn't allowed to put in the pack.
     Modrinth { version: String },
 }
 

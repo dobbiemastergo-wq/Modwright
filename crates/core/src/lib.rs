@@ -1,4 +1,4 @@
-//! Everything Modwright does that isn't user interface: storing packs and
+//! Everything Packyard does that isn't user interface: storing packs and
 //! skins, finding and downloading mods, updating them safely, and reading and
 //! writing pack files.
 
@@ -32,6 +32,7 @@ pub use game::{playing, stop};
 pub use handoff::{Launcher, open_launcher};
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
+pub use paths::data_folder;
 pub use players::{Players, WornSkin};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{

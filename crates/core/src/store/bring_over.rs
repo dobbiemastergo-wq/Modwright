@@ -29,7 +29,7 @@ impl Store {
         let (found, source) = app.pack(folder)?;
         let loader = found.loader.ok_or_else(|| {
             Error::msg(format!(
-                "{} has no mod loader that Modwright knows",
+                "{} has no mod loader that Packyard knows",
                 found.name
             ))
         })?;

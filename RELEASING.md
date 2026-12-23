@@ -1,10 +1,10 @@
-# Releasing Modwright
+# Releasing Packyard
 
-Installed copies of Modwright look at the newest release here on GitHub. When its version is higher than theirs, they download it and show an **Update Modwright** button.
+Installed copies of Packyard look at the newest release here on GitHub. When its version is higher than theirs, they download it and show an **Update Packyard** button.
 
 ## Once: make the signing key
 
-Modwright only installs updates signed with our key. **If the key is lost, installed copies can never update again**, and everyone has to download a new installer by hand. If someone else gets it, they can sign fake updates.
+Packyard only installs updates signed with our key. **If the key is lost, installed copies can never update again**, and everyone has to download a new installer by hand. If someone else gets it, they can sign fake updates.
 
 1. Open PowerShell on Windows and paste this line. It makes the key, puts it on your clipboard and opens the right page on GitHub.
 

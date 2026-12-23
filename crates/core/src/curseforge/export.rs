@@ -66,7 +66,7 @@ pub async fn export(
         } else {
             left_out.push(file.title.clone());
         }
-        // Modwright reads this again when it imports the pack.
+        // Packyard reads this again when it imports the pack.
         item(
             &format!("https://modrinth.com/version/{}", version.id),
             &file.title,

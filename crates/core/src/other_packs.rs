@@ -63,7 +63,7 @@ pub async fn import_prism(
     ]
     .into_iter()
     .find_map(|(loader, uid)| Some((loader, version(uid)?)))
-    .ok_or_else(|| Error::msg("This pack has no mod loader that Modwright knows"))?;
+    .ok_or_else(|| Error::msg("This pack has no mod loader that Packyard knows"))?;
     let config = zip
         .read(&format!("{root}instance.cfg"))?
         .unwrap_or_default();
@@ -230,7 +230,7 @@ async fn work_out(api: &Api, game: &Path) -> Result<(String, Loader, String)> {
         }
     }
     Err(Error::msg(
-        "Modwright can't tell which Minecraft version these mods are for. Make a new pack with \
+        "Packyard can't tell which Minecraft version these mods are for. Make a new pack with \
          the right version and add the mods there.",
     ))
 }

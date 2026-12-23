@@ -1,4 +1,4 @@
-# Makes the key that Modwright's updates are signed with, and helps put it on GitHub.
+# Makes the key that Packyard's updates are signed with, and helps put it on GitHub.
 # Run it once. RELEASING.md explains what the key is for.
 
 $ErrorActionPreference = 'Stop'

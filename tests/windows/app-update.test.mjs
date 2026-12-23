@@ -1,11 +1,12 @@
-// Installs an old Modwright and updates it to a new one the way a player would.
-// .github/workflows/app-update.yml builds both, and this serves the new one.
+// Installs the app from when it was called Modwright, and updates it to Packyard
+// and then to a newer Packyard the way a player would.
+// .github/workflows/app-update.yml builds all three, and this serves the new ones.
 //
-// It installs Modwright, so it only runs on a build machine.
+// It installs Packyard, so it only runs on a build machine.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -17,13 +18,16 @@ assert.ok(process.env.CI, "This test changes the PC it runs on. Run it on a buil
 
 const PORT = 9333;
 const POLICY = "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
-const NEW = process.env.NEW;
-const exe = join(process.env.LOCALAPPDATA, "Modwright", "modwright.exe");
+const { RENAMED, NEW, LOCALAPPDATA, APPDATA } = process.env;
+const IDENTIFIER = "io.github.dobbiemastergo-wq.";
+const UNINSTALL = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
+const oldExe = join(LOCALAPPDATA, "Modwright", "modwright.exe");
+const exe = join(LOCALAPPDATA, "Packyard", "packyard.exe");
 const keepsake = join(homedir(), "Modwright", "packs", "keepsake.txt");
-const served = "target/release/bundle/nsis";
 const screenshots = "test-screenshots";
 
 let app, browser, page;
+let served = "renamed";
 let tamper = true;
 let downloads = 0;
 
@@ -48,11 +52,36 @@ async function until(what, check, seconds = 60) {
 const powershell = (command) =>
   execFileSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" }).trim();
 const installedVersion = () => powershell(`(Get-Item '${exe}').VersionInfo.ProductVersion`);
-const running = () =>
-  powershell("@(Get-Process modwright -ErrorAction SilentlyContinue).Id -join ','");
-const updateButton = () => page.getByRole("button", { name: "Update Modwright", exact: true });
+const running = (name = "packyard") =>
+  powershell(`@(Get-Process ${name} -ErrorAction SilentlyContinue).Id -join ','`);
+const updateButton = () => page.getByRole("button", { name: "Update Packyard", exact: true });
 
-async function open() {
+function install(folder) {
+  const setup = readdirSync(folder).find((name) => name.endsWith("-setup.exe"));
+  execFileSync(join(folder, setup), ["/S"]);
+}
+
+/** Whether Windows lists the app, and has shortcuts to it. */
+function traces(name) {
+  const desktop = powershell("[Environment]::GetFolderPath('Desktop')");
+  const startMenu = join(APPDATA, "Microsoft", "Windows", "Start Menu", "Programs");
+  return {
+    listed: powershell(`Test-Path 'HKCU:\\${UNINSTALL}${name}'`),
+    folder: existsSync(join(LOCALAPPDATA, name)),
+    startMenu: existsSync(join(startMenu, `${name}.lnk`)),
+    desktop: existsSync(join(desktop, `${name}.lnk`)),
+  };
+}
+
+const EVERYWHERE = { listed: "True", folder: true, startMenu: true, desktop: true };
+const NOWHERE = { listed: "False", folder: false, startMenu: false, desktop: false };
+
+function onlyPackyard() {
+  assert.deepEqual(traces("Packyard"), EVERYWHERE);
+  assert.deepEqual(traces("Modwright"), NOWHERE);
+}
+
+async function open(exe) {
   app = spawn(exe, { stdio: "ignore" });
   await connect();
 }
@@ -70,60 +99,97 @@ before(async () => {
   mkdirSync(join(keepsake, ".."), { recursive: true });
   writeFileSync(keepsake, "still here");
   await new Promise((resolve) => server.listen(9444, "127.0.0.1", resolve));
-  const setup = readdirSync("old").find((name) => name.endsWith("-setup.exe"));
-  execFileSync(join("old", setup), ["/S"]);
-  assert.notEqual(installedVersion(), NEW);
+  install("modwright");
+  assert.deepEqual(traces("Modwright"), EVERYWHERE);
   // Lets the test control the window. Build machines run everything as an
   // administrator, and then WebView2 ignores the environment variable for this.
-  execFileSync("reg", [
-    ...["add", POLICY, "/v", "modwright.exe", "/f"],
-    ...["/d", `--remote-debugging-port=${PORT}`],
-  ]);
+  for (const name of ["modwright.exe", "packyard.exe"]) {
+    execFileSync("reg", [
+      ...["add", POLICY, "/v", name, "/f"],
+      ...["/d", `--remote-debugging-port=${PORT}`],
+    ]);
+  }
 });
 
 after(async () => {
   await page?.screenshot({ path: join(screenshots, "update-end.png") }).catch(() => {});
   await browser?.close().catch(() => {});
-  powershell("Get-Process modwright -ErrorAction SilentlyContinue | Stop-Process -Force");
-  execFileSync("reg", ["delete", POLICY, "/v", "modwright.exe", "/f"]);
+  powershell("Get-Process modwright, packyard -ErrorAction SilentlyContinue | Stop-Process -Force");
+  for (const name of ["modwright.exe", "packyard.exe"]) {
+    execFileSync("reg", ["delete", POLICY, "/v", name, "/f"]);
+  }
   server.closeAllConnections();
   server.close();
 });
 
-test("Modwright updates itself", async (t) => {
+/** Clicks through the update to `version`, and waits for the app to open again. */
+async function update(version) {
+  await updateButton().click();
+  await page.getByText(`Packyard ${version} is ready`).waitFor();
+  await page.getByText("Made for the update test.").waitFor();
+  await page.screenshot({ path: join(screenshots, `update-ready-${version}.png`) });
+  const old = String(app.pid);
+  await page.getByRole("button", { name: "Restart and update", exact: true }).click();
+  await until("the new version", () => existsSync(exe) && installedVersion() === version, 90);
+  const id = await until("the app to open again", () => {
+    const now = running();
+    return now && now !== old && now;
+  });
+  await browser.close();
+  await connect();
+  await page.getByRole("button", { name: "New pack", exact: true }).waitFor();
+  await sleep(3000);
+  assert.equal(running(), id, "the new version stays open");
+  assert.equal(await updateButton().count(), 0, "there is nothing newer");
+}
+
+async function close(name) {
+  await browser.close();
+  powershell(`Get-Process ${name} -ErrorAction SilentlyContinue | Stop-Process -Force`);
+  await until("the app to close", () => !running(name));
+}
+
+test("Modwright becomes Packyard, and Packyard updates itself", async (t) => {
+  await t.test("take Modwright's place when installed by hand", async () => {
+    install("renamed");
+    onlyPackyard();
+    execFileSync(join(exe, "..", "uninstall.exe"), ["/S"]);
+    await until("the uninstall", () => traces("Packyard").listed === "False");
+    await until("the files to go", () => !existsSync(join(exe, "..")));
+    assert.deepEqual(traces("Packyard"), NOWHERE);
+    install("modwright");
+  });
+
   await t.test("refuse an installer that was changed after signing", async () => {
-    await open();
+    await open(oldExe);
     await until("the download", () => downloads === 1);
     await sleep(3000);
     assert.equal(await updateButton().count(), 0);
-    await browser.close();
-    app.kill();
-    await until("the app to close", () => !running());
+    // Something that the window should still know under the new name.
+    await page.evaluate(() => localStorage.setItem("update-test", "remembered"));
+    await sleep(2000);
+    await close("modwright");
     tamper = false;
   });
 
-  await t.test("offer the new version", async () => {
-    await open();
-    await updateButton().click();
-    await page.getByText(`Modwright ${NEW} is ready`).waitFor();
-    await page.getByText("Made for the update test.").waitFor();
-    await page.screenshot({ path: join(screenshots, "update-ready.png") });
+  await t.test("take Modwright's place as an update", async () => {
+    await open(oldExe);
+    await update(RENAMED);
+    onlyPackyard();
+    assert.equal(running("modwright"), "");
+    assert.ok(!existsSync(join(LOCALAPPDATA, `${IDENTIFIER}modwright`)));
+    const known = await page.evaluate(() => localStorage.getItem("update-test"));
+    assert.equal(known, "remembered");
   });
 
-  await t.test("install it, open again and keep the packs", async () => {
-    const old = String(app.pid);
-    await page.getByRole("button", { name: "Restart and update", exact: true }).click();
-    await until("the new version", () => installedVersion() === NEW, 90);
-    const id = await until("the app to open again", () => {
-      const now = running();
-      return now && now !== old && now;
-    });
-    await browser.close();
-    await connect();
-    await page.getByRole("button", { name: "New pack", exact: true }).waitFor();
-    await sleep(3000);
-    assert.equal(running(), id, "the new version stays open");
-    assert.equal(await updateButton().count(), 0, "there is nothing newer");
+  await t.test("update Packyard to a newer version", async () => {
+    await close("packyard");
+    served = "target/release/bundle/nsis";
+    await open(exe);
+    await update(NEW);
+    onlyPackyard();
     assert.equal(readFileSync(keepsake, "utf8"), "still here");
+    assert.deepEqual(readdirSync(join(homedir(), "Modwright")).sort(), ["packs", "skins"]);
+    assert.ok(!existsSync(join(homedir(), "Packyard")), "the packs stay in one place");
   });
 });

@@ -89,8 +89,8 @@ export const addMod = (id: string, project: string, onStep: (step: Step) => void
     progress: reporting(onStep),
   });
 export const removeFile = (id: string, path: string) => invoke<Pack>("remove_file", { id, path });
-/** Looks for a newer Modwright and downloads it. */
+/** Looks for a newer Packyard and downloads it. */
 export const findAppUpdate = () =>
   invoke<{ version: string; notes: string | null } | null>("find_app_update");
-/** Closes Modwright and opens the new version. Only returns if that failed. */
+/** Closes Packyard and opens the new version. Only returns if that failed. */
 export const installAppUpdate = () => invoke<void>("install_app_update");

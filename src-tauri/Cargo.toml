@@ -1,5 +1,5 @@
 [package]
-name = "modwright"
+name = "packyard"
 description = "A Minecraft: Java Edition launcher that makes modpacks easy to build and safe to update"
 version.workspace = true
 edition.workspace = true

@@ -1,4 +1,4 @@
-//! Playing through the official Minecraft Launcher. Modwright adds each pack to
+//! Playing through the official Minecraft Launcher. Packyard adds each pack to
 //! it as an installation with its own game folder, the same way the Fabric and
 //! NeoForge installers do, so the player only ever signs in there.
 
@@ -156,7 +156,7 @@ impl Launcher {
         let version_file = self.folder.join("versions").join(&id);
         let version_file = version_file.join(format!("{id}.json"));
         // The installer writes this file early on, so a marker of our own says
-        // whether it got to the end.
+        // whether it got to the end. It has the app's old name.
         let marker = version_file.with_file_name("modwright-installed");
         if version_file.is_file() && marker.is_file() {
             return Ok(id);
@@ -169,7 +169,7 @@ impl Launcher {
             ))
         })?;
 
-        let temp = std::env::temp_dir().join(format!("modwright-{}", uuid::Uuid::new_v4()));
+        let temp = std::env::temp_dir().join(format!("packyard-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&temp)?;
         let result = async {
             let jar = temp.join("neoforge-installer.jar");
@@ -240,6 +240,8 @@ fn is_running() -> bool {
     })
 }
 
+/// Still the app's old name: with another one, packs that players already have in
+/// the launcher would show up twice.
 fn key(pack_id: &str) -> String {
     format!("modwright-{pack_id}")
 }
@@ -290,8 +292,8 @@ fn edit(list: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Result<()>
         name.push(suffix);
         PathBuf::from(name)
     };
-    fs::write(beside(".modwright-backup"), &text)?;
-    let temp = beside(".modwright-tmp");
+    fs::write(beside(".packyard-backup"), &text)?;
+    let temp = beside(".packyard-tmp");
     fs::write(&temp, serde_json::to_vec_pretty(&root)?)?;
     Ok(fs::rename(temp, list)?)
 }

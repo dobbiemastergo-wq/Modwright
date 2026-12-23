@@ -24,7 +24,7 @@ pub struct AppPack {
     pub folder: String,
     pub name: String,
     pub minecraft: String,
-    /// Nothing if it is plain Minecraft, or uses a loader Modwright doesn't know.
+    /// Nothing if it is plain Minecraft, or uses a loader Packyard doesn't know.
     pub loader: Option<Loader>,
     #[serde(skip)]
     pub loader_version: Option<String>,
