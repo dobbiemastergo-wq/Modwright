@@ -12,8 +12,8 @@ use walkdir::WalkDir;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
-    Api, Error, Loader, Pack, PackFile, Progress, Result, api::hash_file, paths::safe_relative,
-    store::download_all,
+    Api, Error, Loader, Pack, PackFile, Progress, Result, api::hash_file, loaders::forge,
+    paths::safe_relative, store::download_all,
 };
 
 const INDEX: &str = "modrinth.index.json";
@@ -22,7 +22,7 @@ const MAX_INDEX_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_OVERRIDE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// What to include when sharing a pack. Worlds, screenshots, logs and personal
 /// settings stay on the player's PC.
-const SHARED_FOLDERS: [&str; 8] = [
+pub(crate) const SHARED_FOLDERS: [&str; 8] = [
     "mods",
     "config",
     "defaultconfigs",
@@ -88,6 +88,10 @@ pub async fn import(
         .into_iter()
         .find_map(|l| Some((l, index.dependencies.get(l.mrpack_key())?)))
         .ok_or_else(|| Error::msg("This pack uses a mod loader Modwright doesn't know"))?;
+    let loader_version = match loader {
+        Loader::Forge => forge::build_number(minecraft, loader_version),
+        _ => loader_version,
+    };
 
     let mut files = Vec::new();
     for entry in index.files {
@@ -139,7 +143,7 @@ pub async fn import(
         version: index.version_id,
         minecraft: minecraft.clone(),
         loader,
-        loader_version: loader_version.clone(),
+        loader_version: loader_version.to_owned(),
         files,
     })
 }

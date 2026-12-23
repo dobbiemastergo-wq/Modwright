@@ -56,7 +56,7 @@ export interface Step {
   total: number;
 }
 
-function reporting(onStep: (step: Step) => void) {
+export function reporting(onStep: (step: Step) => void) {
   const channel = new Channel<Step>();
   channel.onmessage = onStep;
   return channel;

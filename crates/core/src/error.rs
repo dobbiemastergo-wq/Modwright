@@ -23,6 +23,11 @@ impl Error {
     pub fn msg(text: impl Into<String>) -> Self {
         Self::Message(text.into())
     }
+
+    /// Whether the server answered that what was asked for doesn't exist.
+    pub(crate) fn is_not_found(&self) -> bool {
+        matches!(self, Self::Network(e) if e.status() == Some(reqwest::StatusCode::NOT_FOUND))
+    }
 }
 
 impl Serialize for Error {
