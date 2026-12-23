@@ -121,6 +121,29 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.screenshot({ path: join(screenshots, "pack.png") });
   });
 
+  await t.test("remove a mod in the search results, and add it again", async () => {
+    const before = modsIn(id);
+    await button("Remove Mod Menu").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await button("Add Mod Menu").waitFor();
+    assert.deepEqual(modsIn(id), before.filter((name) => !name.startsWith("modmenu")));
+
+    // Adding a mod must not move the list, not even for a moment.
+    await page.evaluate(() => {
+      const list = document.querySelector(".list");
+      const tops = (window.listTops = new Set());
+      const look = () => {
+        tops.add(list.getBoundingClientRect().top + window.scrollY);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await button("Add Mod Menu").click();
+    await button("Remove Mod Menu").waitFor();
+    assert.equal(await page.evaluate(() => window.listTops.size), 1);
+    assert.deepEqual(modsIn(id), before);
+  });
+
   await t.test("export the pack, import it as a friend would, and delete that one", async () => {
     const file = join(shared, "First pack.mrpack");
     await button("Export").click();
