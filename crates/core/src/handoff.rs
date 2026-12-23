@@ -10,7 +10,7 @@ use std::{
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Map, Value, json};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::{ProcessesToUpdate, System};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use walkdir::WalkDir;
 
@@ -224,17 +224,6 @@ fn is_running() -> bool {
             .iter()
             .any(|l| l.eq_ignore_ascii_case(&name))
     })
-}
-
-/// Whether Minecraft is open with this game folder.
-pub fn is_playing(game: &Path) -> bool {
-    let Ok(mut system) = System::new() else {
-        return false;
-    };
-    let with_arguments = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
-    system.refresh_processes_specifics(ProcessesToUpdate::All, true, with_arguments);
-    let mut processes = system.processes().values();
-    processes.any(|p| p.cmd().iter().any(|argument| argument == game.as_os_str()))
 }
 
 fn key(pack_id: &str) -> String {

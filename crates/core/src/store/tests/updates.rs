@@ -318,6 +318,7 @@ async fn adds_what_a_new_version_needs() {
     let applied = s.apply(&pack, &["mods/a-1.jar"]).unwrap();
     assert_eq!(s.mods(&pack), ["a-2.jar", "b-1.jar", "c-1.jar"]);
     assert!(applied.pack.files.last().unwrap().automatic);
+    assert_eq!(applied.backup.reason, "Before updating A");
     let backup = applied.backup.id;
     s.w.store.restore(&pack.id, &backup, false).unwrap();
     assert_eq!(s.mods(&pack), ["a-1.jar", "c-1.jar"]);

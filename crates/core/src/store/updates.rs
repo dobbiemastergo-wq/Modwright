@@ -153,10 +153,10 @@ impl Store {
         }
 
         let (pack, changes, added) = check.outcome(&chosen);
-        let count = changes.iter().filter(|c| c.from.is_some()).count();
-        let reason = match &changes[..] {
+        let updated: Vec<&Change> = changes.iter().filter(|c| c.from.is_some()).collect();
+        let reason = match &updated[..] {
             [only] => format!("Before updating {}", only.title),
-            _ => format!("Before updating {count} mods"),
+            all => format!("Before {} updates", all.len()),
         };
         let mut swap = Swap::begin(&folder)?;
         let mods = swap.stage(MODS)?;

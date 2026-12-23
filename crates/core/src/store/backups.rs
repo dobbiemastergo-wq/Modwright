@@ -15,7 +15,7 @@ use uuid::Uuid;
 use walkdir::WalkDir;
 
 use super::{Store, TEMP_PREFIX, read_pack, write_pack};
-use crate::{Error, Pack, Result, handoff::is_playing, mrpack::SHARED_FOLDERS};
+use crate::{Error, Pack, Result, game::playing, mrpack::SHARED_FOLDERS};
 
 const BACKUPS: &str = "backups";
 const INFO: &str = "backup.json";
@@ -104,7 +104,7 @@ impl Store {
     /// The pack's folder, once it is certain that it can be changed.
     pub(super) fn ready(&self, id: &str) -> Result<PathBuf> {
         let folder = self.folder(id)?;
-        if is_playing(&folder.join("files")) {
+        if playing().iter().any(|p| p == id) {
             return Err(Error::msg("Close Minecraft first. It is using this pack."));
         }
         recover(&folder)?;

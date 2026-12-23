@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -106,6 +106,56 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Stop").click();
     await button("Play").waitFor();
     assert.equal(await closed, 0, "the game closed by itself and wasn't killed");
+  });
+
+  await t.test("update an old mod, see a crash, and undo it", async () => {
+    // Swaps Mod Menu for the first version that was made for this Minecraft.
+    const query = new URLSearchParams({ loaders: '["fabric"]', game_versions: '["1.21.1"]' });
+    const answer = await fetch(`https://api.modrinth.com/v2/project/modmenu/version?${query}`);
+    const old = (await answer.json()).at(-1);
+    const file = old.files.find((f) => f.primary) ?? old.files[0];
+    const folder = join(packs, id);
+    const mods = join(folder, "files", "mods");
+    const saved = JSON.parse(readFileSync(join(folder, "pack.json"), "utf8"));
+    const entry = saved.files.find((f) => f.title === "Mod Menu");
+    const newest = entry.path.replace("mods/", "");
+    rmSync(join(mods, newest));
+    const jar = await fetch(file.url);
+    writeFileSync(join(mods, file.filename), Buffer.from(await jar.arrayBuffer()));
+    Object.assign(entry, {
+      path: `mods/${file.filename}`,
+      version_number: old.version_number,
+      version_id: old.id,
+      url: file.url,
+      sha1: file.hashes.sha1,
+      sha512: file.hashes.sha512,
+      size: file.size,
+      dependencies: old.dependencies,
+    });
+    writeFileSync(join(folder, "pack.json"), JSON.stringify(saved));
+
+    await button("Updates").click();
+    await button("Check for updates").click();
+    await page.getByLabel("Update Mod Menu").check();
+    await page.screenshot({ path: join(screenshots, "updates.png") });
+    await page.getByRole("button", { name: /^Update \d+ selected$/ }).click();
+    await page.getByText("Before updating Mod Menu").waitFor();
+    assert.ok(existsSync(join(mods, newest)));
+    assert.ok(!existsSync(join(mods, file.filename)));
+
+    mkdirSync(join(folder, "files", "logs"), { recursive: true });
+    writeFileSync(
+      join(folder, "files", "logs", "latest.log"),
+      "Could not execute entrypoint stage 'client' due to errors, provided by 'modmenu' at 'x'!",
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByText("The most likely cause is Mod Menu").waitFor();
+    await page.screenshot({ path: join(screenshots, "crash.png") });
+    await button("Undo that update").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Go back" }).click();
+    await page.getByText("Before going back to a backup").waitFor();
+    assert.ok(existsSync(join(mods, file.filename)));
+    assert.ok(!existsSync(join(mods, newest)));
   });
 
   await t.test("uninstall, and keep the packs", async () => {

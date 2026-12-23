@@ -14,7 +14,7 @@ use super::{Snapshot, Store, read_pack};
 use crate::{
     Pack, Result,
     crash::{Clue, Ending, classes, clues, core_of, ending, reached_menu, summary},
-    handoff::is_playing,
+    game::playing,
     jar,
     paths::safe_relative,
 };
@@ -88,7 +88,7 @@ impl Store {
         run.reached_menu = reached_menu(&log);
         run.state = match ending(&log) {
             Ending::Crashed => RunState::Crashed,
-            _ if is_playing(&game) => RunState::Playing,
+            _ if playing().iter().any(|p| p == id) => RunState::Playing,
             Ending::Started => RunState::Fine,
             Ending::Unclear => RunState::Unclear,
         };
