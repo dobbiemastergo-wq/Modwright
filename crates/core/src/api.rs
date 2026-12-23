@@ -7,7 +7,7 @@ use sha1::Sha1;
 use sha2::{Digest, Sha512};
 use tokio::io::AsyncWriteExt;
 
-use crate::{Dependency, Error, Loader, PackFile, Result};
+use crate::{Dependency, Error, Kind, Loader, PackFile, Result};
 
 const USER_AGENT: &str = concat!("Modwright/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
@@ -81,7 +81,7 @@ pub struct Project {
     pub icon_url: Option<String>,
     #[serde(default)]
     pub slug: Option<String>,
-    /// `mod`, `resourcepack`, `shader` or `datapack`.
+    /// `datapack`, or see [`Kind::project_type`].
     #[serde(default)]
     pub project_type: String,
     #[serde(default)]
@@ -124,12 +124,10 @@ pub struct Hashes {
 }
 
 impl Version {
-    pub fn runs_on(&self, minecraft: &str, loader: Loader) -> bool {
+    /// Whether it is for this Minecraft version and has one of these loader tags.
+    pub fn fits(&self, minecraft: &str, tags: &[&str]) -> bool {
         self.game_versions.iter().any(|v| v == minecraft)
-            && self
-                .loaders
-                .iter()
-                .any(|l| loader.accepted_tags().contains(&l.as_str()))
+            && self.loaders.iter().any(|l| tags.contains(&l.as_str()))
     }
 
     pub fn main_file(&self) -> Option<&VersionFile> {
@@ -210,20 +208,21 @@ impl Api {
             .collect())
     }
 
-    pub async fn search_mods(
+    pub async fn search(
         &self,
+        kind: Kind,
         text: &str,
         minecraft: &str,
         loader: Loader,
         offset: u32,
     ) -> Result<SearchPage> {
-        let loaders: Vec<String> = loader
-            .accepted_tags()
+        let loaders: Vec<String> = kind
+            .accepted_tags(loader)
             .iter()
             .map(|tag| format!("categories:{tag}"))
             .collect();
         let facets = serde_json::json!([
-            ["project_type:mod"],
+            [format!("project_type:{}", kind.project_type())],
             [format!("versions:{minecraft}")],
             loaders,
         ]);
@@ -239,24 +238,24 @@ impl Api {
         .await
     }
 
-    /// The best version of a mod for a pack: the newest full release, or the
+    /// The best version of a project for a pack: the newest full release, or the
     /// newest test version if there is no full release.
     pub async fn best_version(
         &self,
         project: &str,
         minecraft: &str,
-        loader: Loader,
+        tags: &[&str],
     ) -> Result<Option<Version>> {
         let mut versions: Vec<Version> = self
             .get(
                 self.modrinth(&format!("/project/{project}/version")),
                 &[
-                    ("loaders", serde_json::to_string(loader.accepted_tags())?),
+                    ("loaders", serde_json::to_string(tags)?),
                     ("game_versions", serde_json::to_string(&[minecraft])?),
                 ],
             )
             .await?;
-        versions.retain(|v| v.runs_on(minecraft, loader));
+        versions.retain(|v| v.fits(minecraft, tags));
         // Dates are ISO 8601 in UTC, so they sort correctly as text.
         versions.sort_by(|a, b| {
             let release = |v: &Version| v.version_type == "release";
@@ -293,13 +292,13 @@ impl Api {
         &self,
         sha512: &[String],
         minecraft: &str,
-        loader: Loader,
+        tags: &[&str],
         only_releases: bool,
     ) -> Result<HashMap<String, Version>> {
         let mut body = serde_json::json!({
             "hashes": sha512,
             "algorithm": "sha512",
-            "loaders": loader.accepted_tags(),
+            "loaders": tags,
             "game_versions": [minecraft],
         });
         if only_releases {

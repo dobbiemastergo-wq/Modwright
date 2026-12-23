@@ -12,8 +12,9 @@ use wiremock::{
 };
 
 use super::*;
-use crate::{Endpoints, Launcher};
+use crate::{Endpoints, Kind, Launcher};
 
+mod adding;
 mod bring_over;
 mod importing;
 mod loaders;
@@ -119,7 +120,7 @@ impl World {
 
     async fn add(&self, pack: &Pack, project: &str) -> Result<AddOutcome> {
         self.store
-            .add_mod(&self.api, &pack.id, project, &quiet)
+            .add(&self.api, &pack.id, Kind::Mod, project, false, &quiet)
             .await
     }
 
@@ -228,7 +229,7 @@ async fn adds_everything_a_mod_needs() {
     };
     let outcome = w
         .store
-        .add_mod(&w.api, &pack.id, "a", &count)
+        .add(&w.api, &pack.id, Kind::Mod, "a", false, &count)
         .await
         .unwrap();
 
@@ -312,7 +313,7 @@ async fn prefers_releases_over_newer_betas() {
     .await;
     let best = w
         .api
-        .best_version("a", "1.21.1", Loader::Fabric)
+        .best_version("a", "1.21.1", &["fabric"])
         .await
         .unwrap();
     assert_eq!(best.unwrap().id, "a-v1");
@@ -334,7 +335,7 @@ async fn searches_for_the_packs_version_and_loader() {
         .mount(&w.server)
         .await;
     w.api
-        .search_mods("sodium", "1.21.1", Loader::Quilt, 0)
+        .search(Kind::Mod, "sodium", "1.21.1", Loader::Quilt, 0)
         .await
         .unwrap();
 }
@@ -511,14 +512,17 @@ async fn live_make_share_and_import_a_pack() {
     );
     for (loader, wanted) in [(Loader::Fabric, "Mod Menu"), (Loader::NeoForge, "Jade")] {
         let pack = store.create(&api, "Live", "1.21.1", loader).await.unwrap();
-        let page = api.search_mods(wanted, "1.21.1", loader, 0).await.unwrap();
+        let page = api
+            .search(Kind::Mod, wanted, "1.21.1", loader, 0)
+            .await
+            .unwrap();
         let hit = page
             .hits
             .iter()
             .find(|h| h.title.starts_with(wanted))
             .unwrap();
         let added = store
-            .add_mod(&api, &pack.id, &hit.project_id, &quiet)
+            .add(&api, &pack.id, Kind::Mod, &hit.project_id, false, &quiet)
             .await
             .unwrap();
         println!(

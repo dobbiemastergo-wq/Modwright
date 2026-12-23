@@ -87,8 +87,12 @@ pub async fn replacement(api: &Api, pack: &Pack, project: &str) -> Result<Option
     if pack.loader != Loader::Quilt || project != FABRIC_API {
         return Ok(None);
     }
-    api.best_version(QUILTED_FABRIC_API, &pack.minecraft, pack.loader)
-        .await
+    api.best_version(
+        QUILTED_FABRIC_API,
+        &pack.minecraft,
+        pack.loader.accepted_tags(),
+    )
+    .await
 }
 
 #[cfg(test)]

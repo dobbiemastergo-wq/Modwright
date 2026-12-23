@@ -169,3 +169,25 @@ async fn a_failed_install_leaves_nothing_behind() {
     assert!(w.store.list().unwrap().packs.is_empty());
     w.assert_tidy();
 }
+
+#[tokio::test]
+async fn leaves_out_what_is_switched_off() {
+    let w = World::new().await;
+    let a = w.release(A, "a", "a.jar").await;
+    let b = w.release(B, "b", "b.zip").await;
+    w.knows(&[&a, &b]).await;
+    w.titles(&["a", "b"]).await;
+    let pack = w.pack().await;
+    w.add(&pack, "a").await.unwrap();
+    fs::create_dir_all(w.file(&pack, "resourcepacks")).unwrap();
+    fs::write(w.file(&pack, "resourcepacks/b.zip"), "jar of b").unwrap();
+    let off = ["mods/a.jar".to_owned()];
+    w.store.switch(&pack.id, &off, false).unwrap();
+
+    let shared = w.store.share(&w.api, &pack.id).await.unwrap();
+    assert_eq!((shared.left_out.len(), shared.off), (0, 1));
+    let copy = w.store.install_shared(&w.api, &shared.code, &quiet).await;
+    let copy = copy.unwrap();
+    assert_eq!(copy.files.len(), 1);
+    assert_eq!(copy.files[0].path, "resourcepacks/b.zip");
+}

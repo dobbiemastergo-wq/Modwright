@@ -395,12 +395,12 @@ async fn live_install(tries: &[Try]) {
         println!("{} {} for {minecraft}", loader.name(), pack.loader_version);
         if let Some(wanted) = wanted {
             let page = api
-                .search_mods(wanted, &minecraft, loader, 0)
+                .search(Kind::Mod, wanted, &minecraft, loader, 0)
                 .await
                 .unwrap();
             let mut hits = page.hits.iter();
             let hit = hits.find(|h| h.title.starts_with(wanted)).unwrap();
-            let added = store.add_mod(&api, &pack.id, &hit.project_id, &quiet);
+            let added = store.add(&api, &pack.id, Kind::Mod, &hit.project_id, false, &quiet);
             let added = added.await.unwrap();
             println!("  added {} and {:?}", hit.title, added.also_added);
             let out = dir.path().join("live.mrpack");

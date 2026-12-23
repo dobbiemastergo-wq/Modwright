@@ -2,24 +2,17 @@ import { useEffect, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
 import { Cover } from "./Cover";
+import { neededBy } from "./contentApi";
 import { ExportPack } from "./ExportPack";
 import { FindMods } from "./FindMods";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
 import { MissingFiles } from "./MissingFiles";
+import { PackContents } from "./PackContents";
 import { PlayButton } from "./PlayButton";
 import { SharePack } from "./SharePack";
-import { Confirm, Icon } from "./ui";
+import { Confirm } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
-
-/** Files in the pack that say they can't work without this one. */
-function neededBy(pack: api.Pack, file: api.PackFile) {
-  const needs = (d: api.Dependency) =>
-    d.dependency_type === "required" &&
-    ((d.project_id !== null && d.project_id === file.project_id) ||
-      (d.version_id !== null && d.version_id === file.version_id));
-  return pack.files.filter((f) => f.path !== file.path && f.dependencies.some(needs));
-}
 
 export function PackPage(props: {
   pack: api.Pack;
@@ -103,7 +96,7 @@ export function PackPage(props: {
           In this pack ({pack.files.length})
         </button>
         <button aria-pressed={tab === "find"} onClick={() => setTab("find")}>
-          Find mods
+          Add more
         </button>
         <button aria-pressed={tab === "updates"} onClick={() => setTab("updates")}>
           Updates
@@ -120,31 +113,15 @@ export function PackPage(props: {
           onNotice={props.onNotice}
           onError={props.onError}
         />
-      ) : pack.files.length === 0 ? (
-        <div className="empty">
-          <h2>This pack is empty</h2>
-          <button className="primary" onClick={() => setTab("find")}>
-            Find mods
-          </button>
-        </div>
       ) : (
-        <ul className="list">
-          {pack.files.map((file) => (
-            <li key={file.path}>
-              <Icon url={file.icon_url} title={file.title} />
-              <div className="what">
-                <strong>{file.title}</strong>
-                <span>
-                  {file.version_number ?? file.path}
-                  {file.automatic && " · added because another mod needs it"}
-                </span>
-              </div>
-              <button aria-label={`Remove ${file.title}`} onClick={() => setRemoving(file)}>
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
+        <PackContents
+          pack={pack}
+          onChange={props.onChange}
+          onRemove={setRemoving}
+          onFind={() => setTab("find")}
+          onNotice={props.onNotice}
+          onError={props.onError}
+        />
       )}
 
       <GoBack updates={updates} />
@@ -155,7 +132,7 @@ export function PackPage(props: {
           text={
             dependents.length
               ? `${dependents.join(", ")} won't work without it.`
-              : "No other mod in this pack says it needs it."
+              : "Nothing else in this pack says it needs it."
           }
           action="Remove"
           onConfirm={() => void remove(removing)}
