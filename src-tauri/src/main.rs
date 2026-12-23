@@ -1,6 +1,8 @@
 // Don't open a console window next to the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_update;
+
 use modwright_core::{
     AddOutcome, Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, SearchPage, Store,
     open_launcher,
@@ -162,6 +164,8 @@ fn local(file: FilePath) -> Result<std::path::PathBuf> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(app_update::AppUpdate::default())
         .setup(|app| {
             // Not in AppData: Windows can redirect what Microsoft Store apps, such
             // as the official launcher, write there.
@@ -185,6 +189,8 @@ fn main() {
             remove_file,
             import_pack,
             export_pack,
+            app_update::find_app_update,
+            app_update::install_app_update,
         ])
         .run(tauri::generate_context!())
         .expect("Modwright couldn't start");

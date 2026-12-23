@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import * as api from "./api";
+import { AppUpdate } from "./AppUpdate";
 import { CreatePack } from "./CreatePack";
 import { Logo } from "./icons";
 import { Library } from "./Library";
@@ -77,6 +78,7 @@ export function App() {
           <Logo />
           Modwright
         </button>
+        <AppUpdate onError={fail} />
       </header>
       <main>
         {open ? (

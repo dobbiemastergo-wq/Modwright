@@ -1,0 +1,60 @@
+# Builds the version in Cargo.toml, signs it and puts it in a draft release.
+# Nobody gets it until that draft is published on GitHub. Then every installed
+# copy of Modwright offers it.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What's new, as players will read it
+        required: true
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      # No cache here: a release is built from nothing but its own source.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check that this can be released
+        env:
+          BRANCH: ${{ github.event.repository.default_branch }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "modwright").version' | tr -d '\r')
+          key=$(jq -r .plugins.updater.pubkey src-tauri/tauri.conf.json | tr -d '\r')
+          [ "$GITHUB_REF_NAME" = "$BRANCH" ] || fail "Run this on $BRANCH."
+          [ "$HAS_KEY" = true ] || fail "The TAURI_SIGNING_PRIVATE_KEY secret is missing. See RELEASING.md."
+          [ -n "$key" ] || fail "The public key in src-tauri/tauri.conf.json is missing. See RELEASING.md."
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "v$version" <<< "$releases"; then
+            fail "Version $version already has a release or a draft. Raise the version in Cargo.toml, or delete the draft."
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "PUBLIC_KEY=$key" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npx tauri build --config src-tauri/release.conf.json -- --locked
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      - run: node scripts/latest-json.mjs "$VERSION" "$PUBLIC_KEY" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+      - name: Make the draft release
+        run: |
+          cd target/release/bundle/nsis
+          gh release create "v$VERSION" "Modwright_${VERSION}_x64-setup.exe" latest.json \
+            --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Modwright $VERSION" --notes "$NOTES"

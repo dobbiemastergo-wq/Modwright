@@ -91,4 +91,9 @@ export const addMod = (id: string, project: string, onStep: (step: Step) => void
 export const removeFile = (id: string, path: string) => invoke<Pack>("remove_file", { id, path });
 export const importPack = (onStep: (step: Step) => void) =>
   invoke<Pack | null>("import_pack", { progress: reporting(onStep) });
+/** Looks for a newer Modwright and downloads it. */
+export const findAppUpdate = () =>
+  invoke<{ version: string; notes: string | null } | null>("find_app_update");
+/** Closes Modwright and opens the new version. Only returns if that failed. */
+export const installAppUpdate = () => invoke<void>("install_app_update");
 export const exportPack = (id: string) => invoke<boolean>("export_pack", { id });
