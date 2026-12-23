@@ -1,20 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import type { Step } from "./api";
-
-/** A steady colour for a pack, so it is easy to spot in the library. */
-export function hue(id: string) {
-  let sum = 0;
-  for (const c of id) sum = (sum * 31 + c.charCodeAt(0)) % 360;
-  return sum;
-}
-
-export function Art({ id, name, size }: { id: string; name: string; size: "large" | "small" }) {
-  return (
-    <div className={`art ${size}`} style={{ "--hue": hue(id) } as React.CSSProperties} aria-hidden>
-      {[...name][0]?.toUpperCase()}
-    </div>
-  );
-}
+import { Glyph } from "./icons";
 
 export function Icon({ url, title }: { url: string | null; title: string }) {
   return url ? (
@@ -23,6 +9,18 @@ export function Icon({ url, title }: { url: string | null; title: string }) {
     <div className="icon blank" aria-hidden>
       {[...title][0]?.toUpperCase()}
     </div>
+  );
+}
+
+const statusGlyphs = { safe: "check", careful: "warning", bad: "cross" } as const;
+
+/** A short verdict, told apart by its symbol and words as well as its colour. */
+export function Status({ kind, text }: { kind: keyof typeof statusGlyphs; text: string }) {
+  return (
+    <span className={`status ${kind}`}>
+      <Glyph name={statusGlyphs[kind]} />
+      {text}
+    </span>
   );
 }
 
