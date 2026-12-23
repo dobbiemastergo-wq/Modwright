@@ -1,0 +1,9 @@
+.missing { display: grid; gap: 12px; margin-top: 20px; padding: 24px 26px; border: 2px solid var(--careful); border-radius: 26px; }
+.missing p { color: var(--muted); }
+.missing .list { max-height: 46vh; overflow-y: auto; }
+.missing li { flex-wrap: wrap; }
+.missing .what { flex: 1 1 200px; }
+.formats { display: grid; gap: 10px; }
+.formats button { display: grid; justify-content: start; justify-items: start; gap: 2px; padding: 16px 20px; border-radius: 20px; text-align: left; white-space: normal; }
+.formats strong { font-size: 16px; }
+.formats span { color: var(--muted); font-size: 14px; font-weight: 400; }

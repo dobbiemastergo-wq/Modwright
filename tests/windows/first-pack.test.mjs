@@ -14,6 +14,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -123,6 +124,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
   await t.test("export the pack, import it as a friend would, and delete that one", async () => {
     const file = join(shared, "First pack.mrpack");
     await button("Export").click();
+    await button("Modrinth pack").click();
     chooseFile(file);
     await page.getByText("First pack was exported").waitFor();
     assert.ok(existsSync(file));
@@ -140,6 +142,53 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Import a pack").waitFor();
     await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
     assert.ok(existsSync(join(packs, id, "pack.json")));
+    await button("Open pack").click();
+  });
+
+  await t.test("export for CurseForge, and import a pack that needs a download", async () => {
+    const file = join(shared, "First pack.zip");
+    await button("Export").click();
+    await page.screenshot({ path: join(screenshots, "export.png") });
+    await button("CurseForge pack").click();
+    chooseFile(file);
+    await page.getByText("First pack was exported").waitFor();
+    // Unlike the one from Git, Windows' own tar can read and write zips.
+    const tar = join(process.env.SystemRoot, "System32", "tar.exe");
+    const folder = mkdtempSync(join(shared, "zip-"));
+    execFileSync(tar, ["-xf", file, "-C", folder]);
+    const manifest = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8"));
+    assert.equal(manifest.manifestType, "minecraftModpack");
+    assert.ok(readdirSync(join(folder, "overrides", "mods")).length > 0);
+
+    // A pack with one mod that nobody has. Its page is never opened here.
+    const from = join(folder, "modlist.html");
+    const mod = "https://www.curseforge.com/minecraft/mc-mods/modwright-test-mod";
+    writeFileSync(from, `${readFileSync(from, "utf8")}<a href="${mod}">Test mod (by me)</a>`);
+    const changed = join(shared, "Changed.zip");
+    execFileSync(tar, ["-a", "-cf", changed, "-C", folder, "manifest.json", "modlist.html", "overrides"]);
+    await button("Your packs").click();
+    await button("Import a pack").click();
+    chooseFile(changed);
+    await page.getByText("1 file is missing").waitFor();
+    const copy = readdirSync(packs).find((name) => name !== id);
+    assert.deepEqual(modsIn(copy), modsIn(id));
+    await page.screenshot({ path: join(screenshots, "missing.png") });
+
+    const jar = join(shared, "test-mod.jar");
+    const info = join(folder, "fabric.mod.json");
+    writeFileSync(info, JSON.stringify({ schemaVersion: 1, id: "testmod", version: "1.0.0" }));
+    execFileSync(tar, ["-a", "-cf", `${jar}.zip`, "-C", folder, "fabric.mod.json"]);
+    renameSync(`${jar}.zip`, jar);
+    await button("Choose the file for Test mod").click();
+    chooseFile(jar);
+    await page.getByText("Test mod was added").waitFor();
+    assert.ok(modsIn(copy).includes("test-mod.jar"));
+    assert.equal(await page.getByText("1 file is missing").count(), 0);
+
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await button("Import a pack").waitFor();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
     await button("Open pack").click();
   });
 
