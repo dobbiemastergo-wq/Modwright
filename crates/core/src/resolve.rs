@@ -120,6 +120,7 @@ pub async fn plan_all(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Pla
             sha512: file.hashes.sha512.clone(),
             size: file.size,
             automatic,
+            pinned: false,
             dependencies: version.dependencies.clone(),
         });
     }

@@ -93,6 +93,9 @@ pub struct PackFile {
     pub size: u64,
     /// True when it was added because another mod needs it.
     pub automatic: bool,
+    /// True when the player doesn't want it to be updated.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     #[serde(default)]
     pub dependencies: Vec<Dependency>,
 }

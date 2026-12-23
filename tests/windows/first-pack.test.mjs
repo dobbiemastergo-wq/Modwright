@@ -51,6 +51,8 @@ async function until(what, check, seconds = 60) {
 
 const button = (name) => page.getByRole("button", { name, exact: true });
 
+// Names with a dot are Modwright's own work folders.
+const packIds = () => readdirSync(packs).filter((name) => !name.startsWith("."));
 const modsIn = (pack) => readdirSync(join(packs, pack, "files", "mods")).sort();
 const entries = () => JSON.parse(readFileSync(list, "utf8")).profiles;
 
@@ -122,7 +124,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByRole("searchbox").fill("Mod Menu");
     await button("Add Mod Menu").click();
     await page.getByText("Added Mod Menu", { exact: false }).waitFor();
-    [id] = readdirSync(packs);
+    [id] = packIds();
     const mods = readdirSync(join(packs, id, "files", "mods"));
     assert.ok(mods.some((name) => name.startsWith("modmenu")), mods.join());
     assert.ok(mods.some((name) => name.startsWith("fabric-api")), mods.join());
@@ -193,6 +195,62 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.deepEqual(modsIn(id), before);
   });
 
+  await t.test("read about a mod, choose an older version, and keep it", async () => {
+    const before = modsIn(id);
+    await button("About Mod Menu").click();
+    await page.getByRole("heading", { name: "Mod Menu", level: 1 }).waitFor();
+    await until("the description", async () => {
+      const text = await page.locator(".rich-text").first().textContent().catch(() => "");
+      return text.length > 200;
+    });
+    await page.screenshot({ path: join(screenshots, "mod-page.png") });
+    await button("Versions and changes").click();
+    await page.getByText("In your pack", { exact: true }).waitFor();
+    const rows = page.locator(".versions > li");
+    const names = await rows.locator("strong").allTextContents();
+    const now = await rows
+      .filter({ has: page.getByText("In your pack", { exact: true }) })
+      .locator("strong")
+      .textContent();
+    const older = names[names.indexOf(now) + 1];
+    assert.ok(older, names.join());
+
+    const install = async (name) => {
+      await button(`Install ${name}`).click();
+      const anyway = button("Install anyway");
+      const done = page.getByText(`Mod Menu is now version ${name}`, { exact: false });
+      await anyway.or(done).first().waitFor();
+      if (await anyway.isVisible()) await anyway.click();
+      await done.waitFor();
+    };
+    await install(older);
+    assert.notDeepEqual(modsIn(id), before);
+    await page.screenshot({ path: join(screenshots, "mod-versions.png") });
+
+    const hold = page.getByRole("switch", { name: "Don't update this mod" });
+    const saved = () =>
+      JSON.parse(readFileSync(join(packs, id, "pack.json"), "utf8")).files.find(
+        (f) => f.title === "Mod Menu",
+      );
+    await hold.click();
+    await until("the choice to be saved", () => saved().pinned);
+    await button("First pack").click();
+    await button("Updates").click();
+    await button("Check for updates").click();
+    await page.getByText(/Modwright won't update$/).click();
+    await page.getByText("Mod Menu: You chose not to update it").waitFor();
+    assert.equal(await page.getByLabel("Update Mod Menu").count(), 0);
+
+    await page.getByRole("button", { name: /^In this pack/ }).click();
+    await button("About Mod Menu").click();
+    await hold.click();
+    await until("the choice to be saved", () => !saved().pinned);
+    await button("Versions and changes").click();
+    await install(now);
+    assert.deepEqual(modsIn(id), before);
+    await button("First pack").click();
+  });
+
   await t.test("export the pack, import it as a friend would, and delete that one", async () => {
     const file = join(shared, "First pack.mrpack");
     const game = join(packs, id, "files");
@@ -211,7 +269,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Import a pack").click();
     chooseFile(file);
     await page.getByText("First pack was imported").waitFor();
-    const copy = readdirSync(packs).find((name) => name !== id);
+    const copy = packIds().find((name) => name !== id);
     assert.deepEqual(modsIn(copy), modsIn(id));
     assert.equal(readFileSync(join(packs, copy, "files", "options.txt"), "utf8"), "fov:0.5\n");
     assert.ok(!existsSync(join(packs, copy, "files", "saves")));
@@ -244,7 +302,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.screenshot({ path: join(screenshots, "use-code.png") });
     await button("Add pack").click();
     await page.getByText("First pack was added", { exact: false }).waitFor();
-    const copy = readdirSync(packs).find((name) => name !== id);
+    const copy = packIds().find((name) => name !== id);
     assert.deepEqual(modsIn(copy), modsIn(id));
 
     await button("Delete").click();
@@ -278,7 +336,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Import a pack").click();
     chooseFile(changed);
     await page.getByText("1 file is missing").waitFor();
-    const copy = readdirSync(packs).find((name) => name !== id);
+    const copy = packIds().find((name) => name !== id);
     assert.deepEqual(modsIn(copy), modsIn(id));
     await page.screenshot({ path: join(screenshots, "missing.png") });
 
@@ -725,7 +783,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       .getByText("Fabulously Optimized was added", { exact: false })
       .waitFor({ timeout: 180_000 });
     await page.screenshot({ path: join(screenshots, "modpack.png") });
-    const saved = readdirSync(packs).map((pack) =>
+    const saved = packIds().map((pack) =>
       JSON.parse(readFileSync(join(packs, pack, "pack.json"), "utf8")),
     );
     assert.ok(saved.some((pack) => pack.origin?.source.kind === "modrinth"));
@@ -802,9 +860,96 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Copy My old pack").click();
     await page.getByText("My old pack was added", { exact: false }).waitFor();
     db.close();
-    const copied = readdirSync(packs).map((pack) => join(packs, pack, "files", world));
+    const copied = packIds().map((pack) => join(packs, pack, "files", world));
     const [copy] = copied.filter((file) => existsSync(file));
     assert.equal(readFileSync(copy, "utf8"), "my world");
+  });
+
+  await t.test("show the real pictures on the pages of mods", async (t) => {
+    await button("Modwright").click();
+    await button("New pack").click();
+    await page.getByLabel("Name").fill("Pictures");
+    await page.getByLabel("Minecraft version").selectOption("1.21.1");
+    await page.getByLabel("NeoForge").check({ force: true });
+    await button("Create pack").click();
+    await page.getByRole("searchbox").waitFor();
+
+    // Popular mods with pictures from the most sites that aren't Modrinth's.
+    const ask = async (at) => (await fetch(`https://api.modrinth.com/v2/${at}`)).json();
+    const facets = '[["project_type:mod"],["versions:1.21.1"],["categories:neoforge"]]';
+    const search = new URLSearchParams({ facets, limit: "60", index: "downloads" });
+    const ids = (await ask(`search?${search}`)).hits.map((hit) => hit.project_id);
+    const popular = await ask(`projects?${new URLSearchParams({ ids: JSON.stringify(ids) })}`);
+    const sites = ({ body }) => {
+      const found = body.matchAll(/(?:!\[[^\]]*\]\(|<img[^>]*?src=["'])(https?:\/\/[^\s)"']+)/g);
+      const hosts = [...found].map(([, url]) => new URL(url).host);
+      return new Set(hosts.filter((host) => host !== "cdn.modrinth.com"));
+    };
+    const outside = popular.filter((mod) => sites(mod).size > 0);
+    outside.sort((a, b) => sites(b).size - sites(a).size);
+    const titles = new Set(["Sodium", "Create", ...outside.slice(0, 4).map((mod) => mod.title)]);
+    t.diagnostic(`Other sites: ${[...new Set(outside.flatMap((mod) => [...sites(mod)]))].join()}`);
+
+    const pictures = () =>
+      page.locator(".mod-page").evaluate((it) =>
+        [...it.querySelectorAll("img")].map((img) => ({
+          from: img.dataset.source ?? img.src,
+          shown: img.src,
+          ok: img.complete && img.naturalWidth > 0,
+        })),
+      );
+    const wrong = [];
+    let fromOutside = 0;
+    for (const title of titles) {
+      const name = title.replaceAll(/\W+/g, "-");
+      await page.getByRole("searchbox").fill(title);
+      await button(`About ${title}`).first().click();
+      await page.locator(".mod-page .facts", { hasText: "downloads" }).waitFor();
+      // Pictures load when they are scrolled to.
+      await page.locator(".mod-page").evaluate(async (it) => {
+        for (const img of it.querySelectorAll("img")) {
+          img.loading = "eager";
+          img.scrollIntoView();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        window.scrollTo(0, 0);
+      });
+      const loaded = async () => (await pictures()).every((picture) => picture.ok);
+      for (let i = 0; i < 40 && !(await loaded()); i++) await sleep(500);
+      await page.screenshot({ path: join(screenshots, `page-${name}.png`) });
+      await page.screenshot({ path: join(screenshots, `page-${name}-full.png`), fullPage: true });
+      const all = await pictures();
+      const other = all.filter((p) => p.ok && new URL(p.from).host !== "cdn.modrinth.com");
+      fromOutside += other.length;
+      t.diagnostic(`${title}: ${all.length} pictures, ${other.length} from other sites`);
+      assert.ok(all[0]?.ok, `the icon of ${title}`);
+
+      const broken = await page
+        .locator(".mod-page [data-broken]")
+        .evaluateAll((links) => links.map((link) => link.dataset.broken));
+      for (const from of [...broken, ...all.filter((p) => !p.ok).map((p) => p.from)]) {
+        // Some are gone from the internet, and then nobody can show them.
+        const answer = await fetch(from).catch(() => null);
+        const exists = answer?.ok && answer.headers.get("content-type")?.startsWith("image/");
+        t.diagnostic(`${title} misses ${from}, which ${exists ? "exists" : "is gone"}`);
+        if (exists) wrong.push(from);
+      }
+
+      const gallery = page.getByRole("button", { name: /^Pictures \(/ });
+      if (await gallery.count()) {
+        await gallery.click();
+        await until(`the gallery of ${title}`, () =>
+          page.locator(".gallery img").first().evaluate((img) => img.naturalWidth > 0),
+        );
+        await page.screenshot({ path: join(screenshots, `gallery-${name}.png`) });
+      }
+      await page.locator(".mod-page .back").click();
+    }
+    assert.deepEqual(wrong, []);
+    assert.ok(fromOutside > 0, "expected pictures from other sites");
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await button("New pack").waitFor();
   });
 
   await t.test("uninstall, and keep the packs and skins", async () => {

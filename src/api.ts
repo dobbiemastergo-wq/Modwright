@@ -24,6 +24,8 @@ export interface PackFile {
   version_id: string | null;
   icon_url: string | null;
   automatic: boolean;
+  /** The player doesn't want it to be updated. */
+  pinned?: boolean;
   dependencies: Dependency[];
 }
 

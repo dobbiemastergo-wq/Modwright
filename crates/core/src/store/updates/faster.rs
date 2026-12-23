@@ -170,7 +170,7 @@ impl Store {
     /// Either all of them are added or nothing changes.
     pub fn add_faster_mods(&self, id: &str, keys: &[String]) -> Result<Applied> {
         let again = "The pack has changed in the meantime. Press Make it faster again.";
-        self.apply(id, keys, &self.faster_cache(id), again)
+        self.apply(id, keys, &self.faster_cache(id), "updating", again)
     }
 
     /// Apart from the updates, so that one doesn't throw away the other.

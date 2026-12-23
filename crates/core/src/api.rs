@@ -283,15 +283,7 @@ impl Api {
         minecraft: &str,
         tags: &[&str],
     ) -> Result<Option<Version>> {
-        let mut versions: Vec<Version> = self
-            .get(
-                self.modrinth(&format!("/project/{project}/version")),
-                &[
-                    ("loaders", serde_json::to_string(tags)?),
-                    ("game_versions", serde_json::to_string(&[minecraft])?),
-                ],
-            )
-            .await?;
+        let mut versions: Vec<Version> = self.versions_for(project, minecraft, tags).await?;
         versions.retain(|v| v.fits(minecraft, tags));
         // Dates are ISO 8601 in UTC, so they sort correctly as text.
         versions.sort_by(|a, b| {
@@ -299,6 +291,21 @@ impl Api {
             (release(b), &b.date_published).cmp(&(release(a), &a.date_published))
         });
         Ok(versions.into_iter().next())
+    }
+
+    /// What Modrinth lists for a Minecraft version and these loader tags.
+    pub(crate) async fn versions_for<T: DeserializeOwned>(
+        &self,
+        project: &str,
+        minecraft: &str,
+        tags: &[&str],
+    ) -> Result<Vec<T>> {
+        let query = [
+            ("loaders", serde_json::to_string(tags)?),
+            ("game_versions", serde_json::to_string(&[minecraft])?),
+        ];
+        let url = self.modrinth(&format!("/project/{project}/version"));
+        self.get(url, &query).await
     }
 
     pub async fn version(&self, id: &str) -> Result<Version> {

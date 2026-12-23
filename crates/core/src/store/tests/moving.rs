@@ -76,6 +76,7 @@ impl Shop {
             sha512: hash,
             size: file["size"].as_u64().unwrap(),
             automatic,
+            pinned: false,
             dependencies: serde_json::from_value(version["dependencies"].clone()).unwrap(),
         });
         write_pack(&self.w.store.folder(&self.pack.id).unwrap(), &self.pack).unwrap();

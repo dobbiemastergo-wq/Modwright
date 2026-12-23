@@ -125,6 +125,7 @@ pub async fn import(
             sha512: entry.hashes.sha512.to_lowercase(),
             size: entry.file_size,
             automatic: false,
+            pinned: false,
             dependencies: Vec::new(),
         });
     }

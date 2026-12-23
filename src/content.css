@@ -7,7 +7,7 @@
 .kinds { margin: 0 0 14px; }
 .kinds button { min-height: 38px; padding: 0 16px; border: 1px solid var(--line); }
 
-.list input[role="switch"] {
+:is(.list, .mod-in-pack) input[role="switch"] {
   appearance: none;
   flex: none;
   position: relative;
@@ -21,7 +21,7 @@
   cursor: pointer;
   transition: background 0.12s;
 }
-.list input[role="switch"]::before {
+:is(.list, .mod-in-pack) input[role="switch"]::before {
   content: "";
   position: absolute;
   inset: 4px auto 4px 4px;
@@ -30,6 +30,6 @@
   background: var(--text);
   transition: translate 0.12s;
 }
-.list input[role="switch"]:checked { background: var(--accent); }
-.list input[role="switch"]:checked::before { translate: 18px; background: var(--on-accent); }
-.list input[role="switch"]:disabled { opacity: 0.5; cursor: default; }
+:is(.list, .mod-in-pack) input[role="switch"]:checked { background: var(--accent); }
+:is(.list, .mod-in-pack) input[role="switch"]:checked::before { translate: 18px; background: var(--on-accent); }
+:is(.list, .mod-in-pack) input[role="switch"]:disabled { opacity: 0.5; cursor: default; }

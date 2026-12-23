@@ -10,6 +10,7 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 - **Safe updates:** before a pack changes, Modwright checks the mods' own compatibility rules and explains what would break. Every update can be undone.
 - **Make it faster:** one button suggests well-known performance mods that fit the pack, and leaves out what clashes with it.
 - **Another version:** change a pack's Minecraft version or mod loader. Packyard first shows which mods have a version for it, then makes a changed copy, or changes the pack after a backup.
+- **Mod pages:** read a mod's description, pictures and changelogs, choose which version to install, and keep a mod on the version it has.
 - **Import and export:** Modrinth packs (`.mrpack`) both ways, CurseForge packs (`.zip`) as far as that goes without access to CurseForge's API, and packs from Prism Launcher, MultiMC or a zip with mods. Mods that are only on CurseForge are downloaded by you, and Modwright adds them.
 - **Settings:** RAM, window size and Java options for all packs or for one, with a suggestion that suits the pack and the PC. A pack can have its own name and Java, and one of 38 drawn landscapes or your own picture as its cover.
 - **Servers:** go straight back to a server you played on, with the pack you used.

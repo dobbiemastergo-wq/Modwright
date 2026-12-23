@@ -312,7 +312,7 @@ function Report({ report, updates }: { report: api.UpdateReport; updates: Updati
       )}
       {report.unchecked.length > 0 && (
         <details>
-          <summary>{count(report.unchecked.length, "file")} Modwright can't update</summary>
+          <summary>{count(report.unchecked.length, "file")} Modwright won't update</summary>
           <ul className="plain">
             {report.unchecked.map((m) => (
               <li key={m.title}>

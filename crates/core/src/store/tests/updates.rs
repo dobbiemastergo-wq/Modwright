@@ -119,6 +119,7 @@ impl Shop {
                 sha512: file["hashes"]["sha512"].as_str().unwrap().into(),
                 size: file["size"].as_u64().unwrap(),
                 automatic: false,
+                pinned: false,
                 dependencies: serde_json::from_value(version["dependencies"].clone()).unwrap(),
             });
         }
@@ -756,6 +757,7 @@ async fn live_update_an_old_pack() {
                 sha512: file["hashes"]["sha512"].as_str().unwrap().into(),
                 size: file["size"].as_u64().unwrap(),
                 automatic: false,
+                pinned: false,
                 dependencies: serde_json::from_value(old["dependencies"].clone()).unwrap(),
             });
         }
