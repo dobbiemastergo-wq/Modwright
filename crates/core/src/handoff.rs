@@ -6,6 +6,7 @@ use std::{
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -24,7 +25,7 @@ const PROFILE_FILES: [&str; 2] = [
     "launcher_profiles_microsoft_store.json",
 ];
 const LAUNCHER_PROCESSES: [&str; 2] = ["Minecraft.exe", "MinecraftLauncher.exe"];
-const LAUNCHER_SECONDS: u32 = 15;
+const LAUNCHER_TIME: Duration = Duration::from_secs(15);
 const STORE_PACKAGE: &str = "Microsoft.4297127D64EC6_8wekyb3d8bbwe";
 /// The one installation that joins a server. It is used again for the next server.
 const JOIN_KEY: &str = "modwright-join";
@@ -330,7 +331,7 @@ pub async fn close_launcher() -> Result<()> {
             "Minecraft is running, so the Minecraft Launcher was left open. Close the game first.",
         ));
     }
-    if game::close(processes, LAUNCHER_SECONDS).await? {
+    if game::close(processes, game::ask_to_close, LAUNCHER_TIME, LAUNCHER_TIME).await? {
         return Ok(());
     }
     Err(Error::msg(

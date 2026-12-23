@@ -49,6 +49,13 @@ async function until(what, check, seconds = 60) {
   assert.fail(`Waited ${seconds} seconds for ${what}`);
 }
 
+/** The first start of Java on a build machine can take a quarter of a minute. */
+const opened = (program) =>
+  Promise.race([
+    new Promise((resolve) => program.stdout.once("data", resolve)),
+    sleep(60_000).then(() => assert.fail("Its window didn't open")),
+  ]);
+
 const button = (name) => page.getByRole("button", { name, exact: true });
 
 // Names with a dot are Packyard's own work folders.
@@ -523,7 +530,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     copyFileSync(join(java, "java.exe"), program);
     launcher = spawn(program, ["tests/windows/FakeGame.java"]);
     const closed = new Promise((resolve) => launcher.once("exit", resolve));
-    await sleep(5000); // Its window opens a moment after the program starts.
+    await opened(launcher);
     await button("Play").click();
     const question = page.getByRole("dialog", { name: "Close the Minecraft Launcher?" });
     await question.waitFor();
@@ -546,7 +553,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir]);
     const closed = new Promise((resolve) => game.once("exit", resolve));
     await page.getByText("Playing", { exact: true }).waitFor();
-    await sleep(3000); // Its window opens a moment after the program starts.
+    await opened(game);
     await page.screenshot({ path: join(screenshots, "playing.png") });
 
     // The game still counts as running on every other page.
@@ -570,6 +577,16 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Stop").click();
     await button("Play").waitFor();
     assert.equal(await closed, 0, "the game closed by itself and wasn't killed");
+  });
+
+  await t.test("stop a game that is still loading", async () => {
+    const { gameDir } = entries()[`modwright-${id}`];
+    const loading = ["--loading", "5"];
+    game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir, ...loading]);
+    const closed = new Promise((resolve) => game.once("exit", resolve));
+    await button("Stop").click();
+    await button("Play").waitFor();
+    assert.equal(await closed, 0, "it closed as soon as it had a window");
   });
 
   await t.test("put a world back, look at a screenshot, and copy a clean log", async () => {
