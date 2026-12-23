@@ -347,7 +347,7 @@ async fn only_blames_the_internet_when_that_can_be_it() {
     for (url, says) in [
         (format!("{here}/gone"), "doesn't have this"),
         (format!("{here}/broken"), "a problem of its own"),
-        (format!("{here}/odd"), "doesn't understand"),
+        (format!("{here}/odd"), "couldn't be understood"),
         ("http://127.0.0.1:1/".into(), "Check your internet"),
     ] {
         let error = w.api.get::<Value>(url, &[]).await.unwrap_err().to_string();

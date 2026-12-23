@@ -136,7 +136,7 @@ pub(crate) fn local(file: FilePath) -> Result<std::path::PathBuf> {
 
 fn main() {
     tauri::Builder::default()
-        // Has to come first. A second Modwright would delete the unfinished work of
+        // Has to come first. A second copy would delete the unfinished work of
         // this one, so opening it again shows this window instead.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {

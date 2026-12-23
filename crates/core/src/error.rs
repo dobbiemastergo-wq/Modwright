@@ -12,7 +12,7 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("{} ({})", explain(.0), .0)]
     Network(#[from] reqwest::Error),
-    #[error("The server sent something Modwright doesn't understand. Try again later. ({0})")]
+    #[error("The server sent something that couldn't be understood. Try again later. ({0})")]
     BadReply(serde_json::Error),
     #[error("The server is busy. Wait a minute and try again.")]
     RateLimited,

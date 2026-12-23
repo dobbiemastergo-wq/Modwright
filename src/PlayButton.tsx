@@ -93,7 +93,7 @@ export function PlayButton(props: {
       {asking && (
         <Dialog title="Close the Minecraft Launcher?" onClose={() => setAsking(false)}>
           <p>
-            It can't pick up {pack.name} while it's open. Modwright can close it and open it again.
+            It can't pick up {pack.name} while it's open. Close it now? It opens again by itself.
           </p>
           <div className="buttons">
             <button onClick={() => setAsking(false)}>Cancel</button>
