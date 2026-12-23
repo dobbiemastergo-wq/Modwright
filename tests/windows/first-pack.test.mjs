@@ -301,7 +301,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByRole("button", { name: /^Screenshot of/ }).click();
     // The picture is drawn at its own size once it is loaded.
     await page.locator('.wide-dialog canvas[width="128"]').waitFor();
-    await button("Close").click();
+    // A notice has a Close button too.
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
     await page.screenshot({ path: join(screenshots, "worlds.png"), fullPage: true });
 
     await button("Read Last game").click();
@@ -311,7 +312,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Copied").waitFor();
     const clipboard = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"]);
     assert.match(clipboard.toString(), /Users\\\(user\)\\Modwright/);
-    await button("Close").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   });
 
   await t.test("update an old mod, see a crash, and undo it", async () => {
