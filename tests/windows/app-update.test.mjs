@@ -114,7 +114,10 @@ before(async () => {
 after(async () => {
   await page?.screenshot({ path: join(screenshots, "update-end.png") }).catch(() => {});
   await browser?.close().catch(() => {});
-  powershell("Get-Process modwright, packyard -ErrorAction SilentlyContinue | Stop-Process -Force");
+  // PowerShell reports a failure if either of them isn't running.
+  powershell(
+    "Get-Process modwright, packyard -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0",
+  );
   for (const name of ["modwright.exe", "packyard.exe"]) {
     execFileSync("reg", ["delete", POLICY, "/v", name, "/f"]);
   }
