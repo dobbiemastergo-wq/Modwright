@@ -26,7 +26,7 @@ pub(super) const COVER: &str = "cover.json";
 const MAX_PICTURE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_NAME: usize = 80;
 
-/// One of the landscapes that Modwright draws. The interface knows them by name.
+/// One of the landscapes that Packyard draws. The interface knows them by name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cover {
     pub look: String,
@@ -41,7 +41,7 @@ pub struct PackSettingsPage {
     pub defaults: Defaults,
     pub memory: MemoryAdvice,
     pub mods: usize,
-    /// What Modwright chooses for this pack, in GB.
+    /// What Packyard chooses for this pack, in GB.
     pub suggested: u32,
     /// What a pack this size usually needs, in GB, whatever is in the PC.
     pub needed: u32,

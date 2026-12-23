@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Modwright",
-  "identifier": "io.github.dobbiemastergo-wq.modwright",
+  "productName": "Packyard",
+  "identifier": "io.github.dobbiemastergo-wq.packyard",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -10,7 +10,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Modwright", "width": 1180, "height": 760, "minWidth": 820, "minHeight": 560, "theme": "Dark" }
+      { "title": "Packyard", "width": 1180, "height": 760, "minWidth": 820, "minHeight": 560, "theme": "Dark" }
     ],
     "security": {
       "csp": "default-src 'self'; img-src 'self' data: https://cdn.modrinth.com https://i.imgur.com https://raw.githubusercontent.com https://user-images.githubusercontent.com https://avatars.githubusercontent.com https://img.shields.io https://i.postimg.cc https://wsrv.nl; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
@@ -19,7 +19,8 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "windows": { "nsis": { "installerHooks": "installer.nsh" } }
   },
   "plugins": {
     "updater": {

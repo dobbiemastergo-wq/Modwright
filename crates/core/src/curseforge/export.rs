@@ -74,7 +74,7 @@ pub async fn export(
         } else if is_on {
             left_out.push(file.title.clone());
         }
-        // Modwright reads this again when it imports the pack.
+        // Packyard reads this again when it imports the pack.
         if is_on {
             item(
                 &format!("https://modrinth.com/version/{}", version.id),

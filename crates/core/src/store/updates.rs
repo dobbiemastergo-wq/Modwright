@@ -68,7 +68,7 @@ pub struct UpdateReport {
     pub updates: Vec<Update>,
     /// Broken rules in the pack as it is now, which no update is to blame for.
     pub already_broken: Vec<String>,
-    /// Files that Modwright can't or shouldn't update.
+    /// Files that Packyard can't or shouldn't update.
     pub unchecked: Vec<Unchecked>,
 }
 
@@ -238,7 +238,7 @@ fn inside(staged: &BTreeMap<&str, PathBuf>, file: &PackFile) -> Result<PathBuf> 
     safe_relative(&file.path)?;
     let place = file.path.split_once('/');
     let place = place.and_then(|(folder, name)| Some(staged.get(folder)?.join(name)));
-    place.ok_or_else(|| Error::msg(format!("Modwright can't update {}", file.title)))
+    place.ok_or_else(|| Error::msg(format!("Packyard can't update {}", file.title)))
 }
 
 pub(super) fn cached(file: &PackFile) -> String {
@@ -249,7 +249,7 @@ pub(super) fn is_mod(file: &PackFile) -> bool {
     Kind::of(file) == Some(Kind::Mod)
 }
 
-/// The files that are exactly as Modwright put them there and may be updated.
+/// The files that are exactly as Packyard put them there and may be updated.
 fn updatable<'a>(pack: &'a Pack, game: &Path) -> Result<(Vec<&'a PackFile>, Vec<Unchecked>)> {
     let (mut files, mut unchecked) = (Vec::new(), Vec::new());
     for file in pack.files.iter().filter(|f| Kind::of(f).is_some()) {
@@ -270,7 +270,7 @@ fn updatable<'a>(pack: &'a Pack, game: &Path) -> Result<(Vec<&'a PackFile>, Vec<
     Ok((files, unchecked))
 }
 
-/// Why a file can't be replaced, or nothing if it is as Modwright put it there.
+/// Why a file can't be replaced, or nothing if it is as Packyard put it there.
 pub(super) fn why_not(file: &PackFile, game: &Path) -> Result<Option<&'static str>> {
     let path = game.join(safe_relative(&file.path)?);
     Ok(if !file.is_on() {
@@ -437,7 +437,7 @@ fn to_download(candidates: &[Candidate]) -> Vec<PackFile> {
 /// A plan with the rules of all files involved, to try out selections with.
 struct Check<'a> {
     plan: &'a Plan,
-    /// The mods folder as it is now, including files Modwright didn't put there.
+    /// The mods folder as it is now, including files Packyard didn't put there.
     now: Vec<Installed>,
     /// Rules of new files by their hash.
     new: HashMap<&'a str, Option<Arc<Vec<Mod>>>>,
@@ -602,7 +602,7 @@ impl<'a> Check<'a> {
                 }
                 if c.file.as_ref().is_some_and(|f| self.has_no_rules(f)) {
                     reasons.push(
-                        "It doesn't say what it needs in a way Modwright can read, so it wasn't checked."
+                        "It doesn't say what it needs in a way Packyard can read, so it wasn't checked."
                             .into(),
                     );
                 }

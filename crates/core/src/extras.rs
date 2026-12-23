@@ -1,6 +1,6 @@
 //! What a pack file can hold besides mods and their settings. Things that belong
 //! to the pack go in unless the player says no. Things that can be private, and
-//! things Modwright doesn't know, only go in when the player says so.
+//! things Packyard doesn't know, only go in when the player says so.
 
 use std::{
     collections::HashSet,

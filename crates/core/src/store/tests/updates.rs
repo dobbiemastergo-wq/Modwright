@@ -738,7 +738,7 @@ async fn live_update_an_old_pack() {
                 ("loaders", format!("[\"{}\"]", loader.accepted_tags()[0])),
                 ("game_versions", "[\"1.21.1\"]".to_owned()),
             ];
-            let client = reqwest::Client::builder().user_agent("Modwright tests");
+            let client = reqwest::Client::builder().user_agent("Packyard tests");
             let request = client.build().unwrap().get(url).query(&query);
             let all: Vec<Value> = request.send().await.unwrap().json().await.unwrap();
             let mut releases = all.iter().filter(|v| v["version_type"] == "release");

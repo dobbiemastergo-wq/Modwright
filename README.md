@@ -1,4 +1,4 @@
-# Modwright
+# Packyard
 
 An open-source launcher for Minecraft: Java Edition on Windows that makes modpacks easy to build and safe to update.
 
@@ -7,23 +7,23 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 ## Planned features
 
 - **Modpack making:** pick a Minecraft version and mod loader, search for mods, and add them with a click. Required mods are added automatically.
-- **Safe updates:** before a pack changes, Modwright checks the mods' own compatibility rules and explains what would break. Every update can be undone.
+- **Safe updates:** before a pack changes, Packyard checks the mods' own compatibility rules and explains what would break. Every update can be undone.
 - **Make it faster:** one button suggests well-known performance mods that fit the pack, and leaves out what clashes with it.
 - **Another version:** change a pack's Minecraft version or mod loader. Packyard first shows which mods have a version for it, then makes a changed copy, or changes the pack after a backup.
 - **Mod pages:** read a mod's description, pictures and changelogs, choose which version to install, and keep a mod on the version it has.
-- **Import and export:** Modrinth packs (`.mrpack`) both ways, CurseForge packs (`.zip`) as far as that goes without access to CurseForge's API, and packs from Prism Launcher, MultiMC or a zip with mods. Mods that are only on CurseForge are downloaded by you, and Modwright adds them.
+- **Import and export:** Modrinth packs (`.mrpack`) both ways, CurseForge packs (`.zip`) as far as that goes without access to CurseForge's API, and packs from Prism Launcher, MultiMC or a zip with mods. Mods that are only on CurseForge are downloaded by you, and Packyard adds them.
 - **Settings:** RAM, window size and Java options for all packs or for one, with a suggestion that suits the pack and the PC. A pack can have its own name and Java, and one of 38 drawn landscapes or your own picture as its cover.
 - **Servers:** go straight back to a server you played on, with the pack you used.
 - **Your own server:** makes a zip that runs a Minecraft server for a pack, without the mods that only players need. It downloads the server from Mojang after you agree with Minecraft's EULA.
 - **Share codes:** a code holds the mod list itself, so sharing needs no server or account. Settings and mods that aren't on Modrinth are left out.
 - **Whole modpacks:** update a pack to a newer version from Modrinth or a friend while your worlds, settings and own mods stay. Compare your mods with a friend's and match them in one go.
-- **Skins:** a skin library with a 3D preview and a built-in editor. Import a file or copy the skin a player wears. You add the skin in the official launcher, until Modwright has its own sign-in.
+- **Skins:** a skin library with a 3D preview and a built-in editor. Import a file or copy the skin a player wears. You add the skin in the official launcher, until Packyard has its own sign-in.
 
-Modwright is only a launcher. In-game features such as a HUD come from the mods you install.
+Packyard is only a launcher. In-game features such as a HUD come from the mods you install.
 
 ## Development
 
-Modwright is built with [Tauri 2](https://v2.tauri.app/). `crates/core` holds everything that isn't interface, `src-tauri` is the desktop app around it, and `src` is the React interface. It supports Fabric, NeoForge, Forge and Quilt, and packs without a mod loader; what is specific to Forge and Quilt is in `crates/core/src/loaders`.
+Packyard is built with [Tauri 2](https://v2.tauri.app/). `crates/core` holds everything that isn't interface, `src-tauri` is the desktop app around it, and `src` is the React interface. It supports Fabric, NeoForge, Forge and Quilt, and packs without a mod loader; what is specific to Forge and Quilt is in `crates/core/src/loaders`.
 
 With [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/) and Node.js 22 installed:
 
@@ -39,14 +39,14 @@ Installed copies update themselves from this repository's releases. [RELEASING.m
 
 ## Accounts and game files
 
-Modwright has no sign-in of its own. It adds each pack to the official Minecraft Launcher as an installation with its own game folder, and you sign in and press Play there. Game files are never included in this repository.
+Packyard has no sign-in of its own. It adds each pack to the official Minecraft Launcher as an installation with its own game folder, and you sign in and press Play there. Game files are never included in this repository.
 
-Packs are kept in the `Modwright` folder in your user folder.
+Packs are kept in the `Packyard` folder in your user folder, or in `Modwright` if you made packs when the app still had that name.
 
 ## Licence
 
 [GNU General Public License, version 3](LICENSE).
 
-Modwright is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.
+Packyard is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.
 
 The interface uses the [Rubik](https://github.com/googlefonts/rubik) typeface, under the SIL Open Font License 1.1.

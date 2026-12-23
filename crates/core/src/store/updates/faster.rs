@@ -179,7 +179,7 @@ impl Store {
     }
 }
 
-/// A mod in the mods folder, whether Modwright put it there or not.
+/// A mod in the mods folder, whether Packyard put it there or not.
 struct Present {
     title: String,
     project: Option<String>,
@@ -243,7 +243,7 @@ async fn find<'a>(api: &Api, pack: &Pack, job: &'a Job) -> Result<Option<(Candid
             Err(error) if error.is_not_found() => continue,
             Err(error) => return Err(error),
         };
-        // The notes are about things that Modwright can't add.
+        // The notes are about things that Packyard can't add.
         if plan.files.is_empty() || !plan.notes.is_empty() {
             continue;
         }

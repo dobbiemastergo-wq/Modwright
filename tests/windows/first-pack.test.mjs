@@ -3,7 +3,7 @@
 // setup over it, uninstall. Only the official launcher and the game itself are
 // stand-ins, because those need a Minecraft account.
 //
-// It installs and uninstalls Modwright and writes to .minecraft, so it only runs
+// It installs and uninstalls Packyard and writes to .minecraft, so it only runs
 // on a build machine.
 
 import assert from "node:assert/strict";
@@ -30,13 +30,13 @@ assert.ok(process.env.CI, "This test changes the PC it runs on. Run it on a buil
 
 const PORT = 9333;
 const POLICY = "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
-const installed = join(process.env.LOCALAPPDATA, "Modwright");
+const installed = join(process.env.LOCALAPPDATA, "Packyard");
 const minecraft = join(process.env.APPDATA, ".minecraft");
 const list = join(minecraft, "launcher_profiles.json");
-const packs = join(homedir(), "Modwright", "packs");
-const skins = join(homedir(), "Modwright", "skins");
+const packs = join(homedir(), "Packyard", "packs");
+const skins = join(homedir(), "Packyard", "skins");
 const screenshots = "test-screenshots";
-const shared = mkdtempSync(join(tmpdir(), "modwright-"));
+const shared = mkdtempSync(join(tmpdir(), "packyard-"));
 
 let app, browser, page, game, launcher;
 
@@ -51,7 +51,7 @@ async function until(what, check, seconds = 60) {
 
 const button = (name) => page.getByRole("button", { name, exact: true });
 
-// Names with a dot are Modwright's own work folders.
+// Names with a dot are Packyard's own work folders.
 const packIds = () => readdirSync(packs).filter((name) => !name.startsWith("."));
 const modsIn = (pack) => readdirSync(join(packs, pack, "files", "mods")).sort();
 const entries = () => JSON.parse(readFileSync(list, "utf8")).profiles;
@@ -74,10 +74,10 @@ async function open() {
   // Lets the test control the window. Build machines run everything as an
   // administrator, and then WebView2 ignores the environment variable for this.
   execFileSync("reg", [
-    ...["add", POLICY, "/v", "modwright.exe", "/f"],
+    ...["add", POLICY, "/v", "packyard.exe", "/f"],
     ...["/d", `--remote-debugging-port=${PORT}`],
   ]);
-  app = spawn(join(installed, "modwright.exe"));
+  app = spawn(join(installed, "packyard.exe"));
   browser = await until("the app to open", () =>
     chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null),
   );
@@ -104,7 +104,7 @@ after(async () => {
   launcher?.kill();
   await browser?.close();
   app?.kill();
-  execFileSync("reg", ["delete", POLICY, "/v", "modwright.exe", "/f"]);
+  execFileSync("reg", ["delete", POLICY, "/v", "packyard.exe", "/f"]);
 });
 
 test("a new player can make, play, stop and keep a pack", async (t) => {
@@ -237,7 +237,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("First pack").click();
     await button("Updates").click();
     await button("Check for updates").click();
-    await page.getByText(/Modwright won't update$/).click();
+    await page.getByText(/Packyard won't update$/).click();
     await page.getByText("Mod Menu: You chose not to update it").waitFor();
     assert.equal(await page.getByLabel("Update Mod Menu").count(), 0);
 
@@ -328,7 +328,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
     // A pack with one mod that nobody has. Its page is never opened here.
     const from = join(folder, "modlist.html");
-    const mod = "https://www.curseforge.com/minecraft/mc-mods/modwright-test-mod";
+    const mod = "https://www.curseforge.com/minecraft/mc-mods/packyard-test-mod";
     writeFileSync(from, `${readFileSync(from, "utf8")}<a href="${mod}">Test mod (by me)</a>`);
     const changed = join(shared, "Changed.zip");
     execFileSync(tar, ["-a", "-cf", changed, "-C", folder, "manifest.json", "modlist.html", "overrides"]);
@@ -549,7 +549,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     );
     writeFileSync(
       join(files, "logs", "latest.log"),
-      `[10:00:00] [main/INFO]: In ${homedir()}\\Modwright\n[10:30:00] [main/WARN]: Bye\n`,
+      `[10:00:00] [main/INFO]: In ${homedir()}\\Packyard\n[10:30:00] [main/WARN]: Bye\n`,
     );
 
     await button("Worlds and logs").click();
@@ -588,7 +588,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Copy to share").click();
     await button("Copied").waitFor();
     const clipboard = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"]);
-    assert.match(clipboard.toString(), /Users\\\(user\)\\Modwright/);
+    assert.match(clipboard.toString(), /Users\\\(user\)\\Packyard/);
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   });
 
@@ -756,10 +756,10 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(entries()[`modwright-${id}`]);
   });
 
-  await t.test("show the open window when Modwright is opened again", async () => {
+  await t.test("show the open window when Packyard is opened again", async () => {
     const work = join(packs, ".tmp-unfinished");
     mkdirSync(work);
-    const second = spawn(join(installed, "modwright.exe"));
+    const second = spawn(join(installed, "packyard.exe"));
     const code = await Promise.race([
       new Promise((resolve) => second.once("exit", resolve)),
       sleep(20_000, "still open"),
@@ -772,7 +772,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
   });
 
   await t.test("install a modpack from Modrinth", async () => {
-    await button("Modwright").click();
+    await button("Packyard").click();
     await button("Find packs").click();
     await page.getByLabel("Minecraft version").selectOption("1.21.1");
     await page.getByLabel("Search modpacks").fill("Fabulously Optimized");
@@ -799,7 +799,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     const download = await fetch((old.files.find((f) => f.primary) ?? old.files[0]).url);
     writeFileSync(file, Buffer.from(await download.arrayBuffer()));
     const before = readdirSync(packs);
-    await button("Modwright").click();
+    await button("Packyard").click();
     await button("Import a pack").click();
     chooseFile(file);
     await page.getByText("was imported", { exact: false }).waitFor({ timeout: 180_000 });
@@ -853,7 +853,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       INSERT INTO instance_content_sets VALUES ('s', '1.21.1', 'fabric', '0.16.14');
     `);
     // The database stays open here, as it does while the Modrinth App runs.
-    await button("Modwright").click();
+    await button("Packyard").click();
     await button("Find packs").click();
     await button("From the Modrinth App (1)").click();
     await page.screenshot({ path: join(screenshots, "modrinth-app.png") });
@@ -866,7 +866,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
   });
 
   await t.test("show the real pictures on the pages of mods", async (t) => {
-    await button("Modwright").click();
+    await button("Packyard").click();
     await button("New pack").click();
     await page.getByLabel("Name").fill("Pictures");
     await page.getByLabel("Minecraft version").selectOption("1.21.1");
@@ -961,11 +961,11 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
   await t.test("uninstall, and keep the packs and skins", async () => {
     await close();
-    // This is what puts Modwright in the list of apps in the Windows settings.
-    const apps = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Modwright";
+    // This is what puts Packyard in the list of apps in the Windows settings.
+    const apps = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Packyard";
     execFileSync("reg", ["query", apps]);
     execFileSync(join(installed, "uninstall.exe"), ["/S"]);
-    await until("the uninstall", () => !existsSync(join(installed, "modwright.exe")));
+    await until("the uninstall", () => !existsSync(join(installed, "packyard.exe")));
     assert.ok(existsSync(join(packs, id, "pack.json")));
     assert.equal(readdirSync(skins).length, 2);
   });

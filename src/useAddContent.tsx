@@ -14,7 +14,7 @@ const inGame: Record<content.Kind, string | null> = {
 interface Wanted {
   project_id: string;
   title: string;
-  /** Without one, Modwright picks the best version. */
+  /** Without one, Packyard picks the best version. */
   version?: string;
 }
 

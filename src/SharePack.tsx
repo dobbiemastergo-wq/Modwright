@@ -35,7 +35,7 @@ export function SharePack({ pack, onClose }: { pack: Pack; onClose: () => void }
       {!shared && !error && <Progress label="Making the code" step={null} />}
       {shared && (
         <div className="share">
-          <p>Send this code to a friend. They choose “Use a code” in Modwright and paste it.</p>
+          <p>Send this code to a friend. They choose “Use a code” in Packyard and paste it.</p>
           <textarea
             aria-label="Code"
             readOnly

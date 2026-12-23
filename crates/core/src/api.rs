@@ -14,7 +14,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::{Dependency, Error, Kind, Loader, PackFile, Result};
 
-const USER_AGENT: &str = concat!("Modwright/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("Packyard/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
 /// For this Minecraft version NeoForge was still a copy of Forge, with the same
 /// kind of installer and under Forge's name.
@@ -465,7 +465,7 @@ impl Api {
     pub async fn download(&self, file: &PackFile, to: &Path) -> Result<()> {
         if !self.may_download(&file.url) {
             return Err(Error::msg(format!(
-                "{} would be downloaded from a site Modwright doesn't trust",
+                "{} would be downloaded from a site Packyard doesn't trust",
                 file.title
             )));
         }

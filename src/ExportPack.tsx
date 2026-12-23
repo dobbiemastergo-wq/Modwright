@@ -73,7 +73,7 @@ export function ExportPack(props: {
       );
       if (leftOut?.length) {
         props.onNotice({
-          text: `${pack.name} was exported without ${shorten(leftOut)}. Friends who use Modwright still get the ones that are on Modrinth.`,
+          text: `${pack.name} was exported without ${shorten(leftOut)}. Friends who use Packyard still get the ones that are on Modrinth.`,
           stay: true,
         });
       } else if (leftOut) {

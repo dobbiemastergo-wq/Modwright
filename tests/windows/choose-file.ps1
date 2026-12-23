@@ -1,6 +1,6 @@
-# Fills in the Windows file picker that Modwright has open, and presses its main
+# Fills in the Windows file picker that Packyard has open, and presses its main
 # button. Playwright can't: the picker belongs to Windows and not to the page.
-param([Parameter(Mandatory)][string]$Path, [string]$App = "modwright")
+param([Parameter(Mandatory)][string]$Path, [string]$App = "packyard")
 $ErrorActionPreference = "Stop"
 
 Add-Type @"
