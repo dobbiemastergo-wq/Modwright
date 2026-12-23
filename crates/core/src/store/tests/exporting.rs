@@ -180,7 +180,11 @@ async fn a_pack_with_an_unknown_loader_is_refused() {
 #[tokio::test]
 async fn only_offers_loaders_that_exist() {
     let w = World::new().await;
-    w.get("/versions/loader/1.8.9", json!([])).await;
+    // What Fabric's server answers for a version it doesn't have.
+    Mock::given(path("/versions/loader/1.8.9"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!([])))
+        .mount(&w.server)
+        .await;
     w.get(
         "/versions/releases/net/neoforged/neoforge",
         json!({ "versions": ["21.1.77"] }),

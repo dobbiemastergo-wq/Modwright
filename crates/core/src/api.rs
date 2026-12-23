@@ -341,7 +341,13 @@ impl Api {
             stable: bool,
         }
         let url = format!("{}/versions/loader/{minecraft}", self.endpoints.fabric);
-        let builds: Vec<Entry> = self.get(url, &[]).await?;
+        let builds: Vec<Entry> = match self.get(url, &[]).await {
+            // How Fabric's server says that it doesn't know this Minecraft version.
+            Err(Error::Network(e)) if e.status() == Some(StatusCode::BAD_REQUEST) => {
+                return Ok(None);
+            }
+            builds => builds?,
+        };
         let best = builds.iter().find(|b| b.loader.stable).or(builds.first());
         Ok(best.map(|b| b.loader.version.clone()))
     }
