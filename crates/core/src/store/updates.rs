@@ -517,10 +517,9 @@ impl<'a> Check<'a> {
         let target = &problem.id.target;
         let old = self.now.iter().find(|n| n.key == c.key);
         let mods = old.and_then(|o| o.mods.as_ref());
-        let had = |m: &Mod| m.id == *target || m.provides.contains(target);
         problem.involved.contains(&c.key)
             || c.extras.iter().any(extra)
-            || mods.is_some_and(|mods| mods.iter().any(had))
+            || mods.is_some_and(|mods| mods.iter().any(|m| m.answers_to(target)))
     }
 
     fn report(&self) -> UpdateReport {
@@ -535,8 +534,11 @@ impl<'a> Check<'a> {
                 if c.test_version {
                     reasons.push("It is a test version, not a full release.".into());
                 }
-                if c.file.as_ref().is_some_and(|f| self.lost_rules(&c.key, f)) {
-                    reasons.push("Its rules couldn't be read, so it wasn't checked.".into());
+                if c.file.as_ref().is_some_and(|f| self.has_no_rules(f)) {
+                    reasons.push(
+                        "It doesn't say what it needs in a way Modwright can read, so it wasn't checked."
+                            .into(),
+                    );
                 }
                 if reasons.is_empty() {
                     Risk::Safe
@@ -596,12 +598,10 @@ impl<'a> Check<'a> {
         }
     }
 
-    /// Whether nothing is known about a new file, while the old one was fine.
-    fn lost_rules(&self, key: &str, file: &PackFile) -> bool {
-        let empty = |mods: Option<&Arc<Vec<Mod>>>| mods.is_none_or(|m| m.is_empty());
-        let old = self.now.iter().find(|n| n.key == key);
-        let new = self.new.get(file.sha512.as_str()).and_then(|m| m.as_ref());
-        empty(new) && !empty(old.and_then(|o| o.mods.as_ref()))
+    /// Such as every mod for Forge on Minecraft 1.12.2 and older.
+    fn has_no_rules(&self, file: &PackFile) -> bool {
+        let mods = self.new.get(file.sha512.as_str()).and_then(|m| m.as_ref());
+        mods.is_none_or(|m| m.is_empty())
     }
 
     fn title(&self, c: &Candidate) -> String {

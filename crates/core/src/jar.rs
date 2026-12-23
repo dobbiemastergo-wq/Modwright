@@ -13,6 +13,7 @@ use zip::ZipArchive;
 
 use crate::{Loader, Result, versions::Range};
 
+const QUILT: &str = "quilt.mod.json";
 const MAX_TEXT_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_NESTED_BYTES: u64 = 256 * 1024 * 1024;
 /// Mods can carry other mods inside them, which can carry more.
@@ -35,6 +36,8 @@ pub struct Rule {
     pub kind: RuleKind,
     pub target: String,
     pub range: Range,
+    /// The rule doesn't count when one of these is there.
+    pub unless: Vec<(String, Range)>,
 }
 
 #[derive(Debug, Clone)]
@@ -43,11 +46,17 @@ pub struct Mod {
     pub name: String,
     /// Nothing when the file doesn't really say.
     pub version: Option<String>,
-    /// Other ids this mod answers to.
-    pub provides: Vec<String>,
+    /// Other ids this mod answers to, with the version it has under that id.
+    pub provides: Vec<(String, Option<String>)>,
     pub rules: Vec<Rule>,
     /// Whether it is packed inside another mod.
     pub nested: bool,
+}
+
+impl Mod {
+    pub fn answers_to(&self, id: &str) -> bool {
+        self.id == id || self.provides.iter().any(|(other, _)| other == id)
+    }
 }
 
 /// Lists the mods in a file, for a player's game (not a server). Empty when the
@@ -123,7 +132,10 @@ fn read_zip<R: Read + Seek>(
     mods: &mut Vec<Mod>,
 ) {
     let nested = match loader {
-        Loader::Fabric | Loader::Quilt => read_fabric(zip, depth, mods),
+        Loader::Fabric => read_fabric(zip, depth, mods),
+        // Quilt only looks at the Fabric file of mods that don't have its own.
+        Loader::Quilt if zip.index_for_name(QUILT).is_some() => read_quilt(zip, depth, mods),
+        Loader::Quilt => read_fabric(zip, depth, mods),
         Loader::NeoForge => read_forge(
             zip,
             &["META-INF/neoforge.mods.toml", "META-INF/mods.toml"],
@@ -142,18 +154,19 @@ fn read_zip<R: Read + Seek>(
     }
 }
 
+fn json<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<Value> {
+    // The loaders accept line breaks inside texts, which JSON itself doesn't.
+    let text = text(zip, name)?.replace(|c: char| c.is_control(), " ");
+    serde_json::from_str(&text).ok()
+}
+
 /// Returns the files nested in this one.
 fn read_fabric<R: Read + Seek>(
     zip: &mut ZipArchive<R>,
     depth: usize,
     mods: &mut Vec<Mod>,
 ) -> Vec<String> {
-    let Some(text) = text(zip, "fabric.mod.json") else {
-        return Vec::new();
-    };
-    // Fabric accepts line breaks inside texts, which JSON itself doesn't.
-    let text = text.replace(|c: char| c.is_control(), " ");
-    let Ok(json) = serde_json::from_str::<Value>(&text) else {
+    let Some(json) = json(zip, "fabric.mod.json") else {
         return Vec::new();
     };
     let Some(id) = json["id"].as_str() else {
@@ -173,20 +186,141 @@ fn read_fabric<R: Read + Seek>(
                 kind,
                 target: target.clone(),
                 range: Range::Fabric(strings(range)),
+                unless: Vec::new(),
             });
         }
     }
+    let version = json["version"].as_str().and_then(real_version);
+    let provides = strings(&json["provides"]).into_iter();
     mods.push(Mod {
         id: id.to_owned(),
         name: json["name"].as_str().unwrap_or(id).to_owned(),
-        version: json["version"].as_str().and_then(real_version),
-        provides: strings(&json["provides"]),
+        provides: provides.map(|id| (id, version.clone())).collect(),
+        version,
         rules,
         nested: depth > 0,
     });
     let jars = json["jars"].as_array().into_iter().flatten();
     jars.filter_map(|j| Some(j["file"].as_str()?.to_owned()))
         .collect()
+}
+
+/// Follows <https://github.com/QuiltMC/rfcs/blob/main/specification/0002-quilt.mod.json.md>
+fn read_quilt<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    depth: usize,
+    mods: &mut Vec<Mod>,
+) -> Vec<String> {
+    let Some(json) = json(zip, QUILT) else {
+        return Vec::new();
+    };
+    let info = &json["quilt_loader"];
+    let Some(id) = info["id"].as_str() else {
+        return Vec::new();
+    };
+    if json["minecraft"]["environment"] == "dedicated_server" {
+        return Vec::new();
+    }
+    let version = info["version"].as_str().and_then(real_version);
+    let mut provides = Vec::new();
+    for entry in list(&info["provides"]) {
+        if let Some(id) = quilt_id(entry) {
+            let own = entry["version"].as_str().map(real_version);
+            provides.push((id, own.unwrap_or_else(|| version.clone())));
+        }
+    }
+    let needs = list(&info["depends"]).iter();
+    let mut rules: Vec<Rule> = needs
+        .filter_map(|entry| match entry {
+            // Any one of a list is enough.
+            Value::Array(any) => {
+                let mut rule = quilt_rule(any.first()?, RuleKind::Needs)?;
+                rule.unless.extend(any[1..].iter().flat_map(quilt_targets));
+                Some(rule)
+            }
+            one => quilt_rule(one, RuleKind::Needs),
+        })
+        .collect();
+    // A list in "breaks" only counts when all of it is there. That is too rare to
+    // support, and `quilt_rule` skips it.
+    let breaks = list(&info["breaks"]).iter();
+    rules.extend(breaks.filter_map(|entry| quilt_rule(entry, RuleKind::Breaks)));
+
+    mods.push(Mod {
+        id: id.to_owned(),
+        name: info["metadata"]["name"].as_str().unwrap_or(id).to_owned(),
+        version,
+        provides,
+        rules,
+        nested: depth > 0,
+    });
+    strings(&info["jars"])
+}
+
+fn list(value: &Value) -> &[Value] {
+    value.as_array().map(Vec::as_slice).unwrap_or_default()
+}
+
+/// Ids are `modid` or `maven.group:modid`, by themselves or in an object.
+fn quilt_id(entry: &Value) -> Option<String> {
+    let id = entry.as_str().or(entry["id"].as_str())?;
+    id.rsplit(':').next().map(str::to_owned)
+}
+
+fn quilt_rule(entry: &Value, kind: RuleKind) -> Option<Rule> {
+    if entry["environment"] == "dedicated_server" {
+        return None;
+    }
+    let optional = kind == RuleKind::Needs && entry["optional"] == true;
+    Some(Rule {
+        kind: if optional {
+            RuleKind::NeedsIfPresent
+        } else {
+            kind
+        },
+        target: quilt_id(entry)?,
+        range: Range::Fabric(quilt_versions(&entry["versions"])),
+        unless: quilt_targets(&entry["unless"]),
+    })
+}
+
+fn quilt_targets(entry: &Value) -> Vec<(String, Range)> {
+    if let Value::Array(any) = entry {
+        return any.iter().flat_map(quilt_targets).collect();
+    }
+    let range = Range::Fabric(quilt_versions(&entry["versions"]));
+    quilt_id(entry).map(|id| (id, range)).into_iter().collect()
+}
+
+/// Rewrites Quilt's versions as Fabric predicates, of which one has to match.
+fn quilt_versions(value: &Value) -> Vec<String> {
+    match value {
+        Value::String(text) => {
+            let terms = text.split_whitespace().map(|term| {
+                let bare = term.starts_with(|c: char| c.is_ascii_alphanumeric());
+                // To Quilt, a bare version also means later ones that should work.
+                if bare && !term.ends_with(".x") {
+                    format!("^{term}")
+                } else {
+                    term.to_owned()
+                }
+            });
+            vec![terms.collect::<Vec<_>>().join(" ")]
+        }
+        Value::Array(any) => any.iter().flat_map(quilt_versions).collect(),
+        Value::Object(object) => match object.get("all") {
+            Some(all) => list(all).iter().fold(vec![String::new()], |sets, next| {
+                let next = quilt_versions(next);
+                let join = |a: &String, b: &String| format!("{a} {b}").trim().to_owned();
+                let pairs = sets
+                    .iter()
+                    .flat_map(|a| next.iter().map(move |b| join(a, b)));
+                pairs.collect()
+            }),
+            None => quilt_versions(object.get("any").unwrap_or(&Value::Null)),
+        },
+        _ => Vec::new(),
+    }
 }
 
 fn strings(value: &Value) -> Vec<String> {
@@ -271,6 +405,7 @@ fn forge_rules(info: &toml::Table) -> HashMap<String, Vec<Rule>> {
                 kind,
                 target: target.to_owned(),
                 range: Range::Maven(get("versionRange").unwrap_or_default().to_owned()),
+                unless: Vec::new(),
             });
         }
         all.insert(owner.clone(), rules);

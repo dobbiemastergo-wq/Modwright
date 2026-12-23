@@ -76,7 +76,7 @@ impl Setup<'_> {
                     continue;
                 }
                 for rule in &m.rules {
-                    let own = m.id == rule.target || m.provides.contains(&rule.target);
+                    let own = m.answers_to(&rule.target);
                     // Which Java is used is up to the launcher.
                     if own || rule.target == "java" {
                         continue;
@@ -128,12 +128,12 @@ impl Setup<'_> {
         }
         for file in &self.installed {
             for m in file.mods.iter().flat_map(|m| m.iter()) {
-                let ids = std::iter::once(&m.id).chain(&m.provides);
-                for id in ids {
+                let provided = m.provides.iter().map(|(id, version)| (id, version));
+                for (id, version) in std::iter::once((&m.id, &m.version)).chain(provided) {
                     map.entry(id).or_default().push(Provider {
                         key: &file.key,
                         title: if m.nested { &m.name } else { &file.title },
-                        version: m.version.as_deref(),
+                        version: version.as_deref(),
                     });
                 }
             }
@@ -195,10 +195,15 @@ impl Setup<'_> {
         let there = providers.get(rule.target.as_str());
         let there = there.map(Vec::as_slice).unwrap_or_default();
         // Unknown versions and unreadable ranges get the benefit of the doubt.
-        let fits = |p: &Provider, unknown: bool| {
-            let known = p.version.and_then(|v| rule.range.contains(v));
+        let within = |range: &Range, p: &Provider, unknown: bool| {
+            let known = p.version.and_then(|v| range.contains(v));
             known.unwrap_or(unknown)
         };
+        let fits = |p: &Provider, unknown: bool| within(&rule.range, p, unknown);
+        let excused = rule.unless.iter().any(|(id, range)| {
+            let mut others = providers.get(id.as_str()).into_iter().flatten();
+            others.any(|p| within(range, p, true))
+        });
         let wrong = match rule.kind {
             RuleKind::Needs => !there.iter().any(|p| fits(p, true)),
             RuleKind::NeedsIfPresent => !there.is_empty() && !there.iter().any(|p| fits(p, true)),
@@ -206,7 +211,7 @@ impl Setup<'_> {
                 !there.is_empty() && there.iter().all(|p| fits(p, false))
             }
         };
-        if !wrong {
+        if !wrong || excused {
             return None;
         }
 
