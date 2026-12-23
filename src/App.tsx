@@ -6,9 +6,11 @@ import { FindPacks } from "./FindPacks";
 import { Logo } from "./icons";
 import { Library } from "./Library";
 import { PackPage } from "./PackPage";
+import { OpenedFile } from "./OpenedFile";
 import * as packFiles from "./packFilesApi";
 import { SettingsPage } from "./settings/SettingsPage";
 import { UseCode } from "./UseCode";
+import { useOpened } from "./useOpened";
 
 // The 3D parts are large, so they load when someone opens this page.
 const SkinsPage = lazy(() => import("./skins/SkinsPage"));
@@ -31,6 +33,11 @@ export function App() {
   const [usingCode, setUsingCode] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [importing, setImporting] = useState<{ step: api.Step | null } | null>(null);
+
+  /** The pack that a shortcut wants to play, until its page starts it. */
+  const [toPlay, setToPlay] = useState<string | null>(null);
+  const [shortcuts, setShortcuts] = useState(0);
+  const [files, setFiles] = useState<string[]>([]);
 
   const fail = useCallback((error: unknown) => setNotice({ text: String(error), bad: true }), []);
 
@@ -89,6 +96,23 @@ export function App() {
     setFinding(false);
   }
 
+  useOpened((opened) => {
+    if (opened.kind === "play") {
+      go("packs");
+      setOpenId(opened.id);
+      setToPlay(opened.id);
+      setShortcuts((count) => count + 1);
+    } else {
+      setFiles((all) => (all.includes(opened.path) ? all : [...all, opened.path]));
+    }
+  });
+
+  useEffect(() => {
+    if (!packs || !toPlay || packs.some((p) => p.id === toPlay)) return;
+    setToPlay(null);
+    fail("That pack isn't on this PC any more. You can delete its shortcut.");
+  }, [packs, toPlay, fail]);
+
   const open = packs?.find((p) => p.id === openId);
 
   return (
@@ -120,8 +144,10 @@ export function App() {
           <SettingsPage onError={fail} />
         ) : open ? (
           <PackPage
-            key={open.id}
+            key={`${open.id} ${shortcuts}`}
             pack={open}
+            play={toPlay === open.id}
+            onPlay={() => setToPlay(null)}
             onChange={update}
             onBack={() => setOpenId(null)}
             onDeleted={() => {
@@ -181,6 +207,21 @@ export function App() {
             await reload();
             setOpenId(pack.id);
             setNotice({ text: `${pack.name} was added to your packs` });
+          }}
+        />
+      )}
+      {files[0] && (
+        <OpenedFile
+          key={files[0]}
+          path={files[0]}
+          onClose={() => setFiles((all) => all.slice(1))}
+          onAdded={async (pack, note) => {
+            setFiles((all) => all.slice(1));
+            await reload();
+            go("packs");
+            setOpenId(pack.id);
+            const text = `${pack.name} was imported`;
+            setNotice(note ? { text: `${text}. ${note}`, stay: true } : { text });
           }}
         />
       )}

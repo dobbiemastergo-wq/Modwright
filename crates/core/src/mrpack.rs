@@ -58,6 +58,13 @@ struct IndexFile {
     file_size: u64,
 }
 
+impl IndexFile {
+    /// Not something that only a server needs.
+    fn for_players(&self) -> bool {
+        self.env.as_ref().is_none_or(|e| e.client != "unsupported")
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct IndexHashes {
     sha1: String,
@@ -68,6 +75,53 @@ struct IndexHashes {
 struct Env {
     client: String,
     server: String,
+}
+
+/// What a pack file holds, to show before anything is downloaded.
+#[derive(Debug, Serialize)]
+pub struct Preview {
+    pub name: String,
+    pub version: String,
+    pub minecraft: String,
+    pub loader: Loader,
+    /// File names, without `.jar`.
+    pub mods: Vec<String>,
+    /// How many bytes will be downloaded.
+    pub size: u64,
+}
+
+pub fn preview(file: &Path) -> Result<Preview> {
+    let mut zip = Archive::open(file)?;
+    let root = zip.folder_with(INDEX).unwrap_or_default();
+    let index = read_index(&mut zip, &root)?;
+    let (minecraft, loader, _) = needs(&index)?;
+    let wanted: Vec<&IndexFile> = index.files.iter().filter(|f| f.for_players()).collect();
+    let inside = zip.names().iter().filter_map(|name| {
+        let name = name.strip_prefix(&root)?;
+        name.strip_prefix("overrides/")
+            .or_else(|| name.strip_prefix("client-overrides/"))
+    });
+    let mut mods: Vec<String> = wanted
+        .iter()
+        .map(|f| f.path.as_str())
+        .chain(inside)
+        .filter_map(|path| path.strip_prefix("mods/")?.strip_suffix(".jar"))
+        .filter(|name| !name.contains('/'))
+        .map(str::to_owned)
+        .collect();
+    mods.sort_by_key(|name| name.to_lowercase());
+    mods.dedup();
+    Ok(Preview {
+        minecraft: minecraft.to_owned(),
+        loader,
+        mods,
+        size: wanted
+            .iter()
+            .map(|f| f.file_size)
+            .fold(0, u64::saturating_add),
+        name: index.name,
+        version: index.version_id,
+    })
 }
 
 /// Fills the empty game folder. `root` is where the pack is in the zip.
@@ -81,24 +135,12 @@ pub async fn import(
 ) -> Result<Pack> {
     let index = read_index(zip, root)?;
 
-    let minecraft = index
-        .dependencies
-        .get("minecraft")
-        .ok_or_else(|| Error::msg("This pack doesn't say which Minecraft version it needs"))?;
-    let (loader, loader_version) = Loader::ALL
-        .into_iter()
-        .find_map(|l| Some((l, index.dependencies.get(l.mrpack_key()?)?.as_str())))
-        // A pack that only needs Minecraft.
-        .or((index.dependencies.len() == 1).then_some((Loader::Vanilla, "")))
-        .ok_or_else(|| Error::msg("This pack uses a mod loader Packyard doesn't know"))?;
-    let loader_version = match loader {
-        Loader::Forge => forge::build_number(minecraft, loader_version),
-        _ => loader_version,
-    };
+    let (minecraft, loader, loader_version) = needs(&index)?;
+    let (minecraft, loader_version) = (minecraft.to_owned(), loader_version.to_owned());
 
     let mut files = Vec::new();
     for entry in index.files {
-        if entry.env.is_some_and(|e| e.client == "unsupported") {
+        if !entry.for_players() {
             continue;
         }
         safe_relative(&entry.path)?;
@@ -146,12 +188,31 @@ pub async fn import(
         id,
         name: index.name,
         version: index.version_id,
-        minecraft: minecraft.clone(),
+        minecraft,
         loader,
-        loader_version: loader_version.to_owned(),
+        loader_version,
         files,
         origin: None,
     })
+}
+
+/// The Minecraft version, the mod loader and its version.
+fn needs(index: &Index) -> Result<(&str, Loader, &str)> {
+    let minecraft = index
+        .dependencies
+        .get("minecraft")
+        .ok_or_else(|| Error::msg("This pack doesn't say which Minecraft version it needs"))?;
+    let (loader, version) = Loader::ALL
+        .into_iter()
+        .find_map(|l| Some((l, index.dependencies.get(l.mrpack_key()?)?.as_str())))
+        // A pack that only needs Minecraft.
+        .or((index.dependencies.len() == 1).then_some((Loader::Vanilla, "")))
+        .ok_or_else(|| Error::msg("This pack uses a mod loader Packyard doesn't know"))?;
+    let version = match loader {
+        Loader::Forge => forge::build_number(minecraft, version),
+        _ => version,
+    };
+    Ok((minecraft, loader, version))
 }
 
 fn read_index(zip: &mut Archive, root: &str) -> Result<Index> {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
 import { Glyph } from "./icons";
@@ -31,6 +31,9 @@ function usePlaying(id: string) {
 /** Hands the pack to the official launcher, and shows when its game is running. */
 export function PlayButton(props: {
   pack: api.Pack;
+  /** Play it right away, as a shortcut asks for. */
+  play?: boolean;
+  onPlay?: () => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -70,6 +73,17 @@ export function PlayButton(props: {
       await api.stop(pack.id);
       setPlaying(false);
     });
+
+  // Only looks at this when the button appears: every shortcut opens the page anew.
+  const wanted = useRef(props.play);
+  const start = useRef(async () => {
+    if (!wanted.current) return;
+    wanted.current = false;
+    props.onPlay?.();
+    const running = await api.playing().catch((): string[] => []);
+    if (!running.includes(pack.id)) await play(false);
+  });
+  useEffect(() => void start.current(), []);
 
   if (playing) {
     return (

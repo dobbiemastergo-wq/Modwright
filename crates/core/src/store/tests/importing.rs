@@ -474,3 +474,36 @@ async fn live_import_and_export_curseforge_packs() {
     assert_eq!(third.loader, Loader::Fabric);
     assert_eq!(versions(&first.pack), versions(&third));
 }
+
+#[tokio::test]
+async fn shows_what_a_pack_file_holds_without_downloading() {
+    let w = World::new().await;
+    let mut server_only = w.index_file("s", "mods/s.jar");
+    server_only["env"] = json!({ "client": "unsupported", "server": "required" });
+    let mod_file = w.index_file("a", "mods/Alpha.jar");
+    let shader = w.index_file("b", "shaderpacks/b.zip");
+    let size = mod_file["fileSize"].as_u64().unwrap() + shader["fileSize"].as_u64().unwrap();
+    let index = w.index(json!([mod_file, shader, server_only]));
+    let file = w.zip(
+        &index,
+        &[
+            ("overrides/mods/beta.jar", "own"),
+            ("overrides/config/a.toml", "x = 1"),
+        ],
+    );
+
+    let preview = crate::preview(&file).unwrap();
+    assert_eq!(
+        (preview.name.as_str(), preview.version.as_str()),
+        ("Imported", "2.3")
+    );
+    assert_eq!(
+        (preview.minecraft.as_str(), preview.loader),
+        ("1.21.1", Loader::Fabric)
+    );
+    assert_eq!(preview.mods, ["Alpha", "beta"]);
+    assert_eq!(preview.size, size);
+
+    let other = w.zip_of("other.mrpack", &[("notes.txt", b"hello")]);
+    assert!(crate::preview(&other).is_err());
+}

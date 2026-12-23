@@ -1,5 +1,6 @@
 import * as api from "./api";
 import { Memory, Setting, TextSetting, WindowSize } from "./controls";
+import { PackFilesSetting } from "./desktop";
 import "./settings.css";
 import { useSaved } from "./useSaved";
 
@@ -46,6 +47,7 @@ export function SettingsPage({ onError }: { onError: (error: unknown) => void })
             onChange={(java_args) => set({ java_args })}
           />
         </Setting>
+        <PackFilesSetting onError={onError} />
       </div>
     </>
   );

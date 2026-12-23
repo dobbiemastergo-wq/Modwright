@@ -3,10 +3,12 @@
 
 mod app_update;
 mod content;
+mod desktop;
 mod faster;
 mod history;
 mod modpacks;
 mod moving;
+mod opened;
 mod pack_files;
 mod server_pack;
 mod servers;
@@ -17,7 +19,7 @@ mod updates;
 mod whole;
 
 use modwright_core::{
-    Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
+    Api, Desktop, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
 };
 use serde::Serialize;
 use skins::Skins;
@@ -73,9 +75,10 @@ async fn create_pack(
 #[tauri::command]
 async fn delete_pack(app: App<'_>, id: String) -> Result<()> {
     app.store.lock().await.delete(&id)?;
-    // The pack is gone either way. A leftover entry in the official launcher is
-    // harmless, and the player can delete it there.
+    // The pack is gone either way. A leftover entry in the official launcher or a
+    // shortcut is harmless, and the player can delete it there.
     let _ = Launcher::find().and_then(|launcher| launcher.remove(&id));
+    let _ = Desktop::find().and_then(|desktop| desktop.remove(&id));
     Ok(())
 }
 
@@ -128,20 +131,31 @@ pub(crate) fn local(file: FilePath) -> Result<std::path::PathBuf> {
 }
 
 fn main() {
+    // The uninstaller asks for this, see installer.nsh.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--clean-up")
+    {
+        return desktop::clean_up();
+    }
     tauri::Builder::default()
         // Has to come first. A second copy would delete the unfinished work of
         // this one, so opening it again shows this window instead.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(
+            |app, arguments, folder| {
+                opened::ask(app, arguments.into_iter().skip(1), folder.as_ref());
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
+            },
+        ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(app_update::AppUpdate::default())
         .manage(server_pack::LastServer::default())
+        .manage(opened::Opened::at_start())
         .setup(|app| {
             // Not in AppData: Windows can redirect what Microsoft Store apps, such
             // as the official launcher, write there.
@@ -151,6 +165,7 @@ fn main() {
                 api: Api::new(Endpoints::default())?,
                 store: Mutex::new(Store::open(data.join("packs"))?),
             });
+            desktop::offer_to_open_packs();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -165,6 +180,14 @@ fn main() {
             playing,
             stop,
             remove_file,
+            desktop::has_shortcut,
+            desktop::add_shortcut,
+            desktop::remove_shortcut,
+            desktop::opens_pack_files,
+            desktop::open_pack_files,
+            opened::take_opened,
+            opened::preview_opened,
+            opened::import_opened,
             content::search_content,
             content::add_content,
             content::shader_mod,
