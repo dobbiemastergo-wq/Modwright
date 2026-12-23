@@ -5,7 +5,7 @@ import { Dialog } from "./ui";
 const choices: { loader: api.Loader; hint: string }[] = [
   { loader: "fabric", hint: "Light and quick to update" },
   { loader: "neoforge", hint: "Many big content mods" },
-  { loader: "forge", hint: "Most mods for older versions" },
+  { loader: "forge", hint: "Best for older versions" },
   { loader: "quilt", hint: "Runs most Fabric mods too" },
 ];
 
