@@ -5,7 +5,7 @@ use wiremock::matchers::body_partial_json;
 use super::*;
 
 /// A mod file with these texts in it.
-fn jar(files: &[(&str, &[u8])]) -> Vec<u8> {
+pub(super) fn jar(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, body) in files {
         zip.start_file(*name, zip::write::SimpleFileOptions::default())
@@ -16,7 +16,7 @@ fn jar(files: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 /// A Fabric mod. `rules` is merged into its `fabric.mod.json`.
-fn fabric(id: &str, version: &str, rules: Value) -> Vec<u8> {
+pub(super) fn fabric(id: &str, version: &str, rules: Value) -> Vec<u8> {
     let mut info = json!({ "schemaVersion": 1, "id": id, "version": version });
     let info_map = info.as_object_mut().unwrap();
     info_map.extend(rules.as_object().unwrap().clone());
@@ -32,8 +32,8 @@ fn sha(body: &[u8]) -> String {
 }
 
 /// A fake Modrinth on which mods can have several versions.
-struct Shop {
-    w: World,
+pub(super) struct Shop {
+    pub(super) w: World,
     loader: Loader,
     /// Versions by the hash of their file, and the newest release of each project.
     versions: HashMap<String, Value>,
@@ -41,7 +41,7 @@ struct Shop {
 }
 
 impl Shop {
-    async fn new(loader: Loader) -> Self {
+    pub(super) async fn new(loader: Loader) -> Self {
         let w = World::new().await;
         w.titles(&["a", "b", "c", "d"]).await;
         w.get(
@@ -58,7 +58,13 @@ impl Shop {
     }
 
     /// Later calls for the same mod make newer versions.
-    async fn sell(&mut self, project: &str, number: u32, body: Vec<u8>, deps: Value) -> Value {
+    pub(super) async fn sell(
+        &mut self,
+        project: &str,
+        number: u32,
+        body: Vec<u8>,
+        deps: Value,
+    ) -> Value {
         let name = format!("{project}-{number}.jar");
         let loader = self.loader.accepted_tags();
         let version = json!({
@@ -82,7 +88,7 @@ impl Shop {
     }
 
     /// Makes the versions so far known to the server and puts them in a new pack.
-    async fn pack_with(&self, projects: &[&str]) -> Pack {
+    pub(super) async fn pack_with(&self, projects: &[&str]) -> Pack {
         let mut pack = self
             .w
             .store
@@ -120,7 +126,7 @@ impl Shop {
         pack
     }
 
-    async fn open(&self) {
+    pub(super) async fn open(&self) {
         let by_hash = |pick: &dyn Fn(&Value) -> Value| -> Value {
             let all = self.versions.iter();
             all.map(|(hash, v)| (hash.clone(), pick(v))).collect()
@@ -142,17 +148,17 @@ impl Shop {
         }
     }
 
-    async fn check(&self, pack: &Pack) -> UpdateReport {
+    pub(super) async fn check(&self, pack: &Pack) -> UpdateReport {
         let check = self.w.store.check_updates(&self.w.api, &pack.id, &quiet);
         check.await.unwrap()
     }
 
-    fn apply(&self, pack: &Pack, keys: &[&str]) -> Result<Applied> {
+    pub(super) fn apply(&self, pack: &Pack, keys: &[&str]) -> Result<Applied> {
         let keys: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
         self.w.store.apply_updates(&pack.id, &keys)
     }
 
-    fn mods(&self, pack: &Pack) -> Vec<String> {
+    pub(super) fn mods(&self, pack: &Pack) -> Vec<String> {
         let folder = fs::read_dir(self.w.file(pack, "mods")).unwrap();
         let mut names: Vec<String> = folder
             .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -161,17 +167,17 @@ impl Shop {
         names
     }
 
-    fn write(&self, pack: &Pack, at: &str, body: &str) {
+    pub(super) fn write(&self, pack: &Pack, at: &str, body: &str) {
         let file = self.w.file(pack, at);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, body).unwrap();
     }
 
-    fn read(&self, pack: &Pack, at: &str) -> Option<String> {
+    pub(super) fn read(&self, pack: &Pack, at: &str) -> Option<String> {
         fs::read_to_string(self.w.file(pack, at)).ok()
     }
 
-    fn folder(&self, pack: &Pack) -> PathBuf {
+    pub(super) fn folder(&self, pack: &Pack) -> PathBuf {
         self.w.store.folder(&pack.id).unwrap()
     }
 }

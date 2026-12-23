@@ -334,6 +334,23 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(!existsSync(join(mods, newest)));
   });
 
+  await t.test("make the pack faster, and undo it", async () => {
+    const before = modsIn(id);
+    await button("Make it faster").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("checkbox", { name: "Sodium", exact: true }).waitFor();
+    await page.screenshot({ path: join(screenshots, "faster.png") });
+    assert.deepEqual(modsIn(id), before, "nothing is added before the player agrees");
+    await dialog.getByRole("button", { name: /^Add \d+ selected$/ }).click();
+    await page.getByText("You can undo it under Updates", { exact: false }).waitFor();
+    assert.ok(modsIn(id).some((name) => name.startsWith("sodium")), modsIn(id).join());
+
+    const row = page.getByRole("listitem").filter({ hasText: "Before making it faster" });
+    await row.getByRole("button").click();
+    await dialog.getByRole("button", { name: "Go back" }).click();
+    await until("the mods to be gone", () => modsIn(id).join() === before.join());
+  });
+
   await t.test("copy a player's skin and paint on it", async () => {
     await button("Skins").click();
     await button("Copy a player").first().click();

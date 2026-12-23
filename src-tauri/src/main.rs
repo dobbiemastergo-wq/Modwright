@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app_update;
+mod faster;
 mod modpacks;
 mod pack_files;
 mod share;
@@ -178,6 +179,8 @@ fn main() {
             share::share_pack,
             share::read_code,
             share::install_shared,
+            faster::faster_mods,
+            faster::add_faster_mods,
             app_update::find_app_update,
             app_update::install_app_update,
         ])

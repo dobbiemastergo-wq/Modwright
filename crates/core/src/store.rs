@@ -24,7 +24,7 @@ pub(crate) use bring_over::LEFT_BEHIND;
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
 pub use share::{ShareCode, SharedPack};
-pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
+pub use updates::{Applied, Faster, LeftOut, Risk, Suggestion, Unchecked, Update, UpdateReport};
 
 const PARALLEL_DOWNLOADS: usize = 6;
 /// Unfinished work lives in folders with this prefix, so that a crash never

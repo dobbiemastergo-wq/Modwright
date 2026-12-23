@@ -25,6 +25,10 @@ use crate::{
     versions::is_newer,
 };
 
+mod faster;
+
+pub use faster::{Faster, LeftOut, Suggestion};
+
 /// Downloaded updates that haven't been applied, in the folder with all packs.
 pub(super) const CACHE: &str = ".updates";
 const PLAN: &str = "plan.json";
@@ -76,6 +80,7 @@ pub struct Applied {
 }
 
 /// Something that can be updated: a mod, or the mod loader if `file` is empty.
+/// With no `loader_version` either, it only adds its `extras`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Candidate {
     key: String,
@@ -132,10 +137,15 @@ impl Store {
     /// Applies some of the updates that were found by the last check, after making
     /// a backup. Either all of them are applied or nothing changes.
     pub fn apply_updates(&self, id: &str, keys: &[String]) -> Result<Applied> {
+        let again = "The pack has changed since the check. Check for updates again.";
+        self.apply(id, keys, &self.cache(id), again)
+    }
+
+    /// `again` is what to tell the player when the plan in `cache` is out of date.
+    fn apply(&self, id: &str, keys: &[String], cache: &Path, again: &str) -> Result<Applied> {
         let folder = self.ready(id)?;
         let game = folder.join("files");
-        let cache = self.cache(id);
-        let again = || Error::msg("The pack has changed since the check. Check for updates again.");
+        let again = || Error::msg(again);
         let plan = fs::read(cache.join(PLAN)).map_err(|_| again())?;
         let plan: Plan = serde_json::from_slice(&plan)?;
         if plan.pack != read_pack(&folder)? {
@@ -145,16 +155,17 @@ impl Store {
         let chosen: Option<Selection> = keys.iter().map(position).collect();
         let chosen = chosen.filter(|c| !c.is_empty()).ok_or_else(again)?;
 
-        let check = Check::new(&plan, &game, &cache)?;
+        let check = Check::new(&plan, &game, cache)?;
         if let Some(reason) = check.refusal(&chosen) {
             return Err(Error::msg(format!(
-                "Nothing was updated, because the pack wouldn't start. {reason}"
+                "Nothing was changed, because the pack wouldn't start. {reason}"
             )));
         }
 
         let (pack, changes, added) = check.outcome(&chosen);
         let updated: Vec<&Change> = changes.iter().filter(|c| c.from.is_some()).collect();
         let reason = match &updated[..] {
+            [] => "Before making it faster".into(),
             [only] => format!("Before updating {}", only.title),
             all => format!("Before {} updates", all.len()),
         };
@@ -172,7 +183,7 @@ impl Store {
             let target = inside(&mods, file)?;
             if target.exists() {
                 return Err(Error::msg(format!(
-                    "Nothing was updated, because there is already another file called {}",
+                    "Nothing was changed, because there is already another file called {}",
                     file.path
                 )));
             }
@@ -632,6 +643,9 @@ impl<'a> Check<'a> {
         let picked: Vec<&Candidate> = chosen.iter().map(|i| &self.plan.candidates[*i]).collect();
         let (mut changes, mut added) = (Vec::new(), Vec::new());
         for c in &picked {
+            if c.file.is_none() && c.loader_version.is_none() {
+                continue;
+            }
             changes.push(Change {
                 path: c.file.as_ref().map(|f| f.path.clone()),
                 title: self.title(c),

@@ -6,6 +6,7 @@ import { ExportPack } from "./ExportPack";
 import { FindMods } from "./FindMods";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
+import { MakeFaster } from "./MakeFaster";
 import { MissingFiles } from "./MissingFiles";
 import { PlayButton } from "./PlayButton";
 import { SharePack } from "./SharePack";
@@ -108,6 +109,12 @@ export function PackPage(props: {
         <button aria-pressed={tab === "updates"} onClick={() => setTab("updates")}>
           Updates
         </button>
+        <MakeFaster
+          pack={pack}
+          onChange={props.onChange}
+          onBackup={() => void updates.refresh()}
+          onNotice={props.onNotice}
+        />
       </div>
 
       {tab === "updates" ? (
