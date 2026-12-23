@@ -14,6 +14,8 @@ use wiremock::{
 use super::*;
 use crate::{Endpoints, Launcher};
 
+mod loaders;
+
 struct World {
     server: MockServer,
     api: Api,
@@ -31,6 +33,10 @@ impl World {
             fabric: server.uri(),
             neoforge: server.uri(),
             neoforge_files: server.uri(),
+            forge: format!("{}/forge", server.uri()),
+            forge_files: format!("{}/forge-files", server.uri()),
+            quilt: format!("{}/quilt", server.uri()),
+            minecraft: format!("{}/minecraft.json", server.uri()),
             download_hosts: vec!["127.0.0.1".into()],
             allow_http: true,
         })

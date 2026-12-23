@@ -5,6 +5,7 @@ mod api;
 mod error;
 mod game;
 mod handoff;
+mod loaders;
 mod model;
 mod mrpack;
 mod paths;

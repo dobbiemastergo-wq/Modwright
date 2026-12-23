@@ -1,0 +1,407 @@
+//! Forge and Quilt packs, from making one to playing it.
+
+use super::*;
+
+const FULL: &str = "1.21.1-52.1.0";
+const ID: &str = "1.21.1-forge-52.1.0";
+
+fn sha1(body: &[u8]) -> String {
+    hex::encode(sha1::Sha1::digest(body))
+}
+
+fn zipped(files: &[(&str, &str)]) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, body) in files {
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file(*name, options).unwrap();
+        zip.write_all(body.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+impl World {
+    async fn bytes(&self, at: &str, body: Vec<u8>) {
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
+            .mount(&self.server)
+            .await;
+    }
+
+    async fn forge_builds(&self, minecraft: &str, full: &str) {
+        self.get(
+            "/forge/promotions_slim.json",
+            json!({ "promos": { "1.21.1-latest": "52.1.8", "1.21.1-recommended": "52.1.0" } }),
+        )
+        .await;
+        self.get(
+            "/forge/maven-metadata.json",
+            json!({ minecraft: [full, format!("{full}9")] }),
+        )
+        .await;
+    }
+
+    async fn forge_installer(&self, full: &str, files: &[(&str, &str)]) {
+        let jar = zipped(files);
+        let at = format!("/forge-files/net/minecraftforge/forge/{full}/forge-{full}-installer.jar");
+        // Like the real server, this has no SHA-512 for some builds.
+        self.bytes(&format!("{at}.sha1"), sha1(&jar).into()).await;
+        self.bytes(&at, jar).await;
+    }
+
+    /// An official launcher that has been set up.
+    fn launcher(&self) -> (PathBuf, Launcher) {
+        let folder = self.dir.path().join(".minecraft");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("launcher_profiles.json"), r#"{"profiles":{}}"#).unwrap();
+        (folder.clone(), Launcher::at(folder, true))
+    }
+
+    async fn pack_for(&self, loader: Loader) -> Pack {
+        let created = self.store.create(&self.api, "P", "1.21.1", loader);
+        created.await.unwrap()
+    }
+
+    async fn play(&self, launcher: &Launcher, pack: &Pack) -> Result<()> {
+        let game = self.store.game_folder(&pack.id).unwrap();
+        launcher.add(&self.api, pack, &game).await
+    }
+}
+
+fn chosen_version(folder: &Path, pack: &Pack) -> String {
+    let list = fs::read(folder.join("launcher_profiles.json")).unwrap();
+    let list: Value = serde_json::from_slice(&list).unwrap();
+    let entry = &list["profiles"][format!("modwright-{}", pack.id)];
+    entry["lastVersionId"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn makes_and_plays_a_quilt_pack() {
+    let w = World::new().await;
+    let builds = ["0.30.0-beta.1", "0.29.2", "0.29.10"].map(|v| json!({"loader": {"version": v}}));
+    w.get("/quilt/versions/loader/1.21.1", json!(builds)).await;
+    let pack = w.pack_for(Loader::Quilt).await;
+    assert_eq!(pack.loader_version, "0.29.10");
+    let old = w.store.create(&w.api, "P", "1.8.9", Loader::Quilt).await;
+    let says = old.unwrap_err().to_string();
+    assert_eq!(says, "Quilt doesn't support Minecraft 1.8.9");
+
+    let id = "quilt-loader-0.29.10-1.21.1";
+    w.get(
+        "/quilt/versions/loader/1.21.1/0.29.10/profile/json",
+        json!({ "id": id, "inheritsFrom": "1.21.1" }),
+    )
+    .await;
+    let (folder, launcher) = w.launcher();
+    w.play(&launcher, &pack).await.unwrap();
+    assert_eq!(chosen_version(&folder, &pack), id);
+    assert!(folder.join(format!("versions/{id}/{id}.json")).is_file());
+}
+
+#[tokio::test]
+async fn gives_quilt_packs_its_own_fabric_api() {
+    let w = World::new().await;
+    let builds = json!([{ "loader": { "version": "0.29.2" } }]);
+    w.get("/quilt/versions/loader/1.21.1", builds).await;
+    let (fabric, quilted) = ("P7dR8mSH", "qvIfYCYJ");
+    w.publish(fabric, json!([])).await;
+    w.publish("a", json!([needs(fabric)])).await;
+    w.publish("b", json!([needs(quilted), needs(fabric)])).await;
+    w.titles(&[fabric, quilted, "a", "b"]).await;
+    let mods = |pack: &Pack| -> Vec<String> {
+        let ids = pack.files.iter().map(|f| f.project_id.clone().unwrap());
+        ids.collect()
+    };
+
+    // Newer Minecraft versions have no Quilted Fabric API.
+    w.get(&format!("/project/{quilted}/version"), json!([]))
+        .await;
+    let pack = w.pack_for(Loader::Quilt).await;
+    let added = w.add(&pack, "a").await.unwrap();
+    assert_eq!(mods(&added.pack), ["a", fabric]);
+    // What is there already is enough for a mod that asks for the other one.
+    let added = w.add(&pack, "b").await.unwrap();
+    assert_eq!(mods(&added.pack), ["a", fabric, "b"]);
+
+    let w = World::new().await;
+    let builds = json!([{ "loader": { "version": "0.29.2" } }]);
+    w.get("/quilt/versions/loader/1.21.1", builds).await;
+    w.publish(fabric, json!([])).await;
+    w.publish(quilted, json!([])).await;
+    w.publish("a", json!([needs(fabric)])).await;
+    w.titles(&[fabric, quilted, "a"]).await;
+    let pack = w.pack_for(Loader::Quilt).await;
+    let added = w.add(&pack, "a").await.unwrap();
+    assert_eq!(mods(&added.pack), ["a", quilted]);
+    assert!(w.add(&pack, fabric).await.is_err(), "it has one already");
+    // Fabric packs are left alone.
+    let pack = w.pack().await;
+    let added = w.add(&pack, "a").await.unwrap();
+    assert_eq!(mods(&added.pack), ["a", fabric]);
+}
+
+#[tokio::test]
+async fn shares_forge_and_quilt_packs() {
+    let w = World::new().await;
+    for (key, version, loader, wanted) in [
+        ("forge", "52.1.0", Loader::Forge, "52.1.0"),
+        ("forge", FULL, Loader::Forge, "52.1.0"),
+        ("quilt-loader", "0.29.2", Loader::Quilt, "0.29.2"),
+    ] {
+        let mut index = w.index(json!([]));
+        index["dependencies"] = json!({ "minecraft": "1.21.1", key: version });
+        let file = w.zip(&index, &[]);
+        let pack = w.store.import(&w.api, &file, &quiet).await.unwrap();
+        assert_eq!(
+            (pack.loader, pack.loader_version.as_str()),
+            (loader, wanted)
+        );
+        let out = w.dir.path().join("out.mrpack");
+        w.store.export(&w.api, &pack.id, &out).unwrap();
+        let copy = w.store.import(&w.api, &out, &quiet).await.unwrap();
+        assert_eq!(
+            (copy.loader, copy.loader_version.as_str()),
+            (loader, wanted)
+        );
+    }
+}
+
+/// A stand-in for Java that "patches" the game: it writes what it was asked to
+/// do to the file named by the last argument.
+#[cfg(unix)]
+fn fake_java(at: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let script = "#!/bin/sh\nfor to; do :; done\nmkdir -p \"$(dirname \"$to\")\"\n\
+                  printf '%s ' \"$3\" \"$4\" \"$5\" > \"$to\"\necho run >> \"$0.log\"\n";
+    fs::create_dir_all(at.parent().unwrap()).unwrap();
+    fs::write(at, script).unwrap();
+    fs::set_permissions(at, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn installs_forge_by_running_its_tools() {
+    let w = World::new().await;
+    w.forge_builds("1.21.1", FULL).await;
+    let pack = w.pack_for(Loader::Forge).await;
+    assert_eq!(pack.loader_version, "52.1.0", "the recommended build");
+
+    let game = b"the game".to_vec();
+    w.get(
+        "/minecraft.json",
+        json!({ "versions": [{ "id": "1.21.1", "url": format!("{}/1.21.1.json", w.server.uri()) }] }),
+    )
+    .await;
+    let client = json!({ "url": format!("{}/client.jar", w.server.uri()), "sha1": sha1(&game) });
+    w.get("/1.21.1.json", json!({ "downloads": { "client": client } }))
+        .await;
+    w.bytes("/client.jar", game).await;
+    let tool = zipped(&[(
+        "META-INF/MANIFEST.MF",
+        "Main-Class: net.forge.tools.Pat\r\n cher\r\n",
+    )]);
+    let tool_download =
+        json!({ "url": format!("{}/tool.jar", w.server.uri()), "sha1": sha1(&tool) });
+    w.bytes("/tool.jar", tool).await;
+
+    let made = sha1(b"net.forge.tools.Patcher --side client ");
+    let profile = json!({
+        "spec": 1, "minecraft": "1.21.1", "json": "/version.json",
+        "data": {
+            "PATCHED": { "client": "[net.forge:forge:1:client]", "server": "" },
+            "PATCHED_SHA": { "client": format!("'{made}'"), "server": "" },
+            "PATCHES": { "client": "/data/client.lzma", "server": "" },
+        },
+        "processors": [
+            { "sides": ["server"], "jar": "no:such:1", "args": [] },
+            {
+                "jar": "net.forge:tool:1:fat", "classpath": [],
+                "args": ["--side", "{SIDE}", "{PATCHES}", "{MINECRAFT_JAR}", "{PATCHED}"],
+                "outputs": { "{PATCHED}": "{PATCHED_SHA}" },
+            },
+        ],
+        "libraries": [
+            { "name": "net.forge:tool:1:fat", "downloads": { "artifact": tool_download } },
+            { "name": "net.forge:shim:1", "downloads": { "artifact": { "url": "", "sha1": "" } } },
+        ],
+    });
+    w.forge_installer(
+        FULL,
+        &[
+            ("install_profile.json", &profile.to_string()),
+            ("version.json", &json!({ "id": ID }).to_string()),
+            ("data/client.lzma", "patches"),
+            ("maven/net/forge/shim/1/shim-1.jar", "shim"),
+        ],
+    )
+    .await;
+
+    let (folder, launcher) = w.launcher();
+    let without = Launcher::with_java(folder.clone(), None);
+    let error = w.play(&without, &pack).await.unwrap_err().to_string();
+    assert!(error.contains("needs Java"), "{error}");
+    assert!(!folder.join(format!("versions/{ID}")).exists());
+    drop(launcher);
+
+    let java = w.dir.path().join("java/bin/java");
+    fake_java(&java);
+    let launcher = Launcher::with_java(folder.clone(), Some(w.dir.path().join("java")));
+    w.play(&launcher, &pack).await.unwrap();
+    assert_eq!(chosen_version(&folder, &pack), ID);
+    let library = |at: &str| fs::read_to_string(folder.join("libraries/net/forge").join(at));
+    assert_eq!(library("shim/1/shim-1.jar").unwrap(), "shim");
+    assert_eq!(
+        library("forge/1/forge-1-client.jar").unwrap(),
+        "net.forge.tools.Patcher --side client "
+    );
+
+    // Playing again uses what is there.
+    w.play(&launcher, &pack).await.unwrap();
+    let runs = fs::read_to_string(w.dir.path().join("java/bin/java.log")).unwrap();
+    assert_eq!(runs, "run\n");
+}
+
+#[tokio::test]
+async fn installs_old_forge_versions_too() {
+    let w = World::new().await;
+    let full = "1.7.10-10.13.4.1614-1.7.10";
+    w.forge_builds("1.7.10", full).await;
+    let id = "1.7.10-Forge10.13.4.1614-1.7.10";
+    let profile = json!({
+        "install": {
+            "path": format!("net.minecraftforge:forge:{full}"),
+            "filePath": "universal.jar", "minecraft": "1.7.10",
+        },
+        "versionInfo": { "id": id, "libraries": [
+            { "name": "a:b:1", "url": "http://files.minecraftforge.net/maven/" },
+            { "name": "c:d:1" },
+        ] },
+    });
+    let files = [
+        ("install_profile.json", &*profile.to_string()),
+        ("universal.jar", "forge"),
+    ];
+    w.forge_installer(full, &files).await;
+
+    let mut index = w.index(json!([]));
+    index["dependencies"] = json!({ "minecraft": "1.7.10", "forge": "10.13.4.1614" });
+    let file = w.zip(&index, &[]);
+    let pack = w.store.import(&w.api, &file, &quiet).await.unwrap();
+    let (folder, launcher) = w.launcher();
+    w.play(&launcher, &pack).await.unwrap();
+    assert_eq!(chosen_version(&folder, &pack), id);
+    let jar = format!("libraries/net/minecraftforge/forge/{full}/forge-{full}.jar");
+    assert_eq!(fs::read_to_string(folder.join(jar)).unwrap(), "forge");
+    let version = fs::read(folder.join(format!("versions/{id}/{id}.json"))).unwrap();
+    let version: Value = serde_json::from_slice(&version).unwrap();
+    assert_eq!(version["inheritsFrom"], "1.7.10");
+    let moved = format!("{}/forge-files/", w.server.uri());
+    assert_eq!(version["libraries"][0]["url"], moved);
+}
+
+#[tokio::test]
+async fn refuses_a_forge_that_is_damaged_or_does_not_exist() {
+    let w = World::new().await;
+    w.forge_builds("1.21.1", FULL).await;
+    let mut pack = w.pack_for(Loader::Forge).await;
+    let (folder, launcher) = w.launcher();
+    let at = format!("/forge-files/net/minecraftforge/forge/{FULL}/forge-{FULL}-installer.jar");
+    w.bytes(&format!("{at}.sha512"), b"00".to_vec()).await;
+    w.bytes(&at, b"half a jar".to_vec()).await;
+    let error = w.play(&launcher, &pack).await.unwrap_err().to_string();
+    assert!(error.contains("damaged"), "{error}");
+    for (version, says) in [("1.2.3", "doesn't exist"), ("../../x", "Unsafe file name")] {
+        pack.loader_version = version.into();
+        let error = w.play(&launcher, &pack).await.unwrap_err().to_string();
+        assert!(error.contains(says), "{error}");
+    }
+    assert!(!folder.join("versions").exists());
+}
+
+/// Installs real versions of Forge and Quilt, old and new.
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_install_forge_and_quilt() {
+    let dir = TempDir::new().unwrap();
+    let api = Api::new(Endpoints::default()).unwrap();
+    let store = Store::open(dir.path().join("packs")).unwrap();
+    let folder = dir.path().join(".minecraft");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("launcher_profiles.json"), r#"{"profiles":{}}"#).unwrap();
+    let launcher = Launcher::at(folder.clone(), true);
+    let http = reqwest::Client::new();
+
+    let mut tries = vec![
+        (Loader::Quilt, "1.20.1".to_owned(), Some("Sodium")),
+        (Loader::Quilt, "1.21.1".to_owned(), Some("Mod Menu")),
+        (Loader::Forge, "1.7.10".to_owned(), None),
+        (Loader::Forge, "1.12.2".to_owned(), None),
+        (Loader::Forge, "1.16.5".to_owned(), None),
+        (Loader::Forge, "1.20.1".to_owned(), Some("Jade")),
+        (Loader::Forge, "1.21.1".to_owned(), None),
+    ];
+    // The newest Minecraft version each of them supports.
+    for loader in [Loader::Forge, Loader::Quilt] {
+        for minecraft in api.minecraft_versions().await.unwrap() {
+            if api.loader_version(loader, &minecraft).await.is_ok() {
+                tries.push((loader, minecraft, None));
+                break;
+            }
+        }
+    }
+    for (loader, minecraft, wanted) in tries {
+        let mut pack = store
+            .create(&api, "Live", &minecraft, loader)
+            .await
+            .unwrap();
+        println!("{} {} for {minecraft}", loader.name(), pack.loader_version);
+        if let Some(wanted) = wanted {
+            let page = api
+                .search_mods(wanted, &minecraft, loader, 0)
+                .await
+                .unwrap();
+            let mut hits = page.hits.iter();
+            let hit = hits.find(|h| h.title.starts_with(wanted)).unwrap();
+            let added = store.add_mod(&api, &pack.id, &hit.project_id, &quiet);
+            let added = added.await.unwrap();
+            println!("  added {} and {:?}", hit.title, added.also_added);
+            let out = dir.path().join("live.mrpack");
+            store.export(&api, &pack.id, &out).unwrap();
+            pack = store.import(&api, &out, &quiet).await.unwrap();
+            assert_eq!(pack.files.len(), added.pack.files.len());
+        }
+        let game = store.game_folder(&pack.id).unwrap();
+        launcher.add(&api, &pack, &game).await.unwrap();
+        let id = chosen_version(&folder, &pack);
+        let version = fs::read(folder.join(format!("versions/{id}/{id}.json"))).unwrap();
+        let version: Value = serde_json::from_slice(&version).unwrap();
+        assert_eq!(version["inheritsFrom"], *minecraft);
+        // The launcher must be able to get everything that isn't there yet.
+        let mut checked = 0;
+        for library in version["libraries"].as_array().unwrap() {
+            let name = library["name"].as_str().unwrap();
+            let parts: Vec<&str> = name.split('@').next().unwrap().split(':').collect();
+            let file = format!("{}-{}", parts[1], parts[2..].join("-"));
+            let at = format!(
+                "{}/{}/{}/{file}.jar",
+                parts[0].replace('.', "/"),
+                parts[1],
+                parts[2]
+            );
+            if folder.join("libraries").join(&at).is_file() {
+                continue;
+            }
+            let artifact = &library["downloads"]["artifact"];
+            let url = match (artifact["url"].as_str(), library["url"].as_str()) {
+                (Some(url), _) => url.to_owned(),
+                (None, Some(base)) => format!("{base}{at}"),
+                (None, None) => format!("https://libraries.minecraft.net/{at}"),
+            };
+            assert!(!url.is_empty(), "{name} is missing");
+            let status = http.head(&url).send().await.unwrap().status();
+            assert!(status.is_success(), "{name}: {status} for {url}");
+            checked += 1;
+        }
+        println!("  the launcher would start {id} and get {checked} more files");
+    }
+}

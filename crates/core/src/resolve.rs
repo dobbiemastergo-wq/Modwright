@@ -1,7 +1,8 @@
 use std::collections::VecDeque;
 
 use crate::{
-    Api, Dependency, DependencyKind, Error, Pack, PackFile, Result, Version, paths::safe_file_name,
+    Api, Dependency, DependencyKind, Error, Pack, PackFile, Result, Version, loaders::quilt,
+    paths::safe_file_name,
 };
 
 pub struct Plan {
@@ -31,13 +32,21 @@ pub async fn plan_add(api: &Api, pack: &Pack, project_id: &str) -> Result<Plan> 
     let mut notes = Vec::new();
 
     while let Some(wanted) = queue.pop_front() {
-        let have = |id: &str| installed(pack, id) || chosen.iter().any(|(v, _)| v.project_id == id);
+        let have = |id: &str| {
+            let mut all = chosen.iter().map(|(v, _)| v.project_id.as_str());
+            installed(pack, id) || all.any(|other| quilt::same_mod(pack.loader, id, other))
+        };
         if wanted.project.as_deref().is_some_and(have) {
             continue;
         }
-        let Some(version) = pick_version(api, pack, &wanted).await? else {
+        let Some(mut version) = pick_version(api, pack, &wanted).await? else {
             return Err(no_version(api, pack, &wanted).await);
         };
+        if wanted.needed_by.is_some()
+            && let Some(better) = quilt::replacement(api, pack, &version.project_id).await?
+        {
+            version = better;
+        }
         if have(&version.project_id) {
             continue;
         }
@@ -91,7 +100,8 @@ pub async fn plan_add(api: &Api, pack: &Pack, project_id: &str) -> Result<Plan> 
 fn installed(pack: &Pack, project: &str) -> bool {
     pack.files
         .iter()
-        .any(|f| f.project_id.as_deref() == Some(project))
+        .filter_map(|f| f.project_id.as_deref())
+        .any(|other| quilt::same_mod(pack.loader, project, other))
 }
 
 fn required(deps: &[Dependency]) -> impl Iterator<Item = &Dependency> {
