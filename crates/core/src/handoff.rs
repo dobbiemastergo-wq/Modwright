@@ -12,9 +12,11 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Map, Value, json};
 use sysinfo::{ProcessesToUpdate, System};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-use walkdir::WalkDir;
 
-use crate::{Api, Error, Loader, Pack, Result, loaders::forge, paths::safe_file_name};
+use crate::{
+    Api, Error, Java, LaunchOptions, Loader, Pack, Result, java, loaders::forge,
+    paths::safe_file_name,
+};
 
 /// The website and Microsoft Store editions each keep their own list.
 const PROFILE_FILES: [&str; 2] = [
@@ -24,7 +26,6 @@ const PROFILE_FILES: [&str; 2] = [
 const LAUNCHER_PROCESSES: [&str; 2] = ["Minecraft.exe", "MinecraftLauncher.exe"];
 const STORE_PACKAGE: &str = "Microsoft.4297127D64EC6_8wekyb3d8bbwe";
 const ICON: &[u8] = include_bytes!("../../../src-tauri/icons/128x128.png");
-const GIB: u64 = 1024 * 1024 * 1024;
 
 /// Where the official launcher keeps its files on this PC.
 pub struct Launcher {
@@ -80,7 +81,14 @@ impl Launcher {
 
     /// Adds the pack to the launcher, or updates it if it is already there, and
     /// puts it at the top so that it is the one selected.
-    pub async fn add(&self, api: &Api, pack: &Pack, game: &Path) -> Result<()> {
+    pub async fn add(
+        &self,
+        api: &Api,
+        pack: &Pack,
+        game: &Path,
+        options: &LaunchOptions,
+    ) -> Result<()> {
+        options.check()?;
         if is_running() {
             return Err(Error::msg(
                 "Close the Minecraft Launcher first. It can't pick up the pack while it's open.",
@@ -103,7 +111,7 @@ impl Launcher {
         };
         for list in lists {
             edit(&list, |profiles| {
-                add_profile(profiles, pack, game, &version)
+                add_profile(profiles, pack, game, &version, options)
             })?;
         }
         Ok(())
@@ -203,28 +211,13 @@ impl Launcher {
 
     /// The newest Java the launcher (or the player) has installed.
     fn java(&self) -> Option<PathBuf> {
-        let program = if cfg!(windows) { "java.exe" } else { "java" };
-        self.java
-            .iter()
-            .flat_map(|root| WalkDir::new(root).max_depth(6))
-            .filter_map(|entry| Some(entry.ok()?.into_path()))
-            .filter(|path| path.ends_with(Path::new("bin").join(program)))
-            .max_by_key(|path| java_version(path))
+        java::programs(&self.java).max_by_key(|path| java::version(path))
     }
-}
 
-/// Every Java folder has a `release` file with a line like `JAVA_VERSION="21.0.7"`.
-fn java_version(program: &Path) -> Vec<u32> {
-    let home = program.parent().and_then(Path::parent);
-    let text = home.and_then(|h| fs::read_to_string(h.join("release")).ok());
-    let text = text.unwrap_or_default();
-    let version = text.lines().find_map(|l| l.strip_prefix("JAVA_VERSION="));
-    version
-        .unwrap_or_default()
-        .trim_matches('"')
-        .split(['.', '_'])
-        .map_while(|n| n.parse().ok())
-        .collect()
+    /// Every Java on this PC that a pack could use, the newest first.
+    pub fn javas(&self) -> Vec<Java> {
+        java::list(&self.java)
+    }
 }
 
 fn is_running() -> bool {
@@ -244,32 +237,40 @@ fn key(pack_id: &str) -> String {
     format!("modwright-{pack_id}")
 }
 
-fn add_profile(profiles: &mut Map<String, Value>, pack: &Pack, game: &Path, version: &str) {
+fn add_profile(
+    profiles: &mut Map<String, Value>,
+    pack: &Pack,
+    game: &Path,
+    version: &str,
+    options: &LaunchOptions,
+) {
     let now = OffsetDateTime::now_utc().format(&Rfc3339);
     let now = now.unwrap_or_else(|_| "1970-01-01T00:00:00Z".into());
-    let profile = profiles.entry(key(&pack.id)).or_insert_with(|| {
-        json!({
-            "type": "custom",
-            "created": now,
-            "icon": format!("data:image/png;base64,{}", BASE64_STANDARD.encode(ICON)),
-            // The launcher's own default of 2 GB is too little for most packs.
-            "javaArgs": format!("-Xmx{}G -XX:+UseG1GC", memory_gb()),
-        })
-    });
-    // Anything else, such as the memory, is left as the player set it.
+    let key = key(&pack.id);
+    let is_new = !profiles.contains_key(&key);
+    let profile = profiles
+        .entry(key)
+        .or_insert_with(|| json!({ "type": "custom", "created": now }));
+    // Until the player changes a setting in Modwright, what they set in the
+    // launcher itself is left alone.
+    if (is_new || options.chosen)
+        && let Some(profile) = profile.as_object_mut()
+    {
+        let icon = options.icon.as_deref().unwrap_or(ICON);
+        let icon = format!("data:image/png;base64,{}", BASE64_STANDARD.encode(icon));
+        profile.insert("icon".into(), json!(icon));
+        profile.insert("javaArgs".into(), json!(options.java_args));
+        let mut set = |name: &str, value: Option<Value>| match value {
+            Some(value) => drop(profile.insert(name.into(), value)),
+            None => drop(profile.shift_remove(name)),
+        };
+        set("javaDir", options.java.as_ref().map(|path| json!(path)));
+        set("resolution", options.window.map(|window| json!(window)));
+    }
     profile["name"] = json!(pack.name);
     profile["gameDir"] = json!(game);
     profile["lastVersionId"] = json!(version);
     profile["lastUsed"] = json!(now);
-}
-
-/// Half of the PC's memory, but no less than 2 GB and no more than 4 GB.
-fn memory_gb() -> u64 {
-    let total = System::new().map_or(0, |mut system| {
-        system.refresh_memory();
-        system.total_memory()
-    });
-    (total.div_ceil(GIB) / 2).clamp(2, 4)
 }
 
 /// Changes the launcher's list of installations. It holds the player's own

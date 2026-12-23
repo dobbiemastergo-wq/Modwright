@@ -79,7 +79,8 @@ impl World {
 
     async fn play(&self, launcher: &Launcher, pack: &Pack) -> Result<()> {
         let game = self.store.game_folder(&pack.id).unwrap();
-        launcher.add(&self.api, pack, &game).await
+        let options = self.store.launch_options(&pack.id)?;
+        launcher.add(&self.api, pack, &game, &options).await
     }
 }
 
@@ -409,7 +410,8 @@ async fn live_install(tries: &[Try]) {
             assert_eq!(pack.files.len(), added.pack.files.len());
         }
         let game = store.game_folder(&pack.id).unwrap();
-        launcher.add(&api, &pack, &game).await.unwrap();
+        let options = store.launch_options(&pack.id).unwrap();
+        launcher.add(&api, &pack, &game, &options).await.unwrap();
         let id = chosen_version(&folder, &pack);
         let version = fs::read(folder.join(format!("versions/{id}/{id}.json"))).unwrap();
         let version: Value = serde_json::from_slice(&version).unwrap();

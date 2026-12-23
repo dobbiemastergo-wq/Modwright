@@ -1,4 +1,6 @@
 import { type ReactElement, useMemo } from "react";
+import { usePicture } from "./settings/pictures";
+import "./settings/settings.css";
 
 interface Palette {
   sky: string;
@@ -93,10 +95,22 @@ function scene(id: string) {
 
 /**
  * A landscape that belongs to one pack. Its front hill has the colour of the
- * panel below it, so the picture grows out of the panel.
+ * panel below it, so the picture grows out of the panel. If the player gave the
+ * pack a picture, that is behind the hill instead.
  */
 export function Cover({ id }: { id: string }) {
   const { palette, far, near, front, plants } = useMemo(() => scene(id), [id]);
+  const picture = usePicture(id);
+  if (picture) {
+    return (
+      <div className="cover picture" aria-hidden>
+        <img src={picture} alt="" />
+        <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMax slice">
+          <path className="front" d={front} />
+        </svg>
+      </div>
+    );
+  }
   return (
     <svg
       className="cover"

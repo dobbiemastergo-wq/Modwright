@@ -6,6 +6,7 @@ import { FindPacks } from "./FindPacks";
 import { Logo } from "./icons";
 import { Library } from "./Library";
 import { PackPage } from "./PackPage";
+import { SettingsPage } from "./settings/SettingsPage";
 
 // The 3D parts are large, so they load when someone opens this page.
 const SkinsPage = lazy(() => import("./skins/SkinsPage"));
@@ -17,10 +18,12 @@ export interface Notice {
   stay?: boolean;
 }
 
+type Page = "packs" | "skins" | "settings";
+
 export function App() {
   const [packs, setPacks] = useState<api.Pack[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [page, setPage] = useState<"packs" | "skins">("packs");
+  const [page, setPage] = useState<Page>("packs");
   const [finding, setFinding] = useState(false);
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -75,7 +78,7 @@ export function App() {
     }
   }
 
-  function go(to: "packs" | "skins") {
+  function go(to: Page) {
     setPage(to);
     setOpenId(null);
     setFinding(false);
@@ -97,6 +100,9 @@ export function App() {
           <button aria-pressed={page === "skins"} onClick={() => go("skins")}>
             Skins
           </button>
+          <button aria-pressed={page === "settings"} onClick={() => go("settings")}>
+            Settings
+          </button>
         </nav>
         <AppUpdate onError={fail} />
       </header>
@@ -105,6 +111,8 @@ export function App() {
           <Suspense>
             <SkinsPage onNotice={setNotice} onError={fail} />
           </Suspense>
+        ) : page === "settings" ? (
+          <SettingsPage onError={fail} />
         ) : open ? (
           <PackPage
             key={open.id}

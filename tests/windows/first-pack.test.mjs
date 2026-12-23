@@ -159,6 +159,60 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(existsSync(join(minecraft, "versions", version, `${version}.json`)));
   });
 
+  await t.test("change the settings, and hand those over too", async () => {
+    const entry = () => entries()[`modwright-${id}`];
+    const automatic = entry().javaArgs;
+    assert.match(automatic, /^-Xmx\d+G -XX:\+UseG1GC$/);
+    const setting = (name) => page.getByRole("region", { name, exact: true });
+    const choose = (name) => setting(name).getByRole("button", { name: "Choose myself" }).click();
+
+    await button("Settings").click();
+    await choose("Window size");
+    await page.getByLabel("Width").fill("1600");
+    await page.getByLabel("Width").press("Enter");
+    await page.getByLabel("Height").fill("900");
+    await page.getByLabel("Height").press("Enter");
+    await page.screenshot({ path: join(screenshots, "settings.png") });
+
+    await button("Packs").click();
+    await button("Open pack").click();
+    await button("Pack settings").click();
+    await choose("RAM");
+    await page.getByLabel("RAM in GB").fill("3");
+    await page.getByText("3 GB", { exact: true }).waitFor();
+    await page.getByLabel("Pack name").fill("Renamed pack");
+    await page.getByLabel("Pack name").press("Enter");
+    await page.getByRole("heading", { name: "Renamed pack" }).waitFor();
+    await page.getByLabel("Picture file").setInputFiles("src-tauri/icons/128x128.png");
+    await button("Remove picture").waitFor();
+    const java = page.getByRole("combobox", { name: "Java", exact: true });
+    await until("the list of Java", async () => (await java.locator("option").count()) > 1);
+    await java.selectOption({ index: 1 });
+    await page.screenshot({ path: join(screenshots, "pack-settings.png"), fullPage: true });
+
+    const old = entry().icon;
+    await button("Play").click();
+    await until("the settings to reach the launcher", () => entry().name === "Renamed pack");
+    assert.equal(entry().javaArgs, "-Xmx3G -XX:+UseG1GC");
+    assert.deepEqual(entry().resolution, { width: 1600, height: 900 });
+    assert.ok(existsSync(entry().javaDir), entry().javaDir);
+    assert.notEqual(entry().icon, old);
+
+    // Back to how it was, which the rest of this test counts on.
+    await java.selectOption({ index: 0 });
+    await setting("RAM").getByRole("button", { name: "Use the setting for all packs" }).click();
+    await button("Remove picture").click();
+    await button("Choose a picture").waitFor();
+    await page.getByLabel("Pack name").fill("First pack");
+    await page.getByLabel("Pack name").press("Enter");
+    await page.getByRole("heading", { name: "First pack" }).waitFor();
+    await button("Play").click();
+    await until("the old settings to be back", () => entry().name === "First pack");
+    assert.equal(entry().javaArgs, automatic);
+    assert.equal(entry().javaDir, undefined);
+    assert.equal(entry().icon, old);
+  });
+
   await t.test("show Playing, and stop the game", async () => {
     const { gameDir } = entries()[`modwright-${id}`];
     game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir]);

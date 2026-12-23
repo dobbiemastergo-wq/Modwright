@@ -3,6 +3,7 @@
 
 mod app_update;
 mod modpacks;
+mod settings;
 mod skins;
 mod updates;
 
@@ -71,7 +72,12 @@ async fn play(app: App<'_>, id: String) -> Result<()> {
     let store = app.store.lock().await;
     let launcher = Launcher::find()?;
     launcher
-        .add(&app.api, &store.get(&id)?, &store.game_folder(&id)?)
+        .add(
+            &app.api,
+            &store.get(&id)?,
+            &store.game_folder(&id)?,
+            &store.launch_options(&id)?,
+        )
         .await?;
     open_launcher()
 }
@@ -212,6 +218,16 @@ fn main() {
             modpacks::install_modpack,
             modpacks::modrinth_app_packs,
             modpacks::bring_over,
+            settings::app_settings,
+            settings::save_app_settings,
+            settings::pack_settings,
+            settings::save_pack_settings,
+            settings::rename_pack,
+            settings::pack_picture,
+            settings::set_pack_picture,
+            settings::remove_pack_picture,
+            settings::list_javas,
+            settings::choose_java,
             app_update::find_app_update,
             app_update::install_app_update,
         ])
