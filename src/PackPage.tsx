@@ -8,6 +8,7 @@ import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
 import { MissingFiles } from "./MissingFiles";
 import { PlayButton } from "./PlayButton";
+import { SharePack } from "./SharePack";
 import { Confirm, Icon } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
 
@@ -32,6 +33,7 @@ export function PackPage(props: {
   const [tab, setTab] = useState<"mods" | "find" | "updates">(pack.files.length ? "mods" : "find");
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const updates = useUpdates(props);
 
@@ -77,6 +79,10 @@ export function PackPage(props: {
           <div className="buttons">
             <button className="quiet big" onClick={() => setDeleting(true)}>
               Delete
+            </button>
+            <button className="big" onClick={() => setSharing(true)}>
+              <Glyph name="share" />
+              Share
             </button>
             <ExportPack pack={pack} onNotice={props.onNotice} onError={props.onError} />
             <PlayButton pack={pack} onNotice={props.onNotice} onError={props.onError} />
@@ -142,6 +148,7 @@ export function PackPage(props: {
       )}
 
       <GoBack updates={updates} />
+      {sharing && <SharePack pack={pack} onClose={() => setSharing(false)} />}
       {removing && (
         <Confirm
           title={`Remove ${removing.title}?`}

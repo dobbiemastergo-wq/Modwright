@@ -4,6 +4,7 @@
 mod app_update;
 mod modpacks;
 mod pack_files;
+mod share;
 mod skins;
 mod updates;
 
@@ -174,6 +175,9 @@ fn main() {
             modpacks::install_modpack,
             modpacks::modrinth_app_packs,
             modpacks::bring_over,
+            share::share_pack,
+            share::read_code,
+            share::install_shared,
             app_update::find_app_update,
             app_update::install_app_update,
         ])
