@@ -6,7 +6,7 @@ import * as content from "./contentApi";
 import { Glyph } from "./icons";
 import type { Viewing } from "./modPage/ModPage";
 import { OpenPage } from "./modPage/OpenPage";
-import { FilterChoices, SearchTools } from "./search/Filters";
+import { FilterChoices, SearchTools } from "./search/FilterTools";
 import { useFilter } from "./search/filters";
 import { Icon, RowProgress } from "./ui";
 import { useAddContent } from "./useAddContent";

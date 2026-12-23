@@ -3,7 +3,7 @@ import * as api from "./api";
 import "./findPacks.css";
 import { Glyph } from "./icons";
 import * as packsApi from "./packsApi";
-import { FilterChoices, SearchTools } from "./search/Filters";
+import { FilterChoices, SearchTools } from "./search/FilterTools";
 import { useFilter } from "./search/filters";
 import { Icon, RowProgress } from "./ui";
 
