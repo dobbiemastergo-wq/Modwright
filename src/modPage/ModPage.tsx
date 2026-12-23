@@ -162,7 +162,7 @@ export function ModPage(props: {
         </div>
         {file && (
           <div className="mod-in-pack">
-            <span className="current">
+            <span className="in-pack">
               <Glyph name="check" />
               {isOn(file) ? "In your pack" : "In your pack, switched off"}
               {file.version_number && `: ${file.version_number}`}
@@ -212,7 +212,7 @@ export function ModPage(props: {
         <Pictures pictures={pictures} />
       ) : (
         <div className="mod-text">
-          <section className="panel">
+          <section className="mod-panel">
             {page ? <RichText text={page.body} onError={onError} /> : <p>Loading…</p>}
           </section>
           <aside>

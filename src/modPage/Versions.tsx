@@ -46,7 +46,7 @@ export function Versions(props: {
                 </span>
               </div>
               {version.id === current ? (
-                <span className="current">
+                <span className="in-pack">
                   <Glyph name="check" />
                   In your pack
                 </span>

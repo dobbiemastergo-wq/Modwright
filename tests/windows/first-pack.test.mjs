@@ -743,6 +743,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByLabel("NeoForge").check({ force: true });
     await button("Create pack").click();
     await page.getByRole("searchbox").waitFor();
+    const notice = page.locator(".notice").getByRole("button", { name: "Close" });
+    if (await notice.count()) await notice.click();
 
     // Popular mods with pictures from the most sites that aren't Modrinth's.
     const ask = async (at) => (await fetch(`https://api.modrinth.com/v2/${at}`)).json();
@@ -784,6 +786,11 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
         }
         window.scrollTo(0, 0);
       });
+      // The page scrolls as a whole. A part with its own scrollbar would hide the text.
+      const hidden = await page
+        .locator(".mod-panel")
+        .evaluate((it) => it.scrollHeight - it.clientHeight);
+      assert.ok(hidden <= 1, `${hidden} pixels of the description of ${title} are cut off`);
       const loaded = async () => (await pictures()).every((picture) => picture.ok);
       for (let i = 0; i < 40 && !(await loaded()); i++) await sleep(500);
       await page.screenshot({ path: join(screenshots, `page-${name}.png`) });
