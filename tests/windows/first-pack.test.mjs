@@ -195,6 +195,43 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.deepEqual(modsIn(id), before);
   });
 
+  await t.test("find a file that was put in the folder by hand", async () => {
+    const file = join(packs, id, "files", "mods", "by-hand.jar");
+    writeFileSync(file, "not really a mod");
+    await button("Your packs").click();
+    await button("Open pack").click();
+    await button("Remove by-hand.jar").waitFor();
+    await page.getByLabel("Search in this pack").fill("by-hand");
+    assert.equal(await page.getByRole("switch").count(), 1);
+    await page.screenshot({ path: join(screenshots, "by-hand.png") });
+    await button("Remove by-hand.jar").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await until("the file to be gone", () => !existsSync(file));
+  });
+
+  await t.test("copy a pack in the library, and put it in a group", async () => {
+    await button("Your packs").click();
+    await button("More for First pack").click();
+    await button("Make a copy").click();
+    await button("Make the copy").click();
+    await page.getByText("First pack copy was made").waitFor();
+    const copy = packIds().find((name) => name !== id);
+    assert.deepEqual(modsIn(copy), modsIn(id));
+
+    await button("More for First pack copy").click();
+    await button("Move to a group").click();
+    await page.getByLabel("New group").fill("With friends");
+    await button("Make the group").click();
+    await page.getByRole("heading", { name: /^With friends/ }).waitFor();
+    await page.screenshot({ path: join(screenshots, "library.png"), fullPage: true });
+
+    await page.getByRole("button", { name: /^First pack copy/ }).click();
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
+    await button("Open pack").click();
+  });
+
   await t.test("read about a mod, choose an older version, and keep it", async () => {
     const before = modsIn(id);
     await button("About Mod Menu").click();
@@ -650,6 +687,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
   await t.test("make the pack faster, and undo it", async () => {
     const before = modsIn(id);
+    await page.getByRole("button", { name: /^In this pack/ }).click();
     await button("Make it faster").click();
     const dialog = page.getByRole("dialog");
     // The shader already brought Sodium along.
@@ -660,6 +698,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByText("You can undo it under Updates", { exact: false }).waitFor();
     assert.ok(modsIn(id).some((name) => name.startsWith("lithium")), modsIn(id).join());
 
+    await button("Updates").click();
     const row = page.getByRole("listitem").filter({ hasText: "Before making it faster" });
     await row.getByRole("button").click();
     await dialog.getByRole("button", { name: "Go back" }).click();

@@ -104,6 +104,7 @@ main { max-width: var(--page); margin: 0 auto; padding: 4px 32px 96px; }
 /* The picture takes the height of the text, whatever its own shape. */
 .feature.small > .cover { position: relative; contain: size; }
 .feature.small .feature-body { align-items: center; padding: 16px 22px; }
+.feature.small button.big { min-height: 46px; padding: 0 18px; font-size: 15px; }
 .feature.small h1 { font-size: 28px; }
 .feature.small p { margin-top: 2px; }
 .feature-body {
@@ -170,7 +171,8 @@ main { max-width: var(--page); margin: 0 auto; padding: 4px 32px 96px; }
 .search input { min-height: 54px; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; color: var(--text); font-size: 16px; }
 .search-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .search-row .search { flex: 1; min-width: 0; margin: 0; }
-.search-row select { width: auto; max-width: 220px; min-height: 48px; border-radius: 999px; }
+/* The see-through border keeps the arrow away from the round end. */
+.search-row select { width: auto; max-width: 220px; min-height: 48px; border: 0; border-right: 14px solid transparent; border-radius: 999px; background: var(--surface); }
 .search-row :is(button, .search input) { min-height: 48px; }
 .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr)); gap: 10px; list-style: none; }
 .list li {
