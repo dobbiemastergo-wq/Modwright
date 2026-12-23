@@ -118,6 +118,28 @@ async fn sees_mods_that_were_put_in_the_folder_by_hand() {
     assert!(found.suggestions.is_empty() && found.left_out.is_empty());
 }
 
+#[tokio::test]
+async fn uses_fabric_api_on_quilt_when_there_is_no_quilted_one() {
+    const FABRIC_API: &str = "P7dR8mSH";
+    const QUILTED: &str = "qvIfYCYJ";
+    let mut s = Shop::new(Loader::Quilt).await;
+    s.sell_fast(FABRIC_API, "fabric-api", json!({}), json!([]))
+        .await;
+    s.w.get(&format!("/project/{QUILTED}/version"), json!([]))
+        .await;
+    s.sell_fast(LITHIUM, "lithium", json!({}), json!([needs(QUILTED)]))
+        .await;
+    s.sell_fast(SODIUM, "sodium", json!({}), json!([needs(FABRIC_API)]))
+        .await;
+    let pack = s.pack_with(&[]).await;
+    s.open().await;
+
+    let found = s.faster(&pack).await;
+    assert_eq!(keys(&found), [SODIUM, LITHIUM]);
+    let applied = s.add_faster(&pack, &[SODIUM, LITHIUM]).unwrap();
+    assert_eq!(applied.pack.files.len(), 3, "Fabric API is added once");
+}
+
 /// Checks the list itself against the real Modrinth.
 #[tokio::test]
 #[ignore = "needs the internet"]
@@ -137,8 +159,8 @@ async fn live_makes_packs_faster() {
     for (loader, minecraft, expected) in [
         (Loader::Fabric, "1.21.1", &modern[..]),
         (Loader::NeoForge, "1.21.1", &modern[..]),
-        // On Quilt, Dynamic FPS needs Quilted Fabric API, which stopped at 1.21.
-        (Loader::Quilt, "1.21.1", &modern[..6]),
+        // Here Dynamic FPS asks for Quilted Fabric API, which stopped at 1.21.
+        (Loader::Quilt, "1.21.1", &modern[..]),
         (Loader::Forge, "1.20.1", &["Embeddium", "FerriteCore"][..]),
     ] {
         let pack = store.create(&api, "Fast", minecraft, loader).await.unwrap();

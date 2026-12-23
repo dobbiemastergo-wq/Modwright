@@ -52,7 +52,11 @@ pub async fn plan_all(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Pla
         if wanted.project.as_deref().is_some_and(have) {
             continue;
         }
-        let Some(mut version) = pick_version(api, pack, &wanted).await? else {
+        let mut picked = pick_version(api, pack, &wanted).await?;
+        if picked.is_none() && wanted.needed_by.is_some() {
+            picked = quilt::fallback(api, pack, wanted.project.as_deref()).await?;
+        }
+        let Some(mut version) = picked else {
             return Err(no_version(api, pack, &wanted).await);
         };
         if wanted.needed_by.is_some()
