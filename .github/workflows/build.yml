@@ -1,9 +1,14 @@
+# A pull request gets the fast checks. The slow tests, here and in app-update.yml,
+# need the "full tests" label, main, or the Run workflow button. Nothing goes into
+# main without them: add the label to the pull request that is about to be merged.
 name: Build
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -51,9 +56,10 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - name: Test against the real Modrinth and mod loader services
+        if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full tests')
         run: cargo test --workspace --locked -- --ignored --nocapture live
       - uses: actions/cache/save@v4
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -61,6 +67,7 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   app:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full tests')
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -82,7 +89,12 @@ jobs:
           key: app-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: ${{ github.ref != 'refs/heads/main' && format('app-{0}-', steps.rust.outputs.version) || '' }}
       - run: npm ci
-      - run: npx tauri build
+      - name: Build the installer
+        shell: bash
+        run: |
+          # The cache can hold an installer from an earlier build, with another name.
+          rm -rf target/release/bundle
+          npx tauri build
       - uses: actions/upload-artifact@v4
         with:
           name: Modwright-installer
@@ -91,7 +103,7 @@ jobs:
       # Saved before the last test, so a failure there doesn't make the next
       # build start from nothing.
       - uses: actions/cache/save@v4
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry
