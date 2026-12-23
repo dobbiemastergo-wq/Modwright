@@ -3,6 +3,7 @@
 
 mod app_update;
 mod modpacks;
+mod servers;
 mod settings;
 mod skins;
 mod updates;
@@ -218,6 +219,9 @@ fn main() {
             modpacks::install_modpack,
             modpacks::modrinth_app_packs,
             modpacks::bring_over,
+            servers::list_servers,
+            servers::recent_servers,
+            servers::join_server,
             settings::app_settings,
             settings::save_app_settings,
             settings::pack_settings,

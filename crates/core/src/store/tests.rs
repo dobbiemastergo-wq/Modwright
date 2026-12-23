@@ -17,6 +17,7 @@ use crate::{Endpoints, Launcher};
 mod bring_over;
 mod loaders;
 mod modpacks;
+mod servers;
 mod settings;
 mod updates;
 

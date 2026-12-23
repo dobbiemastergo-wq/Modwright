@@ -65,7 +65,7 @@ impl World {
     }
 
     /// An official launcher that has been set up.
-    fn launcher(&self) -> (PathBuf, Launcher) {
+    pub(super) fn launcher(&self) -> (PathBuf, Launcher) {
         let folder = self.dir.path().join(".minecraft");
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("launcher_profiles.json"), r#"{"profiles":{}}"#).unwrap();
@@ -77,7 +77,7 @@ impl World {
         created.await.unwrap()
     }
 
-    async fn play(&self, launcher: &Launcher, pack: &Pack) -> Result<()> {
+    pub(super) async fn play(&self, launcher: &Launcher, pack: &Pack) -> Result<()> {
         let game = self.store.game_folder(&pack.id).unwrap();
         let options = self.store.launch_options(&pack.id)?;
         launcher.add(&self.api, pack, &game, &options).await

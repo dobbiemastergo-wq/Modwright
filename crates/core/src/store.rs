@@ -15,11 +15,13 @@ mod backups;
 mod bring_over;
 mod last_run;
 mod modpacks;
+mod servers;
 mod settings;
 mod updates;
 
 pub use backups::{Change, Snapshot};
 pub use last_run::{LastRun, RunState, Suspect};
+pub use servers::{RecentServer, Server};
 pub use settings::PackSettingsPage;
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
 
