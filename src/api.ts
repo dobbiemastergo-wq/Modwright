@@ -67,6 +67,7 @@ export const minecraftVersions = () => invoke<string[]>("minecraft_versions");
 export const createPack = (name: string, minecraft: string, loader: Loader) =>
   invoke<Pack>("create_pack", { name, minecraft, loader });
 export const deletePack = (id: string) => invoke<void>("delete_pack", { id });
+export const play = (id: string) => invoke<void>("play", { id });
 export const searchMods = (
   text: string,
   pack: Pick<Pack, "minecraft" | "loader">,

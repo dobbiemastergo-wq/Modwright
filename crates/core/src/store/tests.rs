@@ -12,7 +12,7 @@ use wiremock::{
 };
 
 use super::*;
-use crate::Endpoints;
+use crate::{Endpoints, Launcher};
 
 struct World {
     server: MockServer,
@@ -30,6 +30,7 @@ impl World {
             modrinth: server.uri(),
             fabric: server.uri(),
             neoforge: server.uri(),
+            neoforge_files: server.uri(),
             download_hosts: vec!["127.0.0.1".into()],
             allow_http: true,
         })
@@ -432,6 +433,51 @@ async fn refuses_harmful_packs_and_leaves_nothing_behind() {
     assert!(w.store.import(&w.api, &not, &quiet).await.is_err());
 }
 
+#[tokio::test]
+async fn hands_a_pack_to_the_official_launcher() {
+    let w = World::new().await;
+    let pack = w.pack().await;
+    let game = w.store.game_folder(&pack.id).unwrap();
+    let id = "fabric-loader-0.16.14-1.21.1";
+    w.get(
+        "/versions/loader/1.21.1/0.16.14/profile/json",
+        json!({ "id": id, "inheritsFrom": "1.21.1" }),
+    )
+    .await;
+    let folder = w.dir.path().join(".minecraft");
+    fs::create_dir(&folder).unwrap();
+    let launcher = Launcher::at(folder.clone());
+    let missing = launcher.add(&w.api, &pack, &game).await.unwrap_err();
+    assert!(missing.to_string().contains("wasn't found"));
+
+    let list = folder.join("launcher_profiles_microsoft_store.json");
+    let before = json!({ "profiles": { "mine": { "name": "Mine" } }, "settings": { "a": 1 } });
+    fs::write(&list, before.to_string()).unwrap();
+    let read = || -> Value { serde_json::from_slice(&fs::read(&list).unwrap()).unwrap() };
+
+    launcher.add(&w.api, &pack, &game).await.unwrap();
+    let key = format!("modwright-{}", pack.id);
+    let mut edited = read();
+    let profile = &mut edited["profiles"][&key];
+    assert_eq!(profile["name"], "My pack");
+    assert_eq!(profile["lastVersionId"], id);
+    assert_eq!(profile["gameDir"], json!(game));
+    assert!(folder.join(format!("versions/{id}/{id}.json")).is_file());
+
+    // What the player changed in the launcher survives playing again.
+    profile["javaArgs"] = json!("-Xmx8G");
+    fs::write(&list, edited.to_string()).unwrap();
+    launcher.add(&w.api, &pack, &game).await.unwrap();
+    assert_eq!(read()["profiles"][&key]["javaArgs"], "-Xmx8G");
+
+    launcher.remove(&pack.id).unwrap();
+    assert_eq!(read(), before);
+
+    fs::write(&list, "not json").unwrap();
+    assert!(launcher.add(&w.api, &pack, &game).await.is_err());
+    assert_eq!(fs::read_to_string(&list).unwrap(), "not json");
+}
+
 /// Talks to the real services. Run with `cargo test -- --ignored live`.
 #[tokio::test]
 #[ignore = "needs the internet"]
@@ -469,5 +515,24 @@ async fn live_make_share_and_import_a_pack() {
         let copy = store.import(&api, &out, &quiet).await.unwrap();
         assert_eq!(copy.files.len(), added.pack.files.len());
         assert!(copy.files.iter().all(|f| f.project_id.is_some()));
+
+        let folder = dir.path().join(format!("minecraft-{}", loader.name()));
+        fs::create_dir(&folder).unwrap();
+        let list = folder.join("launcher_profiles.json");
+        fs::write(&list, r#"{"profiles":{}}"#).unwrap();
+        let game = store.game_folder(&pack.id).unwrap();
+        Launcher::at(folder.clone())
+            .add(&api, &pack, &game)
+            .await
+            .unwrap();
+        let list: Value = serde_json::from_slice(&fs::read(list).unwrap()).unwrap();
+        let version = list["profiles"][format!("modwright-{}", pack.id)]["lastVersionId"].clone();
+        let version = version.as_str().unwrap();
+        assert!(
+            folder
+                .join(format!("versions/{version}/{version}.json"))
+                .is_file()
+        );
+        println!("The official launcher would start {version}");
     }
 }

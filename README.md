@@ -2,12 +2,12 @@
 
 An open-source launcher for Minecraft: Java Edition on Windows that makes modpacks easy to build and safe to update.
 
-> **Status:** early development. You can make packs, add mods from Modrinth, and import and export `.mrpack` files. You can't start the game from Modwright yet, and there is no release to download.
+> **Status:** early development. You can make packs, add mods from Modrinth, import and export `.mrpack` files, and play through the official Minecraft Launcher. There is no release to download yet.
 
 ## Planned features
 
 - **Modpack making:** pick a Minecraft version and mod loader, search for mods, and add them with a click. Required mods are added automatically.
-- **Safe updates:** updates are tried on a copy of the pack first. Modwright checks the mods' own compatibility rules, test launches the copy, and explains what broke if it fails. Every update can be undone.
+- **Safe updates:** before a pack changes, Modwright checks the mods' own compatibility rules and explains what would break. Every update can be undone.
 - **Import and export:** Modrinth packs (`.mrpack`), with CurseForge support planned if API access is approved.
 - **Skins:** a skin library with a 3D preview, one-click changing, and a built-in editor.
 
@@ -28,7 +28,9 @@ npm run tauri build    # make a Windows installer
 
 ## Accounts and game files
 
-Players will sign in with their own Microsoft account, on Microsoft's own page. Game files will be downloaded from Mojang's servers and are never included in this repository.
+Modwright has no sign-in of its own. It adds each pack to the official Minecraft Launcher as an installation with its own game folder, and you sign in and press Play there. Game files are never included in this repository.
+
+Packs are kept in the `Modwright` folder in your user folder.
 
 ## Licence
 

@@ -2,7 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use modwright_core::{
-    AddOutcome, Api, Endpoints, Error, Loader, Pack, PackList, Result, SearchPage, Store,
+    AddOutcome, Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, SearchPage, Store,
+    open_launcher,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
@@ -51,7 +52,22 @@ async fn create_pack(
 
 #[tauri::command]
 async fn delete_pack(app: App<'_>, id: String) -> Result<()> {
-    app.store.lock().await.delete(&id)
+    app.store.lock().await.delete(&id)?;
+    // The pack is gone either way. A leftover entry in the official launcher is
+    // harmless, and the player can delete it there.
+    let _ = Launcher::find().and_then(|launcher| launcher.remove(&id));
+    Ok(())
+}
+
+/// Adds the pack to the official Minecraft Launcher and opens it.
+#[tauri::command]
+async fn play(app: App<'_>, id: String) -> Result<()> {
+    let store = app.store.lock().await;
+    let launcher = Launcher::find()?;
+    launcher
+        .add(&app.api, &store.get(&id)?, &store.game_folder(&id)?)
+        .await?;
+    open_launcher()
 }
 
 #[tauri::command]
@@ -136,7 +152,9 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let packs = app.path().app_local_data_dir()?.join("packs");
+            // Not in AppData: Windows can redirect what Microsoft Store apps, such
+            // as the official launcher, write there.
+            let packs = app.path().home_dir()?.join("Modwright").join("packs");
             app.manage(Modwright {
                 api: Api::new(Endpoints::default())?,
                 store: Mutex::new(Store::open(packs)?),
@@ -148,6 +166,7 @@ fn main() {
             minecraft_versions,
             create_pack,
             delete_pack,
+            play,
             search_mods,
             add_mod,
             remove_file,

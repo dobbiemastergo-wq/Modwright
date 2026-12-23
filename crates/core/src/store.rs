@@ -103,6 +103,11 @@ impl Store {
         Ok(pack)
     }
 
+    /// The folder Minecraft uses for this pack: its mods, settings and worlds.
+    pub fn game_folder(&self, id: &str) -> Result<PathBuf> {
+        Ok(self.folder(id)?.join("files"))
+    }
+
     /// Moves a pack to the Recycle Bin.
     pub fn delete(&self, id: &str) -> Result<()> {
         discard(&self.folder(id)?)

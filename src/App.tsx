@@ -8,6 +8,8 @@ import { PackPage } from "./PackPage";
 export interface Notice {
   text: string;
   bad?: boolean;
+  /** Keep it on screen until it is closed. Problems always stay. */
+  stay?: boolean;
 }
 
 export function App() {
@@ -38,9 +40,9 @@ export function App() {
     void reload();
   }, [reload]);
 
-  // Good news goes away by itself. Problems stay until they are closed.
+  // Good news goes away by itself.
   useEffect(() => {
-    if (!notice || notice.bad) return;
+    if (!notice || notice.bad || notice.stay) return;
     const timer = setTimeout(() => setNotice(null), 6000);
     return () => clearTimeout(timer);
   }, [notice]);

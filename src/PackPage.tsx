@@ -26,6 +26,7 @@ export function PackPage(props: {
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [starting, setStarting] = useState(false);
 
   async function remove(file: api.PackFile) {
     setRemoving(null);
@@ -34,6 +35,21 @@ export function PackPage(props: {
       props.onNotice({ text: `${file.title} was moved to the Recycle Bin` });
     } catch (error) {
       props.onError(error);
+    }
+  }
+
+  async function play() {
+    setStarting(true);
+    try {
+      await api.play(pack.id);
+      props.onNotice({
+        text: `The Minecraft Launcher is opening. Pick ${pack.name} next to its Play button, then press Play.`,
+        stay: true,
+      });
+    } catch (error) {
+      props.onError(error);
+    } finally {
+      setStarting(false);
     }
   }
 
@@ -80,8 +96,8 @@ export function PackPage(props: {
           <button onClick={() => void exportPack()} disabled={exporting}>
             {exporting ? "Exporting…" : "Export"}
           </button>
-          <button className="primary" disabled title="Playing needs Microsoft sign-in, which comes later">
-            Play (coming later)
+          <button className="primary" disabled={starting} onClick={() => void play()}>
+            {starting ? "Getting ready…" : "Play"}
           </button>
         </div>
       </div>

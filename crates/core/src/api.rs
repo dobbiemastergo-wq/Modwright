@@ -21,6 +21,7 @@ pub struct Endpoints {
     pub modrinth: String,
     pub fabric: String,
     pub neoforge: String,
+    pub neoforge_files: String,
     /// The only hosts files may come from. The `.mrpack` format defines this list.
     pub download_hosts: Vec<String>,
     pub allow_http: bool,
@@ -32,6 +33,7 @@ impl Default for Endpoints {
             modrinth: "https://api.modrinth.com/v2".into(),
             fabric: "https://meta.fabricmc.net/v2".into(),
             neoforge: "https://maven.neoforged.net/api/maven".into(),
+            neoforge_files: "https://maven.neoforged.net/releases".into(),
             download_hosts: [
                 "cdn.modrinth.com",
                 "github.com",
@@ -292,6 +294,30 @@ impl Api {
         let builds: Vec<Entry> = self.get(url, &[]).await?;
         let best = builds.iter().find(|b| b.loader.stable).or(builds.first());
         Ok(best.map(|b| b.loader.version.clone()))
+    }
+
+    /// The version file the official launcher needs to start Fabric.
+    pub async fn fabric_profile(&self, minecraft: &str, loader: &str) -> Result<serde_json::Value> {
+        let url = format!(
+            "{}/versions/loader/{minecraft}/{loader}/profile/json",
+            self.endpoints.fabric
+        );
+        self.get(url, &[]).await
+    }
+
+    /// Downloads NeoForge's installer and checks it against the published hash.
+    pub async fn neoforge_installer(&self, version: &str, to: &Path) -> Result<()> {
+        let url = format!(
+            "{}/net/neoforged/neoforge/{version}/neoforge-{version}-installer.jar",
+            self.endpoints.neoforge_files
+        );
+        let expected = self.send(self.http.get(format!("{url}.sha512"))).await?;
+        let expected = expected.text().await?;
+        let jar = self.send(self.http.get(&url)).await?.bytes().await?;
+        if !hex::encode(Sha512::digest(&jar)).eq_ignore_ascii_case(expected.trim()) {
+            return Err(Error::msg("The NeoForge download was damaged. Try again."));
+        }
+        Ok(tokio::fs::write(to, jar).await?)
     }
 
     async fn neoforge_version(&self, minecraft: &str) -> Result<Option<String>> {

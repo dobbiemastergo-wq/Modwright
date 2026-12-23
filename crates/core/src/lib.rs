@@ -3,6 +3,7 @@
 
 mod api;
 mod error;
+mod handoff;
 mod model;
 mod mrpack;
 mod paths;
@@ -11,6 +12,7 @@ mod store;
 
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
+pub use handoff::{Launcher, open_launcher};
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use store::{AddOutcome, PackList, Store};
 
