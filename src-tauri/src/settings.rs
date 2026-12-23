@@ -1,5 +1,6 @@
 use modwright_core::{
-    Defaults, Error, Java, Launcher, MemoryAdvice, Pack, PackSettings, PackSettingsPage, Result,
+    Cover, Defaults, Error, Java, Launcher, MemoryAdvice, Pack, PackSettings, PackSettingsPage,
+    Result,
 };
 use serde::Serialize;
 use tauri::AppHandle;
@@ -54,6 +55,16 @@ pub async fn set_pack_picture(
     icon: String,
 ) -> Result<()> {
     app.store.lock().await.set_picture(&id, &picture, &icon)
+}
+
+#[tauri::command]
+pub async fn pack_cover(app: App<'_>, id: String) -> Result<Option<Cover>> {
+    app.store.lock().await.cover(&id)
+}
+
+#[tauri::command]
+pub async fn set_pack_cover(app: App<'_>, id: String, cover: Cover, icon: String) -> Result<()> {
+    app.store.lock().await.set_cover(&id, &cover, &icon)
 }
 
 #[tauri::command]

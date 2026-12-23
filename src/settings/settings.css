@@ -27,6 +27,8 @@
 .size span { color: var(--muted); }
 .java select { min-width: 0; text-overflow: ellipsis; }
 
+.setting-control .buttons { flex-wrap: wrap; }
+
 /* The front hill of the landscape stays, so a picture grows out of the panel too. */
 .cover.picture { position: relative; overflow: hidden; }
 .cover.picture > * { position: absolute; inset: 0; width: 100%; height: 100%; }

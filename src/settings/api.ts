@@ -57,7 +57,17 @@ export const renamePack = (id: string, name: string) => invoke<Pack>("rename_pac
 export const packPicture = (id: string) => invoke<string | null>("pack_picture", { id });
 export const setPackPicture = (id: string, picture: string, icon: string) =>
   invoke<void>("set_pack_picture", { id, picture, icon });
+/** Goes back to the automatic landscape. */
 export const removePackPicture = (id: string) => invoke<void>("remove_pack_picture", { id });
+/** A landscape that the player chose. Another seed gives other hills. */
+export interface PackCover {
+  look: string;
+  seed: number;
+}
+export const packCover = (id: string) => invoke<PackCover | null>("pack_cover", { id });
+/** This and a picture replace each other. */
+export const setPackCover = (id: string, cover: PackCover, icon: string) =>
+  invoke<void>("set_pack_cover", { id, cover, icon });
 export const listJavas = () => invoke<Java[]>("list_javas");
 /** Null when the player closed the file picker. */
 export const chooseJava = () => invoke<Java | null>("choose_java");

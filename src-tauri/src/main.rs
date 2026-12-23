@@ -225,6 +225,8 @@ fn main() {
             settings::rename_pack,
             settings::pack_picture,
             settings::set_pack_picture,
+            settings::pack_cover,
+            settings::set_pack_cover,
             settings::remove_pack_picture,
             settings::list_javas,
             settings::choose_java,

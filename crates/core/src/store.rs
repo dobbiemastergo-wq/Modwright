@@ -20,7 +20,7 @@ mod updates;
 
 pub use backups::{Change, Snapshot};
 pub use last_run::{LastRun, RunState, Suspect};
-pub use settings::PackSettingsPage;
+pub use settings::{Cover, PackSettingsPage};
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
 
 const PARALLEL_DOWNLOADS: usize = 6;

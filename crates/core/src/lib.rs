@@ -34,8 +34,8 @@ pub use players::{Players, WornSkin};
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Change, LastRun, PackList, PackSettingsPage, Risk, RunState, Snapshot,
-    Store, Suspect, Unchecked, Update, UpdateReport,
+    AddOutcome, Applied, Change, Cover, LastRun, PackList, PackSettingsPage, Risk, RunState,
+    Snapshot, Store, Suspect, Unchecked, Update, UpdateReport,
 };
 
 /// Called with (files finished, files in total) while downloads run.
