@@ -88,6 +88,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 main { max-width: var(--page); margin: 0 auto; padding: 4px 32px 96px; }
 
 .heading, .buttons, .tabs { display: flex; align-items: center; gap: 10px; }
+.tabs { flex-wrap: wrap; }
 .heading { flex-wrap: wrap; justify-content: space-between; margin: 28px 0 18px; }
 
 /* The front hill is the colour of the panel, so the picture grows out of it. */
@@ -209,6 +210,8 @@ fieldset { margin: 0; padding: 0; border: 0; }
 legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choice { display: grid; padding: 14px 16px; border: 2px solid var(--line); border-radius: 18px; cursor: pointer; }
+.choice:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.choice:has(:disabled) { opacity: 0.5; cursor: default; }
 .choice:has(:checked) { border-color: var(--accent); }
 .choice:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .choice input { position: absolute; opacity: 0; }

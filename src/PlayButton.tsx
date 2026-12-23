@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
 import { Glyph } from "./icons";
+import { Dialog } from "./ui";
 
 const CHECK_EVERY = 2000;
 
@@ -36,6 +37,7 @@ export function PlayButton(props: {
   const { pack } = props;
   const [playing, setPlaying] = usePlaying(pack.id);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -48,8 +50,15 @@ export function PlayButton(props: {
     }
   }
 
-  const play = () =>
+  const play = (closeLauncher: boolean) =>
     run(async () => {
+      setAsking(false);
+      if (closeLauncher) {
+        await api.closeLauncher();
+      } else if (await api.canCloseLauncher()) {
+        setAsking(true);
+        return;
+      }
       await api.play(pack.id);
       props.onNotice({
         text: `The Minecraft Launcher is opening with ${pack.name} selected. Just press Play there.`,
@@ -76,9 +85,24 @@ export function PlayButton(props: {
     );
   }
   return (
-    <button className="primary big" disabled={busy} onClick={() => void play()}>
-      <Glyph name="play" />
-      {busy ? "Getting ready…" : "Play"}
-    </button>
+    <>
+      <button className="primary big" disabled={busy} onClick={() => void play(false)}>
+        <Glyph name="play" />
+        {busy ? "Getting ready…" : "Play"}
+      </button>
+      {asking && (
+        <Dialog title="Close the Minecraft Launcher?" onClose={() => setAsking(false)}>
+          <p>
+            It can't pick up {pack.name} while it's open. Close it now? It opens again by itself.
+          </p>
+          <div className="buttons">
+            <button onClick={() => setAsking(false)}>Cancel</button>
+            <button className="primary" onClick={() => void play(true)}>
+              Close it and play
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }

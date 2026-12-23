@@ -9,13 +9,14 @@ use uuid::Uuid;
 
 use super::{Origin, Source, Store, read_pack, write_pack};
 use crate::{
-    Api, Error, Pack, Progress, Result,
+    Api, Error, Pack, Progress, Result, ServerPack,
     api::hash_file,
     archive::Archive,
     content::{list_rest, own_mod},
     curseforge::{self, same_name},
     mrpack, other_packs,
     paths::safe_file_name,
+    server_pack,
 };
 
 const MISSING: &str = "missing.json";
@@ -78,46 +79,16 @@ impl Store {
         progress: Progress<'_>,
     ) -> Result<Imported> {
         let temp = self.temp()?;
-        let game = temp.path.join("files");
-        fs::create_dir(&game)?;
-        let mut zip = Archive::open(file)?;
-        let id = Uuid::new_v4().to_string();
-        let name = file.file_stem().unwrap_or_default().to_string_lossy();
-        let whole = |pack| Imported {
-            pack,
-            missing: Vec::new(),
-            note: None,
-        };
-
-        let mut manifest = None;
-        if let Some(root) = zip.folder_with(curseforge::MANIFEST) {
-            manifest = curseforge::read_manifest(&mut zip, &root)?.map(|m| (root, m));
-        }
-        let mut imported = if let Some(root) = zip.folder_with(mrpack::INDEX) {
-            whole(mrpack::import(api, &mut zip, &root, &game, id, progress).await?)
-        } else if let Some((root, mut manifest)) = manifest {
-            if manifest.name.trim().is_empty() {
-                manifest.name = name.into_owned();
-            }
-            curseforge::import(api, &mut zip, &root, manifest, &game, id, progress).await?
-        } else if let Some(root) = zip.folder_with(other_packs::PRISM) {
-            whole(other_packs::import_prism(api, &mut zip, &root, &game, &name).await?)
-        } else {
-            whole(other_packs::import_plain(api, &mut zip, &game, &name).await?)
-        };
-
-        imported.pack.origin = Some(Origin::save(&temp.path, source).await?);
-        write_missing(&temp.path, &imported.missing)?;
-        write_pack(&temp.path, &imported.pack)?;
+        let imported = unpack(api, file, &temp.path, source, progress).await?;
         temp.keep_as(&self.root.join(&imported.pack.id))?;
         Ok(imported)
     }
 
-    /// Returns the names of files that couldn't be put in.
-    pub async fn export_curseforge(&self, api: &Api, id: &str, to: &Path) -> Result<Vec<String>> {
+    /// Makes a zip that runs a server for this pack.
+    pub async fn make_server(&self, api: &Api, id: &str, to: &Path) -> Result<ServerPack> {
         let folder = self.folder(id)?;
         let (pack, missing) = (read_pack(&folder)?, self.missing(id)?);
-        curseforge::export(api, &pack, &missing, &folder.join("files"), to).await
+        server_pack::make(api, &pack, &missing, &folder.join("files"), to).await
     }
 
     pub fn missing(&self, id: &str) -> Result<Vec<Missing>> {
@@ -223,6 +194,48 @@ impl Store {
             added,
         })
     }
+}
+
+/// Makes a pack from a pack file in this empty folder.
+pub(super) async fn unpack(
+    api: &Api,
+    file: &Path,
+    folder: &Path,
+    source: Source,
+    progress: Progress<'_>,
+) -> Result<Imported> {
+    let game = folder.join("files");
+    fs::create_dir(&game)?;
+    let mut zip = Archive::open(file)?;
+    let id = Uuid::new_v4().to_string();
+    let name = file.file_stem().unwrap_or_default().to_string_lossy();
+    let whole = |pack| Imported {
+        pack,
+        missing: Vec::new(),
+        note: None,
+    };
+
+    let mut manifest = None;
+    if let Some(root) = zip.folder_with(curseforge::MANIFEST) {
+        manifest = curseforge::read_manifest(&mut zip, &root)?.map(|m| (root, m));
+    }
+    let mut imported = if let Some(root) = zip.folder_with(mrpack::INDEX) {
+        whole(mrpack::import(api, &mut zip, &root, &game, id, progress).await?)
+    } else if let Some((root, mut manifest)) = manifest {
+        if manifest.name.trim().is_empty() {
+            manifest.name = name.into_owned();
+        }
+        curseforge::import(api, &mut zip, &root, manifest, &game, id, progress).await?
+    } else if let Some(root) = zip.folder_with(other_packs::PRISM) {
+        whole(other_packs::import_prism(api, &mut zip, &root, &game, &name).await?)
+    } else {
+        whole(other_packs::import_plain(api, &mut zip, &game, &name).await?)
+    };
+
+    imported.pack.origin = Some(Origin::save(folder, source).await?);
+    write_missing(folder, &imported.missing)?;
+    write_pack(folder, &imported.pack)?;
+    Ok(imported)
 }
 
 fn write_missing(folder: &Path, missing: &[Missing]) -> Result<()> {

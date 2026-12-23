@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -37,7 +38,7 @@ const skins = join(homedir(), "Packyard", "skins");
 const screenshots = "test-screenshots";
 const shared = mkdtempSync(join(tmpdir(), "packyard-"));
 
-let app, browser, page, game;
+let app, browser, page, game, launcher;
 
 async function until(what, check, seconds = 60) {
   for (let i = 0; i < seconds * 2; i++) {
@@ -50,6 +51,8 @@ async function until(what, check, seconds = 60) {
 
 const button = (name) => page.getByRole("button", { name, exact: true });
 
+// Names with a dot are Packyard's own work folders.
+const packIds = () => readdirSync(packs).filter((name) => !name.startsWith("."));
 const modsIn = (pack) => readdirSync(join(packs, pack, "files", "mods")).sort();
 const entries = () => JSON.parse(readFileSync(list, "utf8")).profiles;
 
@@ -98,23 +101,30 @@ before(async () => {
 after(async () => {
   await page?.screenshot({ path: join(screenshots, "end.png") }).catch(() => {});
   game?.kill();
+  launcher?.kill();
   await browser?.close();
   app?.kill();
   execFileSync("reg", ["delete", POLICY, "/v", "packyard.exe", "/f"]);
 });
 
 test("a new player can make, play, stop and keep a pack", async (t) => {
-  let id;
+  let id, code;
 
   await t.test("make a pack and add a mod", async () => {
     await button("New pack").click();
     await page.getByLabel("Name").fill("First pack");
+    // Only Forge was ever made for this one.
+    await page.getByLabel("Minecraft version").selectOption("1.12.2");
+    await page.getByText("Not made for 1.12.2").first().waitFor();
+    assert.ok(await page.getByRole("radio", { name: "Fabric" }).isDisabled());
+    assert.ok(await page.getByRole("radio", { name: "Forge", exact: false }).last().isChecked());
+    await page.screenshot({ path: join(screenshots, "new-pack.png") });
     await page.getByLabel("Minecraft version").selectOption("1.21.1");
     await button("Create pack").click();
     await page.getByRole("searchbox").fill("Mod Menu");
     await button("Add Mod Menu").click();
     await page.getByText("Added Mod Menu", { exact: false }).waitFor();
-    [id] = readdirSync(packs);
+    [id] = packIds();
     const mods = readdirSync(join(packs, id, "files", "mods"));
     assert.ok(mods.some((name) => name.startsWith("modmenu")), mods.join());
     assert.ok(mods.some((name) => name.startsWith("fabric-api")), mods.join());
@@ -144,9 +154,112 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.deepEqual(modsIn(id), before);
   });
 
+  await t.test("add a resource pack, and a shader with Iris", async () => {
+    const files = (folder) => readdirSync(join(packs, id, "files", folder));
+    await button("Resource packs").click();
+    await page.getByRole("searchbox").fill("Faithful 32x");
+    await button("Add Faithful 32x").click();
+    await button("Remove Faithful 32x").waitFor();
+    assert.equal(files("resourcepacks").length, 1);
+
+    await button("Shaders").click();
+    await page.getByRole("searchbox").fill("BSL Shaders");
+    await button("Add BSL Shaders").click();
+    await page.getByRole("heading", { name: /^Add Iris/ }).waitFor();
+    await page.screenshot({ path: join(screenshots, "shader-question.png") });
+    await button("Add both").click();
+    await button("Remove BSL Shaders").waitFor();
+    assert.equal(files("shaderpacks").length, 1);
+    assert.ok(modsIn(id).some((name) => name.startsWith("iris")), modsIn(id).join());
+  });
+
+  await t.test("switch a mod off with what needs it, and on again", async () => {
+    const before = modsIn(id);
+    const use = (name) => page.getByRole("switch", { name: `Use ${name}`, exact: true });
+    await page.getByRole("button", { name: /^In this pack/ }).click();
+    await use("Fabric API").click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Switch \d+ off$/ }).click();
+    await until("the mods to be off", () => modsIn(id).some((m) => /^modmenu.*disabled$/.test(m)));
+    assert.ok(modsIn(id).some((m) => /^fabric-api.*disabled$/.test(m)));
+    await page.screenshot({ path: join(screenshots, "switched-off.png"), fullPage: true });
+
+    await use("Mod Menu").click();
+    await page.getByText("was switched on too", { exact: false }).waitFor();
+    for (const name of ["BSL Shaders", "Iris Shaders", "Sodium"]) {
+      const it = use(name);
+      if ((await it.count()) && !(await it.isChecked())) {
+        await it.click();
+        await page.locator(`[role=switch][aria-label="Use ${name}"]:checked`).waitFor();
+      }
+    }
+    assert.deepEqual(modsIn(id), before);
+  });
+
+  await t.test("read about a mod, choose an older version, and keep it", async () => {
+    const before = modsIn(id);
+    await button("About Mod Menu").click();
+    await page.getByRole("heading", { name: "Mod Menu", level: 1 }).waitFor();
+    await until("the description", async () => {
+      const text = await page.locator(".rich-text").first().textContent().catch(() => "");
+      return text.length > 200;
+    });
+    await page.screenshot({ path: join(screenshots, "mod-page.png") });
+    await button("Versions and changes").click();
+    await page.getByText("In your pack", { exact: true }).waitFor();
+    const rows = page.locator(".versions > li");
+    const names = await rows.locator("strong").allTextContents();
+    const now = await rows
+      .filter({ has: page.getByText("In your pack", { exact: true }) })
+      .locator("strong")
+      .textContent();
+    const older = names[names.indexOf(now) + 1];
+    assert.ok(older, names.join());
+
+    const install = async (name) => {
+      await button(`Install ${name}`).click();
+      const anyway = button("Install anyway");
+      const done = page.getByText(`Mod Menu is now version ${name}`, { exact: false });
+      await anyway.or(done).first().waitFor();
+      if (await anyway.isVisible()) await anyway.click();
+      await done.waitFor();
+    };
+    await install(older);
+    assert.notDeepEqual(modsIn(id), before);
+    await page.screenshot({ path: join(screenshots, "mod-versions.png") });
+
+    const hold = page.getByRole("switch", { name: "Don't update this mod" });
+    const saved = () =>
+      JSON.parse(readFileSync(join(packs, id, "pack.json"), "utf8")).files.find(
+        (f) => f.title === "Mod Menu",
+      );
+    await hold.click();
+    await until("the choice to be saved", () => saved().pinned);
+    await button("First pack").click();
+    await button("Updates").click();
+    await button("Check for updates").click();
+    await page.getByText(/Packyard won't update$/).click();
+    await page.getByText("Mod Menu: You chose not to update it").waitFor();
+    assert.equal(await page.getByLabel("Update Mod Menu").count(), 0);
+
+    await page.getByRole("button", { name: /^In this pack/ }).click();
+    await button("About Mod Menu").click();
+    await hold.click();
+    await until("the choice to be saved", () => !saved().pinned);
+    await button("Versions and changes").click();
+    await install(now);
+    assert.deepEqual(modsIn(id), before);
+    await button("First pack").click();
+  });
+
   await t.test("export the pack, import it as a friend would, and delete that one", async () => {
     const file = join(shared, "First pack.mrpack");
+    const game = join(packs, id, "files");
+    writeFileSync(join(game, "options.txt"), "fov:0.5\nlastServer:play.example.com\n");
+    mkdirSync(join(game, "saves", "World"), { recursive: true });
+    writeFileSync(join(game, "saves", "World", "level.dat"), "my world");
     await button("Export").click();
+    assert.ok(await page.getByLabel("Game settings and keys").isChecked());
+    assert.ok(!(await page.getByLabel("Your worlds").isChecked()));
     await button("Modrinth pack").click();
     chooseFile(file);
     await page.getByText("First pack was exported").waitFor();
@@ -156,8 +269,11 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Import a pack").click();
     chooseFile(file);
     await page.getByText("First pack was imported").waitFor();
-    const copy = readdirSync(packs).find((name) => name !== id);
+    const copy = packIds().find((name) => name !== id);
     assert.deepEqual(modsIn(copy), modsIn(id));
+    assert.equal(readFileSync(join(packs, copy, "files", "options.txt"), "utf8"), "fov:0.5\n");
+    assert.ok(!existsSync(join(packs, copy, "files", "saves")));
+    rmSync(join(game, "saves"), { recursive: true });
     await page.screenshot({ path: join(screenshots, "imported.png") });
 
     await button("Delete").click();
@@ -170,7 +286,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
   await t.test("share the pack with a code, and add it as a friend would", async () => {
     await button("Share").click();
-    const code = await page.getByRole("textbox", { name: "Code", exact: true }).inputValue();
+    code = await page.getByRole("textbox", { name: "Code", exact: true }).inputValue();
     await button("Copy code").click();
     await button("Copied").waitFor();
     await page.screenshot({ path: join(screenshots, "share.png") });
@@ -186,7 +302,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.screenshot({ path: join(screenshots, "use-code.png") });
     await button("Add pack").click();
     await page.getByText("First pack was added", { exact: false }).waitFor();
-    const copy = readdirSync(packs).find((name) => name !== id);
+    const copy = packIds().find((name) => name !== id);
     assert.deepEqual(modsIn(copy), modsIn(id));
 
     await button("Delete").click();
@@ -220,7 +336,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Import a pack").click();
     chooseFile(changed);
     await page.getByText("1 file is missing").waitFor();
-    const copy = readdirSync(packs).find((name) => name !== id);
+    const copy = packIds().find((name) => name !== id);
     assert.deepEqual(modsIn(copy), modsIn(id));
     await page.screenshot({ path: join(screenshots, "missing.png") });
 
@@ -242,6 +358,22 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Open pack").click();
   });
 
+  await t.test("make a server, without the mods only players need", async () => {
+    const file = join(shared, "First pack server.zip");
+    await button("Export").click();
+    await button("Server").click();
+    chooseFile(file);
+    const dialog = page.getByRole("dialog", { name: "The server for First pack is ready" });
+    await dialog.getByText("Mod Menu", { exact: true }).waitFor();
+    await page.screenshot({ path: join(screenshots, "server.png") });
+    await dialog.getByRole("button", { name: "Close" }).click();
+    const tar = join(process.env.SystemRoot, "System32", "tar.exe");
+    const inside = execFileSync(tar, ["-tf", file]).toString();
+    assert.match(inside, /^start\.bat/m);
+    assert.match(inside, /^mods\/fabric-api/m);
+    assert.doesNotMatch(inside, /modmenu/);
+  });
+
   await t.test("explain that the official launcher is missing", async () => {
     await button("Play").click();
     await page.getByText("The Minecraft Launcher isn't installed", { exact: false }).waitFor();
@@ -256,6 +388,120 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.equal(entry.gameDir.toLowerCase(), join(packs, id, "files").toLowerCase());
     const version = entry.lastVersionId;
     assert.ok(existsSync(join(minecraft, "versions", version, `${version}.json`)));
+  });
+
+  await t.test("change the settings, and hand those over too", async () => {
+    const entry = () => entries()[`modwright-${id}`];
+    const automatic = entry().javaArgs;
+    assert.match(automatic, /^-Xmx\d+G -XX:\+UseG1GC$/);
+    const setting = (name) => page.getByRole("region", { name, exact: true });
+    const choose = (name) => setting(name).getByRole("button", { name: "Choose myself" }).click();
+
+    await button("Settings").click();
+    await choose("Window size");
+    await page.getByLabel("Width").fill("1600");
+    await page.getByLabel("Width").press("Enter");
+    await page.getByLabel("Height").fill("900");
+    await page.getByLabel("Height").press("Enter");
+    await page.screenshot({ path: join(screenshots, "settings.png") });
+
+    await button("Packs").click();
+    await button("Open pack").click();
+    await button("Pack settings").click();
+    await choose("RAM");
+    await page.getByLabel("RAM in GB").fill("3");
+    await page.getByText("3 GB", { exact: true }).waitFor();
+    await page.getByLabel("Pack name").fill("Renamed pack");
+    await page.getByLabel("Pack name").press("Enter");
+    await page.getByRole("heading", { name: "Renamed pack" }).waitFor();
+    await page.getByLabel("Picture file").setInputFiles("src-tauri/icons/128x128.png");
+    await button("Remove picture").waitFor();
+    await button("Choose a landscape").click();
+    await button("Desert").click();
+    await button("Back to automatic").waitFor();
+    assert.ok(existsSync(join(packs, id, "cover.json")));
+    assert.ok(!existsSync(join(packs, id, "picture.jpg")));
+    await page.getByLabel("Picture file").setInputFiles("src-tauri/icons/128x128.png");
+    await button("Remove picture").waitFor();
+    const java = page.getByRole("combobox", { name: "Java", exact: true });
+    await until("the list of Java", async () => (await java.locator("option").count()) > 1);
+    await java.selectOption({ index: 1 });
+    await page.screenshot({ path: join(screenshots, "pack-settings.png"), fullPage: true });
+
+    const old = entry().icon;
+    await button("Play").click();
+    await until("the settings to reach the launcher", () => entry().name === "Renamed pack");
+    assert.equal(entry().javaArgs, "-Xmx3G -XX:+UseG1GC");
+    assert.deepEqual(entry().resolution, { width: 1600, height: 900 });
+    assert.ok(existsSync(entry().javaDir), entry().javaDir);
+    assert.notEqual(entry().icon, old);
+
+    // Back to how it was, which the rest of this test counts on.
+    await java.selectOption({ index: 0 });
+    await setting("RAM").getByRole("button", { name: "Use the setting for all packs" }).click();
+    await button("Remove picture").click();
+    await button("Choose a picture").waitFor();
+    await page.getByLabel("Pack name").fill("First pack");
+    await page.getByLabel("Pack name").press("Enter");
+    await page.getByRole("heading", { name: "First pack" }).waitFor();
+    await button("Play").click();
+    await until("the old settings to be back", () => entry().name === "First pack");
+    assert.equal(entry().javaArgs, automatic);
+    assert.equal(entry().javaDir, undefined);
+    assert.equal(entry().icon, old);
+  });
+
+  await t.test("go back to a server that was played on", async () => {
+    const logs = join(packs, id, "files", "logs");
+    mkdirSync(logs, { recursive: true });
+    const log = join(logs, "latest.log");
+    writeFileSync(log, "[00:00:01] [Render thread/INFO]: Connecting to mc.example.net, 25570\n");
+    await button("Servers").click();
+    await page.getByText("mc.example.net:25570", { exact: true }).waitFor();
+    await page.screenshot({ path: join(screenshots, "servers.png") });
+    await button("Your packs").click();
+    await page.getByRole("region", { name: "Jump back in" }).waitFor();
+    await page.screenshot({ path: join(screenshots, "jump-back-in.png") });
+    await button("Play on mc.example.net:25570").click();
+    const joining = await until("the server to reach the launcher", () => entries()["modwright-join"]);
+    assert.equal(joining.name, "First pack: mc.example.net:25570");
+    const version = joining.lastVersionId;
+    const file = join(minecraft, "versions", version, `${version}.json`);
+    const { arguments: options } = JSON.parse(readFileSync(file, "utf8"));
+    assert.deepEqual(options.game.slice(-2), ["--quickPlayMultiplayer", "mc.example.net:25570"]);
+    assert.notEqual(entries()[`modwright-${id}`].lastVersionId, version);
+
+    // Playing the pack itself doesn't join the server.
+    await button("Play on mc.example.net:25570").waitFor();
+    await button("Play").click();
+    await until("the server to be gone", () => !entries()["modwright-join"]);
+    rmSync(log);
+    await button("Open pack").click();
+  });
+
+  await t.test("close the official launcher when it is in the way", async () => {
+    // Windows goes by the name of the program.
+    const java = join(process.env.JAVA_HOME, "bin");
+    const program = join(java, "MinecraftLauncher.exe");
+    copyFileSync(join(java, "java.exe"), program);
+    launcher = spawn(program, ["tests/windows/FakeGame.java"]);
+    const closed = new Promise((resolve) => launcher.once("exit", resolve));
+    await sleep(5000); // Its window opens a moment after the program starts.
+    await button("Play").click();
+    const question = page.getByRole("dialog", { name: "Close the Minecraft Launcher?" });
+    await question.waitFor();
+    await page.screenshot({ path: join(screenshots, "close-launcher.png") });
+    await question.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(launcher.exitCode, null, "it stays open until the player agrees");
+    const before = entries()[`modwright-${id}`].lastUsed;
+
+    await button("Play").click();
+    await button("Close it and play").click();
+    assert.equal(await closed, 0, "the launcher closed by itself and wasn't killed");
+    await until("the pack to be handed over", () => {
+      return entries()[`modwright-${id}`].lastUsed !== before;
+    });
+    await button("Play").waitFor();
   });
 
   await t.test("show Playing, and stop the game", async () => {
@@ -278,10 +524,72 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Updates").click();
     await button("Back up now").click();
     await page.getByText("Close Minecraft first", { exact: false }).waitFor();
+    const mods = modsIn(id);
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await button("Stop").waitFor();
+    assert.deepEqual(modsIn(id), mods);
 
     await button("Stop").click();
     await button("Play").waitFor();
     assert.equal(await closed, 0, "the game closed by itself and wasn't killed");
+  });
+
+  await t.test("put a world back, look at a screenshot, and copy a clean log", async () => {
+    const files = join(packs, id, "files");
+    const region = join(files, "saves", "Home", "region", "r.0.0.mca");
+    for (const folder of [join("saves", "Home", "region"), "screenshots", "logs"]) {
+      mkdirSync(join(files, folder), { recursive: true });
+    }
+    writeFileSync(join(files, "saves", "Home", "level.dat"), "not a real one");
+    writeFileSync(region, "old");
+    copyFileSync(
+      join("src-tauri", "icons", "128x128.png"),
+      join(files, "screenshots", "2026-12-23_10.00.00.png"),
+    );
+    writeFileSync(
+      join(files, "logs", "latest.log"),
+      `[10:00:00] [main/INFO]: In ${homedir()}\\Packyard\n[10:30:00] [main/WARN]: Bye\n`,
+    );
+
+    await button("Worlds and logs").click();
+    await page.getByText("Played for 30 minutes", { exact: false }).waitFor();
+    await button("Back up Home").click();
+    await page.getByText("Home was backed up").waitFor();
+    writeFileSync(region, "new");
+    await button("More for Home").click();
+    await page.getByRole("button", { name: /^Go back to/ }).click();
+    await button("Go back").click();
+    await page.getByText("Home is back to how it was", { exact: false }).waitFor();
+    assert.equal(readFileSync(region, "utf8"), "old");
+
+    await button("More for Home").click();
+    await button("Delete world").click();
+    await button("Delete world").click();
+    await page.getByText("Home was moved to the Recycle Bin").waitFor();
+    assert.ok(!existsSync(region));
+    // The newest backup is the world as it was before going back.
+    await button("Bring back Home").click();
+    await page.getByRole("button", { name: /^Bring back to/ }).first().click();
+    await button("Bring back").click();
+    await button("Back up Home").waitFor();
+    assert.equal(readFileSync(region, "utf8"), "new");
+
+    await page.getByRole("button", { name: /^Screenshot of/ }).click();
+    // The picture is drawn at its own size once it is loaded.
+    await page.locator('.wide-dialog canvas[width="128"]').waitFor();
+    // A notice has a Close button too.
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await page.screenshot({ path: join(screenshots, "worlds.png"), fullPage: true });
+
+    await button("Read Last game").click();
+    await page.getByLabel("Log", { exact: true }).getByText("Bye").waitFor();
+    await page.screenshot({ path: join(screenshots, "log.png") });
+    await button("Copy to share").click();
+    await button("Copied").waitFor();
+    const clipboard = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"]);
+    assert.match(clipboard.toString(), /Users\\\(user\)\\Packyard/);
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   });
 
   await t.test("update an old mod, see a crash, and undo it", async () => {
@@ -313,8 +621,14 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Updates").click();
     await button("Check for updates").click();
     await page.getByLabel("Update Mod Menu").check();
+    // Iris can hold Sodium on an older version, and then that has an update too.
+    for (const box of await page.getByLabel(/^Update (?!Mod Menu$)/).all()) {
+      if ((await box.getAttribute("type")) !== "checkbox") continue;
+      t.diagnostic(`${await box.getAttribute("aria-label")}, chosen: ${await box.isChecked()}`);
+      await box.uncheck();
+    }
     await page.screenshot({ path: join(screenshots, "updates.png") });
-    await page.getByRole("button", { name: /^Update \d+ selected$/ }).click();
+    await page.getByRole("button", { name: "Update 1 selected" }).click();
     await page.getByText("Before updating Mod Menu").waitFor();
     assert.ok(existsSync(join(mods, newest)));
     assert.ok(!existsSync(join(mods, file.filename)));
@@ -332,6 +646,57 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByText("Before going back to a backup").waitFor();
     assert.ok(existsSync(join(mods, file.filename)));
     assert.ok(!existsSync(join(mods, newest)));
+  });
+
+  await t.test("make the pack faster, and undo it", async () => {
+    const before = modsIn(id);
+    await button("Make it faster").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("checkbox", { name: "Sodium", exact: true }).waitFor();
+    await page.screenshot({ path: join(screenshots, "faster.png") });
+    assert.deepEqual(modsIn(id), before, "nothing is added before the player agrees");
+    await dialog.getByRole("button", { name: /^Add \d+ selected$/ }).click();
+    await page.getByText("You can undo it under Updates", { exact: false }).waitFor();
+    assert.ok(modsIn(id).some((name) => name.startsWith("sodium")), modsIn(id).join());
+
+    const row = page.getByRole("listitem").filter({ hasText: "Before making it faster" });
+    await row.getByRole("button").click();
+    await dialog.getByRole("button", { name: "Go back" }).click();
+    await until("the mods to be gone", () => modsIn(id).join() === before.join());
+  });
+
+  await t.test("make a copy for another Minecraft version, and change that one back", async () => {
+    const move = async (version) => {
+      await button("Change version").click();
+      await page.getByLabel("Minecraft version").selectOption(version);
+      await button("Check mods").click();
+      await button("Make a copy").waitFor();
+      await page.screenshot({ path: join(screenshots, `change-to-${version}.png`) });
+    };
+    const saved = (pack) => JSON.parse(readFileSync(join(packs, pack, "pack.json"), "utf8"));
+    const before = modsIn(id);
+    await move("1.21.4");
+    await button("Make a copy").click();
+    await button("Make the copy").click();
+    await page.getByText("First pack 1.21.4 was made", { exact: false }).waitFor();
+    const copy = readdirSync(packs).find((name) => name !== id && !name.startsWith("."));
+    assert.equal(saved(copy).minecraft, "1.21.4");
+    assert.ok(modsIn(copy).some((name) => name.startsWith("modmenu")), modsIn(copy).join());
+    assert.equal(saved(id).minecraft, "1.21.1");
+    assert.deepEqual(modsIn(id), before);
+
+    await move("1.21.1");
+    await button("Change this pack").click();
+    await button("Change First pack 1.21.4").click();
+    await page.getByText("is now on Fabric 1.21.1", { exact: false }).waitFor();
+    assert.equal(saved(copy).minecraft, "1.21.1");
+    await button("Updates").click();
+    await page.getByText("Before changing to Fabric 1.21.1").waitFor();
+
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
+    await button("Open pack").click();
   });
 
   await t.test("copy a player's skin and paint on it", async () => {
@@ -391,6 +756,21 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(entries()[`modwright-${id}`]);
   });
 
+  await t.test("show the open window when Packyard is opened again", async () => {
+    const work = join(packs, ".tmp-unfinished");
+    mkdirSync(work);
+    const second = spawn(join(installed, "packyard.exe"));
+    const code = await Promise.race([
+      new Promise((resolve) => second.once("exit", resolve)),
+      sleep(20_000, "still open"),
+    ]);
+    second.kill();
+    assert.equal(code, 0);
+    assert.ok(existsSync(work), "unfinished work of the first window is left alone");
+    rmSync(work, { recursive: true });
+    assert.equal(app.exitCode, null);
+  });
+
   await t.test("install a modpack from Modrinth", async () => {
     await button("Packyard").click();
     await button("Find packs").click();
@@ -403,10 +783,58 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       .getByText("Fabulously Optimized was added", { exact: false })
       .waitFor({ timeout: 180_000 });
     await page.screenshot({ path: join(screenshots, "modpack.png") });
-    const saved = readdirSync(packs).map((pack) =>
+    const saved = packIds().map((pack) =>
       JSON.parse(readFileSync(join(packs, pack, "pack.json"), "utf8")),
     );
     assert.ok(saved.some((pack) => pack.origin?.source.kind === "modrinth"));
+  });
+
+  await t.test("update a whole modpack, and match it with a friend's", async () => {
+    const query = new URLSearchParams({ game_versions: '["1.21.1"]' });
+    const answer = await fetch(
+      `https://api.modrinth.com/v2/project/fabulously-optimized/version?${query}`,
+    );
+    const old = (await answer.json()).filter((v) => v.version_type === "release").at(-1);
+    const file = join(shared, "Old.mrpack");
+    const download = await fetch((old.files.find((f) => f.primary) ?? old.files[0]).url);
+    writeFileSync(file, Buffer.from(await download.arrayBuffer()));
+    const before = readdirSync(packs);
+    await button("Packyard").click();
+    await button("Import a pack").click();
+    chooseFile(file);
+    await page.getByText("was imported", { exact: false }).waitFor({ timeout: 180_000 });
+    const copy = readdirSync(packs).find((name) => !before.includes(name) && !name.startsWith("."));
+    const saved = () => JSON.parse(readFileSync(join(packs, copy, "pack.json"), "utf8"));
+    const { version } = saved();
+    const world = join(packs, copy, "files", "saves", "Home", "level.dat");
+    mkdirSync(join(world, ".."), { recursive: true });
+    writeFileSync(world, "my home");
+
+    await button("Updates").click();
+    await page.getByRole("button", { name: "See what changes" }).click();
+    await button("Update pack").waitFor({ timeout: 180_000 });
+    await page.screenshot({ path: join(screenshots, "whole-pack.png") });
+    await button("Update pack").click();
+    await page.getByText("was updated", { exact: false }).waitFor({ timeout: 60_000 });
+    assert.notEqual(saved().version, version);
+    assert.equal(readFileSync(world, "utf8"), "my home");
+
+    await button("Compare with a friend").click();
+    await page.getByRole("textbox", { name: "Code", exact: true }).fill(code);
+    await button("Compare").click();
+    await button("Match my mods").waitFor({ timeout: 60_000 });
+    await page.screenshot({ path: join(screenshots, "compare.png") });
+    await button("Match my mods").click();
+    await page.getByText("Your mods now match", { exact: false }).waitFor({ timeout: 60_000 });
+    await button("Compare with a friend").click();
+    await page.getByRole("textbox", { name: "Code", exact: true }).fill(code);
+    await button("Compare").click();
+    await page.getByText("You have the same mods.").waitFor({ timeout: 60_000 });
+    assert.equal(readFileSync(world, "utf8"), "my home");
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
   });
 
   await t.test("copy a pack from the Modrinth App", async () => {
@@ -432,9 +860,103 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Copy My old pack").click();
     await page.getByText("My old pack was added", { exact: false }).waitFor();
     db.close();
-    const copied = readdirSync(packs).map((pack) => join(packs, pack, "files", world));
+    const copied = packIds().map((pack) => join(packs, pack, "files", world));
     const [copy] = copied.filter((file) => existsSync(file));
     assert.equal(readFileSync(copy, "utf8"), "my world");
+  });
+
+  await t.test("show the real pictures on the pages of mods", async (t) => {
+    await button("Packyard").click();
+    await button("New pack").click();
+    await page.getByLabel("Name").fill("Pictures");
+    await page.getByLabel("Minecraft version").selectOption("1.21.1");
+    await page.getByLabel("NeoForge").check({ force: true });
+    await button("Create pack").click();
+    await page.getByRole("searchbox").waitFor();
+    const notice = page.locator(".notice").getByRole("button", { name: "Close" });
+    if (await notice.count()) await notice.click();
+
+    // Popular mods with pictures from the most sites that aren't Modrinth's.
+    const ask = async (at) => (await fetch(`https://api.modrinth.com/v2/${at}`)).json();
+    const facets = '[["project_type:mod"],["versions:1.21.1"],["categories:neoforge"]]';
+    const search = new URLSearchParams({ facets, limit: "60", index: "downloads" });
+    const ids = (await ask(`search?${search}`)).hits.map((hit) => hit.project_id);
+    const popular = await ask(`projects?${new URLSearchParams({ ids: JSON.stringify(ids) })}`);
+    const sites = ({ body }) => {
+      const found = body.matchAll(/(?:!\[[^\]]*\]\(|<img[^>]*?src=["'])(https?:\/\/[^\s)"']+)/g);
+      const hosts = [...found].map(([, url]) => new URL(url).host);
+      return new Set(hosts.filter((host) => host !== "cdn.modrinth.com"));
+    };
+    const outside = popular.filter((mod) => sites(mod).size > 0);
+    outside.sort((a, b) => sites(b).size - sites(a).size);
+    const titles = new Set(["Sodium", "Create", ...outside.slice(0, 4).map((mod) => mod.title)]);
+    t.diagnostic(`Other sites: ${[...new Set(outside.flatMap((mod) => [...sites(mod)]))].join()}`);
+
+    const pictures = () =>
+      page.locator(".mod-page").evaluate((it) =>
+        [...it.querySelectorAll("img")].map((img) => ({
+          from: img.dataset.source ?? img.src,
+          shown: img.src,
+          ok: img.complete && img.naturalWidth > 0,
+        })),
+      );
+    const wrong = [];
+    let fromOutside = 0;
+    for (const title of titles) {
+      const name = title.replaceAll(/\W+/g, "-");
+      await page.getByRole("searchbox").fill(title);
+      await button(`About ${title}`).first().click();
+      await page.locator(".mod-page .facts", { hasText: "downloads" }).waitFor();
+      // Pictures load when they are scrolled to.
+      await page.locator(".mod-page").evaluate(async (it) => {
+        for (const img of it.querySelectorAll("img")) {
+          img.loading = "eager";
+          img.scrollIntoView();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        window.scrollTo(0, 0);
+      });
+      // The page scrolls as a whole. A part with its own scrollbar would hide the text.
+      const hidden = await page
+        .locator(".mod-panel")
+        .evaluate((it) => it.scrollHeight - it.clientHeight);
+      assert.ok(hidden <= 1, `${hidden} pixels of the description of ${title} are cut off`);
+      const loaded = async () => (await pictures()).every((picture) => picture.ok);
+      for (let i = 0; i < 40 && !(await loaded()); i++) await sleep(500);
+      await page.screenshot({ path: join(screenshots, `page-${name}.png`) });
+      await page.screenshot({ path: join(screenshots, `page-${name}-full.png`), fullPage: true });
+      const all = await pictures();
+      const other = all.filter((p) => p.ok && new URL(p.from).host !== "cdn.modrinth.com");
+      fromOutside += other.length;
+      t.diagnostic(`${title}: ${all.length} pictures, ${other.length} from other sites`);
+      assert.ok(all[0]?.ok, `the icon of ${title}`);
+
+      const broken = await page
+        .locator(".mod-page [data-broken]")
+        .evaluateAll((links) => links.map((link) => link.dataset.broken));
+      for (const from of [...broken, ...all.filter((p) => !p.ok).map((p) => p.from)]) {
+        // Some are gone from the internet, and then nobody can show them.
+        const answer = await fetch(from).catch(() => null);
+        const exists = answer?.ok && answer.headers.get("content-type")?.startsWith("image/");
+        t.diagnostic(`${title} misses ${from}, which ${exists ? "exists" : "is gone"}`);
+        if (exists) wrong.push(from);
+      }
+
+      const gallery = page.getByRole("button", { name: /^Pictures \(/ });
+      if (await gallery.count()) {
+        await gallery.click();
+        await until(`the gallery of ${title}`, () =>
+          page.locator(".gallery img").first().evaluate((img) => img.naturalWidth > 0),
+        );
+        await page.screenshot({ path: join(screenshots, `gallery-${name}.png`) });
+      }
+      await page.locator(".mod-page .back").click();
+    }
+    assert.deepEqual(wrong, []);
+    assert.ok(fromOutside > 0, "expected pictures from other sites");
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await button("New pack").waitFor();
   });
 
   await t.test("uninstall, and keep the packs and skins", async () => {

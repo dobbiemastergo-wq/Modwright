@@ -7,26 +7,50 @@ use futures_util::{StreamExt, TryStreamExt, stream};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::{
-    Api, Error, Loader, Pack, PackFile, Progress, Result, mrpack, paths::safe_relative, resolve,
-};
+use crate::{Api, Error, Loader, Pack, PackFile, Progress, Result, paths::safe_relative};
 
+mod adding;
 mod backups;
 mod bring_over;
+mod choosing;
+mod exporting;
 mod importing;
 mod last_run;
+mod logs;
+mod merge;
 mod modpacks;
+mod moving;
 mod origin;
+mod play_time;
+mod screenshots;
+mod servers;
+mod settings;
 mod share;
+mod switching;
 mod updates;
+mod whole;
+mod worlds;
 
+pub use adding::{AddOutcome, ShaderMod};
 pub use backups::{Change, Snapshot};
 pub(crate) use bring_over::LEFT_BEHIND;
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
+pub use logs::{LogFile, LogKind, LogText};
+pub use merge::{ChangeKind, PackChange};
+pub use moving::{Fate, MoveReport, MovedMod};
 pub use origin::{Origin, Source};
+pub use play_time::PlayTime;
+pub use screenshots::Screenshot;
+pub use servers::{RecentServer, Server};
+pub use settings::{Cover, PackSettingsPage};
 pub use share::{ShareCode, SharedPack};
-pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
+pub use switching::Switched;
+pub use updates::{Applied, Faster, LeftOut, Risk, Suggestion, Unchecked, Update, UpdateReport};
+pub use whole::{
+    Basics, NewPack, NewerVersions, PackVersion, WholeApplied, WholeChoices, WholeReport,
+};
+pub use worlds::{WorldBackup, WorldInfo};
 
 const PARALLEL_DOWNLOADS: usize = 6;
 /// Unfinished work lives in folders with this prefix, so that a crash never
@@ -47,14 +71,6 @@ pub struct PackList {
     pub packs: Vec<Pack>,
     /// Folders whose `pack.json` can't be read.
     pub unreadable: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct AddOutcome {
-    pub pack: Pack,
-    /// Titles of the other mods that were added because they are needed.
-    pub also_added: Vec<String>,
-    pub notes: Vec<String>,
 }
 
 impl Store {
@@ -133,63 +149,12 @@ impl Store {
 
     /// Moves a pack to the Recycle Bin.
     pub fn delete(&self, id: &str) -> Result<()> {
-        discard(&self.folder(id)?)
-    }
-
-    /// Adds a mod and everything it needs. Either all of it is added or nothing.
-    pub async fn add_mod(
-        &self,
-        api: &Api,
-        id: &str,
-        project: &str,
-        progress: Progress<'_>,
-    ) -> Result<AddOutcome> {
-        let folder = self.folder(id)?;
-        let mut pack = read_pack(&folder)?;
-        let plan = resolve::plan_add(api, &pack, project).await?;
-        let game = folder.join("files");
-        for file in &plan.files {
-            if game.join(safe_relative(&file.path)?).exists() {
-                return Err(Error::msg(format!(
-                    "There is already a file called {} in this pack",
-                    file.path
-                )));
-            }
-        }
-
-        let temp = self.temp()?;
-        download_all(api, &plan.files, &temp.path, progress).await?;
-        let also_added = plan.files.iter().filter(|f| f.automatic);
-        let also_added = also_added.map(|f| f.title.clone()).collect();
-        pack.files.extend(plan.files.iter().cloned());
-
-        let mut moved = Vec::new();
-        let result = (|| {
-            for file in &plan.files {
-                let path = safe_relative(&file.path)?;
-                let target = game.join(&path);
-                fs::create_dir_all(target.parent().unwrap_or(&game))?;
-                fs::rename(temp.path.join(&path), &target)?;
-                moved.push(target);
-            }
-            write_pack(&folder, &pack)
-        })();
-        if let Err(error) = result {
-            for file in moved {
-                let _ = fs::remove_file(file);
-            }
-            return Err(error);
-        }
-        Ok(AddOutcome {
-            pack,
-            also_added,
-            notes: plan.notes,
-        })
+        discard(&self.ready(id)?)
     }
 
     /// Takes a file out of the pack and moves it to the Recycle Bin.
     pub fn remove_file(&self, id: &str, path: &str) -> Result<Pack> {
-        let folder = self.folder(id)?;
+        let folder = self.ready(id)?;
         let mut pack = read_pack(&folder)?;
         let index = pack
             .files
@@ -205,9 +170,9 @@ impl Store {
         Ok(pack)
     }
 
+    /// Makes a pack file with the extras that belong in every pack.
     pub fn export(&self, api: &Api, id: &str, to: &Path) -> Result<()> {
-        let folder = self.folder(id)?;
-        mrpack::export(api, &read_pack(&folder)?, &folder.join("files"), to)
+        self.export_with(api, id, None, to)
     }
 
     fn folder(&self, id: &str) -> Result<PathBuf> {

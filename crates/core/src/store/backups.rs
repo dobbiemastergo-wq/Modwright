@@ -17,11 +17,11 @@ use walkdir::WalkDir;
 use super::{Store, TEMP_PREFIX, read_pack, write_pack};
 use crate::{Error, Pack, Result, game::playing, mrpack::SHARED_FOLDERS};
 
-const BACKUPS: &str = "backups";
-const INFO: &str = "backup.json";
-const WORLDS: &str = "saves";
+pub(super) const BACKUPS: &str = "backups";
+pub(super) const INFO: &str = "backup.json";
+pub(super) const WORLDS: &str = "saves";
 /// Worlds can be large, so only this many automatic backups are kept.
-const KEEP: usize = 5;
+pub(super) const KEEP: usize = 5;
 
 /// A change that is under way, and what is left to clean up after one.
 const SWAP: &str = ".swap";
@@ -47,6 +47,9 @@ pub struct Snapshot {
     /// Made by the player, so it is never cleaned up automatically.
     pub by_hand: bool,
     pub worlds: Vec<String>,
+    /// The Minecraft version the pack had. Older backups don't say.
+    #[serde(default)]
+    pub minecraft: Option<String>,
     /// What the update that came right after this backup changed.
     pub changes: Vec<Change>,
 }
@@ -78,10 +81,13 @@ impl Store {
             name: now.name,
             ..then
         };
-        create(&folder, "Before going back to a backup", false, Vec::new())?;
+        let more = extra_folders(&source.join("files"))?;
+        let reason = "Before going back to a backup";
+        create_with(&folder, reason, false, Vec::new(), &more)?;
 
         let mut swap = Swap::begin(&folder)?;
-        for name in SHARED_FOLDERS {
+        let more = more.iter().map(String::as_str);
+        for name in SHARED_FOLDERS.into_iter().chain(more) {
             let target = swap.stage(name)?;
             copy(&source.join("files").join(name), &target)?;
         }
@@ -129,6 +135,17 @@ pub(super) fn create(
     by_hand: bool,
     changes: Vec<Change>,
 ) -> Result<Snapshot> {
+    create_with(folder, reason, by_hand, changes, &[])
+}
+
+/// Also backs up these folders, besides the ones that are always in a backup.
+pub(super) fn create_with(
+    folder: &Path,
+    reason: &str,
+    by_hand: bool,
+    changes: Vec<Change>,
+    more: &[String],
+) -> Result<Snapshot> {
     let game = folder.join("files");
     // Two backups in the same second would otherwise have no order.
     let newest = list(folder)?.first().map_or(0, |s| s.created);
@@ -138,13 +155,15 @@ pub(super) fn create(
         reason: reason.to_owned(),
         by_hand,
         worlds: folders_in(&game.join(WORLDS))?,
+        minecraft: read_pack(folder).ok().map(|p| p.minecraft),
         changes,
     };
     let temp = folder
         .join(BACKUPS)
         .join(format!("{TEMP_PREFIX}{}", snapshot.id));
     let result = (|| {
-        for name in SHARED_FOLDERS.into_iter().chain([WORLDS]) {
+        let more = more.iter().map(String::as_str);
+        for name in SHARED_FOLDERS.into_iter().chain([WORLDS]).chain(more) {
             copy(&game.join(name), &temp.join("files").join(name))?;
         }
         fs::copy(folder.join("pack.json"), temp.join("pack.json"))?;
@@ -258,8 +277,15 @@ pub(super) fn recover(folder: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Folders in a backup that are only there because an update changed them.
+fn extra_folders(files: &Path) -> Result<Vec<String>> {
+    let mut names = folders_in(files)?;
+    names.retain(|n| n != WORLDS && !SHARED_FOLDERS.contains(&n.as_str()));
+    Ok(names)
+}
+
 /// Names of the folders in a folder, which doesn't have to exist.
-fn folders_in(folder: &Path) -> Result<Vec<String>> {
+pub(super) fn folders_in(folder: &Path) -> Result<Vec<String>> {
     let mut names = Vec::new();
     if folder.is_dir() {
         for entry in fs::read_dir(folder)? {
@@ -273,7 +299,7 @@ fn folders_in(folder: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
-fn copy(from: &Path, to: &Path) -> Result<()> {
+pub(super) fn copy(from: &Path, to: &Path) -> Result<()> {
     each_file(from, to, |a, b| fs::copy(a, b).map(drop))
 }
 

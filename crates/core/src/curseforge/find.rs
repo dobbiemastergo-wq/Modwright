@@ -11,7 +11,7 @@ use serde_json::json;
 
 use super::mod_list::{Entry, Place};
 use crate::{
-    Api, Error, Loader, Pack, PackFile, Progress, Project, Result, SearchPage, Version,
+    Api, Error, Kind, Loader, Pack, PackFile, Progress, Project, Result, SearchPage, Version,
     paths::{safe_file_name, safe_relative},
     resolve::{Wanted, plan_all, required},
     store::{Missing, download_all},
@@ -101,10 +101,9 @@ pub async fn add(
     let needs = pack.files.iter().flat_map(|f| {
         required(&f.dependencies)
             .filter(|d| d.project_id.is_some() || d.version_id.is_some())
-            .map(|d| Wanted {
-                project: d.project_id.clone(),
-                version: d.version_id.clone(),
-                needed_by: f.project_id.clone(),
+            .filter_map(|d| {
+                let kind = Kind::of(f).unwrap_or(Kind::Mod);
+                Some(Wanted::needed(d, f.project_id.as_ref()?, kind))
             })
     });
     // One that can't be had doesn't stop the import: checking for updates shows it.
@@ -168,7 +167,9 @@ async fn version_of(
         return Ok(None);
     };
     if kind == "mod" {
-        return api.best_version(&project, minecraft, loader).await;
+        return api
+            .best_version(&project, minecraft, loader.accepted_tags())
+            .await;
     }
     let url = api.modrinth(&format!("/project/{project}/version"));
     let query = [("game_versions", json!([minecraft]).to_string())];
@@ -284,6 +285,7 @@ fn to_file(version: &Version, project: Option<&Project>, folder: &str) -> Result
         sha512: file.hashes.sha512.to_lowercase(),
         size: file.size,
         automatic: false,
+        pinned: false,
         dependencies: version.dependencies.clone(),
     })
 }

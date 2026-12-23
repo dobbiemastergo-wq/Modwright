@@ -82,7 +82,8 @@ async fn lists_packs_while_the_app_is_open_and_after() {
 
     let app = App::new(&w, NEW);
     app.add("a", "fabric", Some("0.16.14"), Some(1));
-    app.add("b", "vanilla", None, Some(2));
+    app.add("b", "vanilla", None, Some(3));
+    app.add("odd", "babric", None, Some(2));
     app.add("gone", "fabric", Some("0.16.14"), None);
     fs::remove_dir_all(app.folder.join("profiles/gone")).unwrap();
     let pack = |folder: &str, loader, version: Option<&str>| AppPack {
@@ -93,7 +94,8 @@ async fn lists_packs_while_the_app_is_open_and_after() {
         loader_version: version.map(String::from),
     };
     let expected = [
-        pack("b", None, None),
+        pack("b", Some(Loader::Vanilla), None),
+        pack("odd", None, None),
         pack("a", Some(Loader::Fabric), Some("0.16.14")),
     ];
     let reader = ModrinthApp::at(&app.folder);
@@ -135,7 +137,7 @@ async fn brings_a_pack_over_with_its_worlds() {
     fs::set_permissions(&jar, locked).unwrap();
     for (at, body) in [
         ("mods/own.jar", "home made"),
-        ("mods/off.jar.disabled", "off"),
+        ("mods/off.jar.disabled", "jar of c"),
         ("saves/World/level.dat", "world"),
         ("logs/latest.log", "log"),
         ("config/logs/keep.txt", "keep"),
@@ -144,12 +146,16 @@ async fn brings_a_pack_over_with_its_worlds() {
     }
     let version = w.version("a", json!([needs("b")]));
     let hash = version["files"][0]["hashes"]["sha512"].as_str().unwrap();
+    let off = w.version("c", json!([]));
+    let off_hash = off["files"][0]["hashes"]["sha512"].as_str().unwrap();
     Mock::given(method("POST"))
         .and(path("/version_files"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ hash: version })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ hash: version, off_hash: off })),
+        )
         .mount(&w.server)
         .await;
-    w.titles(&["a"]).await;
+    w.titles(&["a", "c"]).await;
 
     let before = app.contents();
     let last = AtomicUsize::new(0);
@@ -168,12 +174,17 @@ async fn brings_a_pack_over_with_its_worlds() {
     assert_eq!(w.store.get(&pack.id).unwrap(), pack);
     assert_eq!(pack.name, "Name of p");
     assert_eq!(pack.loader_version, "0.16.14");
-    assert_eq!(pack.files.len(), 1);
+    assert_eq!(pack.files.len(), 2);
     assert_eq!((pack.files[0].title.as_str(), pack.files[0].size), ("A", 8));
+    assert_eq!(pack.files[1].title, "C");
+    assert!(
+        !pack.files[1].is_on(),
+        "it stays off, and can be switched on"
+    );
     let read = |at| fs::read_to_string(w.file(&pack, at)).ok();
     for (at, body) in [
         ("mods/own.jar", Some("home made")),
-        ("mods/off.jar.disabled", Some("off")),
+        ("mods/off.jar.disabled", Some("jar of c")),
         ("saves/World/level.dat", Some("world")),
         ("options.txt", Some("fov:1")),
         ("config/logs/keep.txt", Some("keep")),
@@ -190,9 +201,9 @@ async fn brings_a_pack_over_with_its_worlds() {
 async fn explains_what_it_cannot_bring_over() {
     let w = World::new().await;
     let app = App::new(&w, NEW);
-    app.add("plain", "vanilla", None, None);
+    app.add("odd", "babric", None, None);
     let reader = ModrinthApp::at(&app.folder);
-    for (folder, says) in [("plain", "no mod loader"), ("../..", "no longer in")] {
+    for (folder, says) in [("odd", "a mod loader"), ("../..", "no longer in")] {
         let result = w.store.bring_over(&w.api, &reader, folder, &quiet).await;
         let error = result.unwrap_err().to_string();
         assert!(error.contains(says), "{error}");

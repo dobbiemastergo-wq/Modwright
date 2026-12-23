@@ -5,7 +5,7 @@ use wiremock::matchers::body_partial_json;
 use super::*;
 
 /// A mod file with these texts in it.
-fn jar(files: &[(&str, &[u8])]) -> Vec<u8> {
+pub(super) fn jar(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, body) in files {
         zip.start_file(*name, zip::write::SimpleFileOptions::default())
@@ -16,7 +16,7 @@ fn jar(files: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 /// A Fabric mod. `rules` is merged into its `fabric.mod.json`.
-fn fabric(id: &str, version: &str, rules: Value) -> Vec<u8> {
+pub(super) fn fabric(id: &str, version: &str, rules: Value) -> Vec<u8> {
     let mut info = json!({ "schemaVersion": 1, "id": id, "version": version });
     let info_map = info.as_object_mut().unwrap();
     info_map.extend(rules.as_object().unwrap().clone());
@@ -27,13 +27,13 @@ fn fabric(id: &str, version: &str, rules: Value) -> Vec<u8> {
     ])
 }
 
-fn sha(body: &[u8]) -> String {
+pub(super) fn sha(body: &[u8]) -> String {
     hex::encode(Sha512::digest(body))
 }
 
 /// A fake Modrinth on which mods can have several versions.
-struct Shop {
-    w: World,
+pub(super) struct Shop {
+    pub(super) w: World,
     loader: Loader,
     /// Versions by the hash of their file, and the newest release of each project.
     versions: HashMap<String, Value>,
@@ -41,7 +41,7 @@ struct Shop {
 }
 
 impl Shop {
-    async fn new(loader: Loader) -> Self {
+    pub(super) async fn new(loader: Loader) -> Self {
         let w = World::new().await;
         w.titles(&["a", "b", "c", "d"]).await;
         w.get(
@@ -58,7 +58,13 @@ impl Shop {
     }
 
     /// Later calls for the same mod make newer versions.
-    async fn sell(&mut self, project: &str, number: u32, body: Vec<u8>, deps: Value) -> Value {
+    pub(super) async fn sell(
+        &mut self,
+        project: &str,
+        number: u32,
+        body: Vec<u8>,
+        deps: Value,
+    ) -> Value {
         let name = format!("{project}-{number}.jar");
         let loader = self.loader.accepted_tags();
         let version = json!({
@@ -82,7 +88,7 @@ impl Shop {
     }
 
     /// Makes the versions so far known to the server and puts them in a new pack.
-    async fn pack_with(&self, projects: &[&str]) -> Pack {
+    pub(super) async fn pack_with(&self, projects: &[&str]) -> Pack {
         let mut pack = self
             .w
             .store
@@ -113,6 +119,7 @@ impl Shop {
                 sha512: file["hashes"]["sha512"].as_str().unwrap().into(),
                 size: file["size"].as_u64().unwrap(),
                 automatic: false,
+                pinned: false,
                 dependencies: serde_json::from_value(version["dependencies"].clone()).unwrap(),
             });
         }
@@ -120,7 +127,7 @@ impl Shop {
         pack
     }
 
-    async fn open(&self) {
+    pub(super) async fn open(&self) {
         let by_hash = |pick: &dyn Fn(&Value) -> Value| -> Value {
             let all = self.versions.iter();
             all.map(|(hash, v)| (hash.clone(), pick(v))).collect()
@@ -142,17 +149,17 @@ impl Shop {
         }
     }
 
-    async fn check(&self, pack: &Pack) -> UpdateReport {
+    pub(super) async fn check(&self, pack: &Pack) -> UpdateReport {
         let check = self.w.store.check_updates(&self.w.api, &pack.id, &quiet);
         check.await.unwrap()
     }
 
-    fn apply(&self, pack: &Pack, keys: &[&str]) -> Result<Applied> {
+    pub(super) fn apply(&self, pack: &Pack, keys: &[&str]) -> Result<Applied> {
         let keys: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
         self.w.store.apply_updates(&pack.id, &keys)
     }
 
-    fn mods(&self, pack: &Pack) -> Vec<String> {
+    pub(super) fn mods(&self, pack: &Pack) -> Vec<String> {
         let folder = fs::read_dir(self.w.file(pack, "mods")).unwrap();
         let mut names: Vec<String> = folder
             .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -161,17 +168,17 @@ impl Shop {
         names
     }
 
-    fn write(&self, pack: &Pack, at: &str, body: &str) {
+    pub(super) fn write(&self, pack: &Pack, at: &str, body: &str) {
         let file = self.w.file(pack, at);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, body).unwrap();
     }
 
-    fn read(&self, pack: &Pack, at: &str) -> Option<String> {
+    pub(super) fn read(&self, pack: &Pack, at: &str) -> Option<String> {
         fs::read_to_string(self.w.file(pack, at)).ok()
     }
 
-    fn folder(&self, pack: &Pack) -> PathBuf {
+    pub(super) fn folder(&self, pack: &Pack) -> PathBuf {
         self.w.store.folder(&pack.id).unwrap()
     }
 }
@@ -750,6 +757,7 @@ async fn live_update_an_old_pack() {
                 sha512: file["hashes"]["sha512"].as_str().unwrap().into(),
                 size: file["size"].as_u64().unwrap(),
                 automatic: false,
+                pinned: false,
                 dependencies: serde_json::from_value(old["dependencies"].clone()).unwrap(),
             });
         }
@@ -783,4 +791,71 @@ async fn live_update_an_old_pack() {
         let back = store.restore(&pack.id, &applied.backup.id, true).unwrap();
         assert_eq!(back, pack);
     }
+}
+
+#[tokio::test]
+async fn updates_a_resource_pack_under_its_old_name() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let old = s.sell("a", 1, b"old look".to_vec(), json!([])).await;
+    s.sell("b", 1, fabric("b", "1.0", json!({})), json!([]))
+        .await;
+    let mut pack = s.pack_with(&["a", "b"]).await;
+    s.write(&pack, "resourcepacks/A 1.zip", "old look");
+    s.write(&pack, "resourcepacks/by hand.zip", "mine");
+    fs::remove_file(s.w.file(&pack, "mods/a-1.jar")).unwrap();
+    pack.files[0].path = "resourcepacks/A 1.zip".into();
+    write_pack(&s.folder(&pack), &pack).unwrap();
+    s.sell("a", 2, b"new look".to_vec(), json!([])).await;
+    s.sell("b", 2, fabric("b", "2.0", json!({})), json!([]))
+        .await;
+    for version in s.versions.values_mut().chain(s.newest.values_mut()) {
+        if version["project_id"] == old["project_id"] {
+            version["loaders"] = json!(["minecraft"]);
+        }
+    }
+    s.open().await;
+    let off = ["mods/b-1.jar".to_owned()];
+    let pack = s.w.store.switch(&pack.id, &off, false).unwrap().pack;
+
+    let report = s.check(&pack).await;
+    assert_eq!(risks(&report), [("A", Risk::Safe)]);
+    let unchecked = &report.unchecked[0];
+    assert_eq!(
+        (unchecked.title.as_str(), unchecked.reason.as_str()),
+        ("B", "It is switched off")
+    );
+
+    let applied = s.apply(&pack, &["resourcepacks/A 1.zip"]).unwrap();
+    let file = &applied.pack.files[0];
+    assert_eq!(file.path, "resourcepacks/A 1.zip");
+    assert_eq!(file.version_number.as_deref(), Some("2.0"));
+    let read = |at| s.read(&pack, at).unwrap();
+    assert_eq!(read("resourcepacks/A 1.zip"), "new look");
+    assert_eq!(read("resourcepacks/by hand.zip"), "mine");
+    assert_eq!(s.mods(&pack), ["b-1.jar.disabled"]);
+
+    s.w.store
+        .restore(&pack.id, &applied.backup.id, false)
+        .unwrap();
+    assert_eq!(read("resourcepacks/A 1.zip"), "old look");
+}
+
+/// A mod that is off can't break anything, and can't help anything either.
+#[tokio::test]
+async fn ignores_the_rules_of_mods_that_are_off() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let needs_b = json!({ "depends": { "b": "*" } });
+    s.sell("a", 1, fabric("a", "1.0", needs_b), json!([])).await;
+    s.sell("b", 1, fabric("b", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "b"]).await;
+    s.open().await;
+    let switch = |path: &str, on| {
+        let paths = [path.to_owned()];
+        s.w.store.switch(&pack.id, &paths, on).unwrap()
+    };
+    switch("mods/b-1.jar", false);
+    assert_eq!(s.check(&pack).await.already_broken.len(), 1);
+    switch("mods/a-1.jar", false);
+    assert!(s.check(&pack).await.already_broken.is_empty());
 }

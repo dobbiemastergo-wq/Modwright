@@ -1,0 +1,35 @@
+.content-group { margin-top: 26px; }
+.content-group h2 { margin-bottom: 12px; }
+.content-group h2 span { margin-left: 4px; color: var(--muted); font-weight: 400; }
+.shader-help { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; color: var(--careful); }
+.list li.off :is(.icon, .what) { opacity: 0.55; }
+
+.kinds { margin: 0 0 14px; }
+.kinds button { min-height: 38px; padding: 0 16px; border: 1px solid var(--line); }
+
+:is(.list, .mod-in-pack) input[role="switch"] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--line);
+  cursor: pointer;
+  transition: background 0.12s;
+}
+:is(.list, .mod-in-pack) input[role="switch"]::before {
+  content: "";
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: 20px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: translate 0.12s;
+}
+:is(.list, .mod-in-pack) input[role="switch"]:checked { background: var(--accent); }
+:is(.list, .mod-in-pack) input[role="switch"]:checked::before { translate: 18px; background: var(--on-accent); }
+:is(.list, .mod-in-pack) input[role="switch"]:disabled { opacity: 0.5; cursor: default; }

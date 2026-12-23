@@ -1,33 +1,61 @@
 import { useEffect, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
+import "./content.css";
+import * as content from "./contentApi";
 import { Glyph } from "./icons";
+import type { Viewing } from "./modPage/ModPage";
+import { OpenPage } from "./modPage/OpenPage";
 import { Icon, RowProgress } from "./ui";
+import { useAddContent } from "./useAddContent";
 
 const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
-export function FindMods(props: {
+interface Props {
   pack: api.Pack;
   onChange: (pack: api.Pack) => void;
   /** Asks before it removes the file. */
   onRemove: (file: api.PackFile) => void;
+  onOpen: (page: Viewing) => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
-}) {
-  const { pack, onError } = props;
+}
+
+export function FindMods(props: Props) {
+  // Without a mod loader, only resource packs do something.
+  const kinds = props.pack.loader === "vanilla" ? (["resourcepack"] as const) : content.allKinds;
+  const [picked, setPicked] = useState<content.Kind>("mod");
+  const kind = kinds.find((k) => k === picked) ?? kinds[0];
+  return (
+    <>
+      <div className="tabs kinds" role="group" aria-label="What to find">
+        {kinds.map((k) => (
+          <button key={k} aria-pressed={k === kind} onClick={() => setPicked(k)}>
+            {content.kinds[k].title}
+          </button>
+        ))}
+      </div>
+      <Results key={kind} kind={kind} {...props} />
+    </>
+  );
+}
+
+function Results(props: Props & { kind: content.Kind }) {
+  const { pack, kind, onError } = props;
   const [text, setText] = useState("");
   const [page, setPage] = useState<api.SearchPage | null>(null);
   const [searching, setSearching] = useState(true);
-  const [adding, setAdding] = useState<{ id: string; step: api.Step | null } | null>(null);
-  const { id, minecraft, loader } = pack;
+  const { adding, start, question } = useAddContent(props);
+  const { minecraft, loader } = pack;
+  const { many } = content.kinds[kind];
 
   // Search shortly after typing stops, and ignore answers that arrive too late.
   useEffect(() => {
     let current = true;
     setSearching(true);
     const timer = setTimeout(() => {
-      api
-        .searchMods(text, { minecraft, loader }, 0)
+      content
+        .searchContent(kind, text, { minecraft, loader }, 0)
         .then((result) => current && setPage(result))
         .catch((error) => current && onError(error))
         .finally(() => current && setSearching(false));
@@ -36,13 +64,13 @@ export function FindMods(props: {
       current = false;
       clearTimeout(timer);
     };
-  }, [text, minecraft, loader, onError]);
+  }, [kind, text, minecraft, loader, onError]);
 
   async function more() {
     if (!page) return;
     setSearching(true);
     try {
-      const next = await api.searchMods(text, pack, page.hits.length);
+      const next = await content.searchContent(kind, text, pack, page.hits.length);
       setPage((now) =>
         // The search may have changed while this was loading.
         now === page ? { ...next, hits: [...page.hits, ...next.hits] } : now,
@@ -54,22 +82,6 @@ export function FindMods(props: {
     }
   }
 
-  async function add(hit: api.SearchHit) {
-    setAdding({ id: hit.project_id, step: null });
-    try {
-      const result = await api.addMod(id, hit.project_id, (step) =>
-        setAdding((now) => now && { ...now, step }),
-      );
-      props.onChange(result.pack);
-      const also = result.also_added.length ? `, with ${result.also_added.join(" and ")}` : "";
-      props.onNotice({ text: [`Added ${hit.title}${also}.`, ...result.notes].join(" ") });
-    } catch (error) {
-      onError(error);
-    } finally {
-      setAdding(null);
-    }
-  }
-
   const have = new Map(pack.files.map((f) => [f.project_id, f]));
 
   return (
@@ -78,14 +90,16 @@ export function FindMods(props: {
         <Glyph name="search" />
         <input
           type="search"
-          aria-label="Search mods"
-          placeholder={`Search ${api.loaderNames[loader]} mods for ${minecraft} on Modrinth`}
+          aria-label={`Search ${many}`}
+          placeholder={`Search ${kind === "mod" ? `${api.loaderNames[loader]} mods` : many} for ${minecraft} on Modrinth`}
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
       </div>
       {page?.hits.length === 0 && !searching && (
-        <p className="none">No mods found for this Minecraft version and loader.</p>
+        <p className="none">
+          No {many} found for this Minecraft version{kind === "mod" && " and loader"}.
+        </p>
       )}
       <ul className="list" aria-busy={searching}>
         {page?.hits.map((hit) => {
@@ -95,7 +109,17 @@ export function FindMods(props: {
             <li key={hit.project_id}>
               <Icon url={hit.icon_url} title={hit.title} />
               <div className="what">
-                <strong>{hit.title}</strong>
+                <OpenPage
+                  title={hit.title}
+                  onOpen={() =>
+                    props.onOpen({
+                      project: hit.project_id,
+                      kind,
+                      title: hit.title,
+                      icon_url: hit.icon_url,
+                    })
+                  }
+                />
                 <span className="description">{hit.description}</span>
                 {busy ? (
                   <RowProgress label={`Adding ${hit.title}`} step={adding.step} />
@@ -127,7 +151,7 @@ export function FindMods(props: {
                   className="primary"
                   aria-label={`Add ${hit.title}`}
                   disabled={adding !== null}
-                  onClick={() => void add(hit)}
+                  onClick={() => void start(hit)}
                 >
                   {busy ? "Adding…" : "Add"}
                 </button>
@@ -141,6 +165,7 @@ export function FindMods(props: {
           {searching ? "Loading…" : "Show more"}
         </button>
       )}
+      {question}
     </>
   );
 }

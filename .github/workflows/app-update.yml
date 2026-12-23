@@ -1,5 +1,4 @@
-# Installs an older app on Windows, from when it was called Modwright, and lets it
-# update itself to Packyard and then to a newer Packyard.
+# Installs an older Modwright on Windows and lets it update itself to a newer one.
 name: Update test
 
 on:
@@ -32,9 +31,8 @@ jobs:
       run:
         shell: bash
     env:
-      RENAMED: 98.0.0
       NEW: 99.0.0
-      # Three builds, so skip the slow step that only makes the program smaller.
+      # Two builds, so skip the slow step that only makes the program smaller.
       CARGO_PROFILE_RELEASE_LTO: "off"
     steps:
       - uses: actions/checkout@v4
@@ -59,22 +57,18 @@ jobs:
           Get-Content scripts/make-signing-key.ps1 -Raw | Invoke-Expression
           "PUBLIC_KEY=$(Get-Content "$key.pub" -Raw)" >> $env:GITHUB_ENV
           "TAURI_SIGNING_PRIVATE_KEY=$(Get-Content $key -Raw)" >> $env:GITHUB_ENV
-      - name: Build Modwright and two newer versions
+      - name: Build an old and a new version
         run: |
-          rm -rf target/release/bundle modwright renamed
-          key="{\"plugins\":{\"updater\":{\"pubkey\":\"$PUBLIC_KEY\"}}}"
+          rm -rf target/release/bundle old
           build() {
-            npx tauri build --config src-tauri/release.conf.json --config tests/windows/app-update.conf.json --config "$key" --config "$1" -- --locked
+            npx tauri build --config src-tauri/release.conf.json --config tests/windows/app-update.conf.json --config "$1" -- --locked
           }
-          build tests/windows/modwright.conf.json
-          mv target/release/bundle/nsis modwright
-          for version in "$RENAMED" "$NEW"; do
-            build "{\"version\":\"$version\"}"
-            NOTES="Made for the update test." node scripts/latest-json.mjs "$version" "$PUBLIC_KEY" http://127.0.0.1:9444
-            [ "$version" = "$NEW" ] || mv target/release/bundle/nsis renamed
-          done
+          build "{\"plugins\":{\"updater\":{\"pubkey\":\"$PUBLIC_KEY\"}}}"
+          mv target/release/bundle/nsis old
+          build "{\"version\":\"$NEW\",\"plugins\":{\"updater\":{\"pubkey\":\"$PUBLIC_KEY\"}}}"
+          NOTES="Made for the update test." node scripts/latest-json.mjs "$NEW" "$PUBLIC_KEY" http://127.0.0.1:9444
       - run: node --test tests/windows/app-update.test.mjs
-        timeout-minutes: 10
+        timeout-minutes: 6
       - uses: actions/upload-artifact@v4
         if: always()
         with:

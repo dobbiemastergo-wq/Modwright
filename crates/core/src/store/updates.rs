@@ -1,8 +1,8 @@
-//! Updating the mods in a pack. The new files are downloaded beside the pack and
+//! Updating the mods, resource packs and shaders in a pack. The new files are downloaded beside the pack and
 //! their rules checked against the rest of it before anything changes.
 
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -16,7 +16,7 @@ use super::{
     download_all, read_pack,
 };
 use crate::{
-    Api, Error, Pack, PackFile, Progress, Result, Version,
+    Api, Error, Kind, Pack, PackFile, Progress, Result, Version,
     api::hash_file,
     jar::{self, Mod},
     paths::{safe_file_name, safe_relative},
@@ -24,6 +24,10 @@ use crate::{
     rules::{Installed, LOADER_KEY, Problem, ProblemId, Setup},
     versions::is_newer,
 };
+
+mod faster;
+
+pub use faster::{Faster, LeftOut, Suggestion};
 
 /// Downloaded updates that haven't been applied, in the folder with all packs.
 pub(super) const CACHE: &str = ".updates";
@@ -49,7 +53,7 @@ pub struct Update {
     pub to: String,
     pub risk: Risk,
     pub reasons: Vec<String>,
-    /// Titles of mods that have to be added for it.
+    /// Titles of what has to be added for it.
     pub also_adds: Vec<String>,
 }
 
@@ -64,7 +68,7 @@ pub struct UpdateReport {
     pub updates: Vec<Update>,
     /// Broken rules in the pack as it is now, which no update is to blame for.
     pub already_broken: Vec<String>,
-    /// Mods that Packyard can't update.
+    /// Files that Packyard can't or shouldn't update.
     pub unchecked: Vec<Unchecked>,
 }
 
@@ -75,9 +79,10 @@ pub struct Applied {
     pub backup: Snapshot,
 }
 
-/// Something that can be updated: a mod, or the mod loader if `file` is empty.
+/// Something that can be updated: a file, or the mod loader if `file` is empty.
+/// With no `loader_version` either, it only adds its `extras`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Candidate {
+pub(super) struct Candidate {
     key: String,
     file: Option<PackFile>,
     loader_version: Option<String>,
@@ -86,7 +91,7 @@ struct Candidate {
     /// Why it can't be used, if that is already certain.
     blocked: Option<String>,
     /// It is a test version, and the current one isn't.
-    test_version: bool,
+    pub(super) test_version: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -109,22 +114,12 @@ impl Store {
     ) -> Result<UpdateReport> {
         let folder = self.folder(id)?;
         let pack = read_pack(&folder)?;
-        let cache = self.cache(id);
-        if cache.exists() {
-            fs::remove_dir_all(&cache)?;
-        }
-        fs::create_dir_all(&cache)?;
-
         let game = folder.join("files");
         let (files, mut unchecked) = updatable(&pack, &game)?;
         let candidates = find_candidates(api, &pack, &files, &mut unchecked).await?;
-        download_all(api, &to_download(&candidates), &cache, progress).await?;
-        let plan = Plan { pack, candidates };
-        fs::write(cache.join(PLAN), serde_json::to_vec(&plan)?)?;
-
-        let check = Check::new(&plan, &game, &cache)?;
-        unchecked.extend(check.strangers());
-        let mut report = check.report();
+        let cache = self.cache(id);
+        let mut report = examine(api, pack, candidates, &game, &cache, progress).await?;
+        unchecked.append(&mut report.unchecked);
         report.unchecked = unchecked;
         Ok(report)
     }
@@ -132,10 +127,23 @@ impl Store {
     /// Applies some of the updates that were found by the last check, after making
     /// a backup. Either all of them are applied or nothing changes.
     pub fn apply_updates(&self, id: &str, keys: &[String]) -> Result<Applied> {
+        let again = "The pack has changed since the check. Check for updates again.";
+        self.apply(id, keys, &self.cache(id), "updating", again)
+    }
+
+    /// `doing` says in the name of the backup what is done to a single file, and
+    /// `again` what to tell the player when the plan in `cache` is out of date.
+    pub(super) fn apply(
+        &self,
+        id: &str,
+        keys: &[String],
+        cache: &Path,
+        doing: &str,
+        again: &str,
+    ) -> Result<Applied> {
         let folder = self.ready(id)?;
         let game = folder.join("files");
-        let cache = self.cache(id);
-        let again = || Error::msg("The pack has changed since the check. Check for updates again.");
+        let again = || Error::msg(again);
         let plan = fs::read(cache.join(PLAN)).map_err(|_| again())?;
         let plan: Plan = serde_json::from_slice(&plan)?;
         if plan.pack != read_pack(&folder)? {
@@ -145,34 +153,43 @@ impl Store {
         let chosen: Option<Selection> = keys.iter().map(position).collect();
         let chosen = chosen.filter(|c| !c.is_empty()).ok_or_else(again)?;
 
-        let check = Check::new(&plan, &game, &cache)?;
+        let check = Check::new(&plan, &game, cache)?;
         if let Some(reason) = check.refusal(&chosen) {
             return Err(Error::msg(format!(
-                "Nothing was updated, because the pack wouldn't start. {reason}"
+                "Nothing was changed, because the pack wouldn't start. {reason}"
             )));
         }
 
         let (pack, changes, added) = check.outcome(&chosen);
         let updated: Vec<&Change> = changes.iter().filter(|c| c.from.is_some()).collect();
         let reason = match &updated[..] {
-            [only] => format!("Before updating {}", only.title),
+            [] => "Before making it faster".into(),
+            [only] => format!("Before {doing} {}", only.title),
             all => format!("Before {} updates", all.len()),
         };
         let mut swap = Swap::begin(&folder)?;
-        let mods = swap.stage(MODS)?;
-        link(&game.join(MODS), &mods)?;
-        for file in plan.pack.files.iter().filter(|f| !pack.files.contains(f)) {
-            fs::remove_file(inside(&mods, file)?)?;
+        let old = plan.pack.files.iter().filter(|f| !pack.files.contains(f));
+        let old: Vec<&PackFile> = old.collect();
+        let mut staged = BTreeMap::new();
+        for kind in old.iter().copied().chain(&added).filter_map(Kind::of) {
+            if !staged.contains_key(kind.folder()) {
+                let target = swap.stage(kind.folder())?;
+                link(&game.join(kind.folder()), &target)?;
+                staged.insert(kind.folder(), target);
+            }
+        }
+        for file in old {
+            fs::remove_file(inside(&staged, file)?)?;
         }
         for file in &added {
             let source = cache.join(cached(file));
             if hash_file(&source)?.1 != file.sha512.to_lowercase() {
                 return Err(again());
             }
-            let target = inside(&mods, file)?;
+            let target = inside(&staged, file)?;
             if target.exists() {
                 return Err(Error::msg(format!(
-                    "Nothing was updated, because there is already another file called {}",
+                    "Nothing was changed, because there is already another file called {}",
                     file.path
                 )));
             }
@@ -188,37 +205,60 @@ impl Store {
         Ok(Applied { pack, backup })
     }
 
-    fn cache(&self, id: &str) -> PathBuf {
+    pub(super) fn cache(&self, id: &str) -> PathBuf {
         self.root.join(CACHE).join(id)
     }
 }
 
-/// Where a file belongs in a copy of the mods folder.
-fn inside(mods: &Path, file: &PackFile) -> Result<PathBuf> {
-    let path = safe_relative(&file.path)?;
-    let path = path.strip_prefix(MODS);
-    let path = path.map_err(|_| Error::msg(format!("{} isn't a mod", file.title)))?;
-    Ok(mods.join(path))
+/// Downloads the new files and says what each candidate would do to the pack.
+/// Files in the mods folder that the pack doesn't know end up in `unchecked`.
+pub(super) async fn examine(
+    api: &Api,
+    pack: Pack,
+    candidates: Vec<Candidate>,
+    game: &Path,
+    cache: &Path,
+    progress: Progress<'_>,
+) -> Result<UpdateReport> {
+    if cache.exists() {
+        fs::remove_dir_all(cache)?;
+    }
+    fs::create_dir_all(cache)?;
+    download_all(api, &to_download(&candidates), cache, progress).await?;
+    let plan = Plan { pack, candidates };
+    fs::write(cache.join(PLAN), serde_json::to_vec(&plan)?)?;
+    let check = Check::new(&plan, game, cache)?;
+    let mut report = check.report();
+    report.unchecked = check.strangers().collect();
+    Ok(report)
 }
 
-fn cached(file: &PackFile) -> String {
+/// Where a file belongs in the copies of the folders that change.
+fn inside(staged: &BTreeMap<&str, PathBuf>, file: &PackFile) -> Result<PathBuf> {
+    safe_relative(&file.path)?;
+    let place = file.path.split_once('/');
+    let place = place.and_then(|(folder, name)| Some(staged.get(folder)?.join(name)));
+    place.ok_or_else(|| Error::msg(format!("Packyard can't update {}", file.title)))
+}
+
+pub(super) fn cached(file: &PackFile) -> String {
     format!("{}.jar", file.sha512.to_lowercase())
 }
 
-fn is_mod(file: &PackFile) -> bool {
-    file.path.starts_with("mods/")
+pub(super) fn is_mod(file: &PackFile) -> bool {
+    Kind::of(file) == Some(Kind::Mod)
 }
 
-/// The mods that are exactly as Packyard put them there.
+/// The files that are exactly as Packyard put them there and may be updated.
 fn updatable<'a>(pack: &'a Pack, game: &Path) -> Result<(Vec<&'a PackFile>, Vec<Unchecked>)> {
     let (mut files, mut unchecked) = (Vec::new(), Vec::new());
-    for file in pack.files.iter().filter(|f| is_mod(f)) {
-        let path = game.join(safe_relative(&file.path)?);
-        let reason = if !path.is_file() {
-            "Its file is missing from the mods folder"
-        } else if hash_file(&path)?.1 != file.sha512.to_lowercase() {
-            "Its file was changed by hand"
+    for file in pack.files.iter().filter(|f| Kind::of(f).is_some()) {
+        let reason = if file.pinned {
+            Some("You chose not to update it")
         } else {
+            why_not(file, game)?
+        };
+        let Some(reason) = reason else {
             files.push(file);
             continue;
         };
@@ -230,6 +270,20 @@ fn updatable<'a>(pack: &'a Pack, game: &Path) -> Result<(Vec<&'a PackFile>, Vec<
     Ok((files, unchecked))
 }
 
+/// Why a file can't be replaced, or nothing if it is as Packyard put it there.
+pub(super) fn why_not(file: &PackFile, game: &Path) -> Result<Option<&'static str>> {
+    let path = game.join(safe_relative(&file.path)?);
+    Ok(if !file.is_on() {
+        Some("It is switched off")
+    } else if !path.is_file() {
+        Some("Its file is missing from the pack's folder")
+    } else if hash_file(&path)?.1 != file.sha512.to_lowercase() {
+        Some("Its file was changed by hand")
+    } else {
+        None
+    })
+}
+
 async fn find_candidates(
     api: &Api,
     pack: &Pack,
@@ -237,24 +291,33 @@ async fn find_candidates(
     unchecked: &mut Vec<Unchecked>,
 ) -> Result<Vec<Candidate>> {
     let hashes: Vec<String> = files.iter().map(|f| f.sha512.to_lowercase()).collect();
-    let (mut current, mut releases, mut any) = Default::default();
+    let mut current = HashMap::new();
     if !hashes.is_empty() {
         current = api.versions_by_hash(&hashes).await?;
-        releases = api
-            .newest_versions(&hashes, &pack.minecraft, pack.loader, true)
-            .await?;
+    }
+    let (mut releases, mut any) = (HashMap::new(), HashMap::new());
+    for kind in Kind::ALL {
+        let all = files.iter().zip(&hashes);
+        let all = all.filter(|(f, _)| Kind::of(f) == Some(kind));
+        let all: Vec<String> = all.map(|(_, hash)| hash.clone()).collect();
         // Someone who uses a test version gets newer ones offered too.
         let is_test = |h: &&String| current.get(*h).is_some_and(|v| !is_release(v));
-        let tests: Vec<String> = hashes.iter().filter(is_test).cloned().collect();
-        if !tests.is_empty() {
-            any = api
-                .newest_versions(&tests, &pack.minecraft, pack.loader, false)
-                .await?;
+        let tests: Vec<String> = all.iter().filter(is_test).cloned().collect();
+        let tags = kind.accepted_tags(pack.loader);
+        for (hashes, only_releases, found) in [(all, true, &mut releases), (tests, false, &mut any)]
+        {
+            if !hashes.is_empty() {
+                let newest = api.newest_versions(&hashes, &pack.minecraft, tags, only_releases);
+                found.extend(newest.await?);
+            }
         }
     }
 
     let mut candidates = Vec::new();
     for (file, hash) in files.iter().zip(&hashes) {
+        let Some(kind) = Kind::of(file) else {
+            continue;
+        };
         let Some(now) = current.get(hash) else {
             unchecked.push(Unchecked {
                 title: file.title.clone(),
@@ -266,13 +329,13 @@ async fn find_candidates(
         let newer = |v: &&Version| {
             v.id != now.id
                 && v.date_published > now.date_published
-                && v.runs_on(&pack.minecraft, pack.loader)
+                && v.fits(&pack.minecraft, kind.accepted_tags(pack.loader))
                 && v.main_file()
                     .is_some_and(|f| !f.hashes.sha512.eq_ignore_ascii_case(hash))
         };
         let next = releases.get(hash).filter(newer);
         if let Some(next) = next.or_else(|| any.get(hash).filter(newer)) {
-            candidates.push(candidate(api, pack, file, now, next).await?);
+            candidates.push(candidate(api, pack, file, kind, now, next).await?);
         }
     }
 
@@ -292,14 +355,15 @@ async fn find_candidates(
     Ok(candidates)
 }
 
-fn is_release(version: &Version) -> bool {
+pub(super) fn is_release(version: &Version) -> bool {
     version.version_type == "release"
 }
 
-async fn candidate(
+pub(super) async fn candidate(
     api: &Api,
     pack: &Pack,
     file: &PackFile,
+    kind: Kind,
     now: &Version,
     next: &Version,
 ) -> Result<Candidate> {
@@ -316,11 +380,7 @@ async fn candidate(
     };
     let wanted: Vec<Wanted> = required(&next.dependencies)
         .filter(|d| !known(d) && (d.project_id.is_some() || d.version_id.is_some()))
-        .map(|d| Wanted {
-            project: d.project_id.clone(),
-            version: d.version_id.clone(),
-            needed_by: Some(next.project_id.clone()),
-        })
+        .map(|d| Wanted::needed(d, &next.project_id, kind))
         .collect();
     let (mut extras, mut blocked) = (Vec::new(), None);
     if !wanted.is_empty() {
@@ -328,15 +388,21 @@ async fn candidate(
             Ok(plan) => extras = plan.files,
             Err(Error::Message(reason)) => blocked = Some(format!("{reason}.")),
             Err(Error::Network(e)) if e.status().is_some_and(|s| s.as_u16() == 404) => {
-                blocked = Some("It needs a mod that is no longer on Modrinth.".into());
+                blocked = Some("It needs something that is no longer on Modrinth.".into());
             }
             Err(error) => return Err(error),
         }
     }
+    let path = match kind {
+        Kind::Mod => format!("{MODS}/{}", safe_file_name(&new_file.filename)?),
+        // The game remembers these by file name. With a new name it would switch
+        // them off, and forget what the player set for a shader.
+        Kind::ResourcePack | Kind::Shader => file.path.clone(),
+    };
     Ok(Candidate {
         key: file.path.clone(),
         file: Some(PackFile {
-            path: format!("{MODS}/{}", safe_file_name(&new_file.filename)?),
+            path,
             version_number: Some(next.version_number.clone()),
             project_id: Some(next.project_id.clone()),
             version_id: Some(next.id.clone()),
@@ -383,7 +449,7 @@ impl<'a> Check<'a> {
         let loader = plan.pack.loader;
         let read = |path: &Path| jar::read(path, loader).ok().map(Arc::new);
         let mut now = Vec::new();
-        for file in plan.pack.files.iter().filter(|f| is_mod(f)) {
+        for file in plan.pack.files.iter().filter(|f| f.is_active_mod()) {
             let path = game.join(safe_relative(&file.path)?);
             if path.is_file() {
                 now.push(installed(&file.path, file, read(&path)));
@@ -412,7 +478,7 @@ impl<'a> Check<'a> {
         }
         let mut new = HashMap::new();
         for c in plan.candidates.iter().filter(|c| c.blocked.is_none()) {
-            for file in c.file.iter().chain(&c.extras) {
+            for file in c.file.iter().chain(&c.extras).filter(|f| is_mod(f)) {
                 new.insert(file.sha512.as_str(), read(&cache.join(cached(file))));
             }
         }
@@ -452,7 +518,7 @@ impl<'a> Check<'a> {
                 None => old.clone(),
             });
         }
-        for file in extras(&picked) {
+        for file in extras(&picked).into_iter().filter(|f| is_mod(f)) {
             all.push(installed(&file.path, file, rules(file)));
         }
         let loader_version = picked.iter().find_map(|c| c.loader_version.as_deref());
@@ -601,7 +667,7 @@ impl<'a> Check<'a> {
     /// Such as every mod for Forge on Minecraft 1.12.2 and older.
     fn has_no_rules(&self, file: &PackFile) -> bool {
         let mods = self.new.get(file.sha512.as_str()).and_then(|m| m.as_ref());
-        mods.is_none_or(|m| m.is_empty())
+        is_mod(file) && mods.is_none_or(|m| m.is_empty())
     }
 
     fn title(&self, c: &Candidate) -> String {
@@ -632,6 +698,9 @@ impl<'a> Check<'a> {
         let picked: Vec<&Candidate> = chosen.iter().map(|i| &self.plan.candidates[*i]).collect();
         let (mut changes, mut added) = (Vec::new(), Vec::new());
         for c in &picked {
+            if c.file.is_none() && c.loader_version.is_none() {
+                continue;
+            }
             changes.push(Change {
                 path: c.file.as_ref().map(|f| f.path.clone()),
                 title: self.title(c),
@@ -662,7 +731,7 @@ impl<'a> Check<'a> {
     }
 }
 
-fn installed(key: &str, file: &PackFile, mods: Option<Arc<Vec<Mod>>>) -> Installed {
+pub(super) fn installed(key: &str, file: &PackFile, mods: Option<Arc<Vec<Mod>>>) -> Installed {
     Installed {
         key: key.to_owned(),
         title: file.title.clone(),

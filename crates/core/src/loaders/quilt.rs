@@ -87,7 +87,22 @@ pub async fn replacement(api: &Api, pack: &Pack, project: &str) -> Result<Option
     if pack.loader != Loader::Quilt || project != FABRIC_API {
         return Ok(None);
     }
-    api.best_version(QUILTED_FABRIC_API, &pack.minecraft, pack.loader)
+    api.best_version(
+        QUILTED_FABRIC_API,
+        &pack.minecraft,
+        pack.loader.accepted_tags(),
+    )
+    .await
+}
+
+/// What a Quilt pack can use when something it needs has no version for it.
+/// Quilted Fabric API wasn't made for every Minecraft version, and Quilt runs the
+/// original too.
+pub async fn fallback(api: &Api, pack: &Pack, project: Option<&str>) -> Result<Option<Version>> {
+    if pack.loader != Loader::Quilt || project != Some(QUILTED_FABRIC_API) {
+        return Ok(None);
+    }
+    api.best_version(FABRIC_API, &pack.minecraft, pack.loader.accepted_tags())
         .await
 }
 

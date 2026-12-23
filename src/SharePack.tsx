@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { Pack } from "./api";
 import "./share.css";
-import { sharePack } from "./shareApi";
+import { type ShareCode, sharePack } from "./shareApi";
 import { Dialog, Progress } from "./ui";
 
 export function SharePack({ pack, onClose }: { pack: Pack; onClose: () => void }) {
-  const [shared, setShared] = useState<{ code: string; left_out: string[] } | null>(null);
+  const [shared, setShared] = useState<ShareCode | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
@@ -52,6 +52,9 @@ export function SharePack({ pack, onClose }: { pack: Pack; onClose: () => void }
                 ))}
               </ul>
             </>
+          )}
+          {shared.off > 0 && (
+            <p>What you switched off isn't in the code either, so your friend gets what you play.</p>
           )}
           <p>Settings and worlds aren't in the code. To share settings too, use Export.</p>
         </div>

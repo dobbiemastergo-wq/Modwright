@@ -1,10 +1,11 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Step } from "./api";
 import { Glyph } from "./icons";
 
 export function Icon({ url, title }: { url: string | null; title: string }) {
-  return url ? (
-    <img className="icon" src={url} alt="" loading="lazy" />
+  const [broken, setBroken] = useState<string | null>(null);
+  return url && url !== broken ? (
+    <img className="icon" src={url} alt="" loading="lazy" onError={() => setBroken(url)} />
   ) : (
     <div className="icon blank" aria-hidden>
       {[...title][0]?.toUpperCase()}

@@ -74,6 +74,7 @@ export function useUpdates(props: {
     busy,
     run,
     backups,
+    refresh,
     goingBack,
     setGoingBack,
     toggle: (key: string) => {
@@ -152,13 +153,18 @@ export function CrashReport({ updates }: { updates: Updating }) {
   );
 }
 
-export function GoBack({ updates }: { updates: Updating }) {
+export function GoBack({ pack, updates }: { pack: Pack; updates: Updating }) {
   const backup = updates.goingBack;
-  return backup && <GoBackDialog key={backup.id} backup={backup} updates={updates} />;
+  return backup && (
+    <GoBackDialog key={backup.id} pack={pack} backup={backup} updates={updates} />
+  );
 }
 
-function GoBackDialog({ backup, updates }: { backup: api.Backup; updates: Updating }) {
-  const [worlds, setWorlds] = useState(false);
+function GoBackDialog(props: { pack: Pack; backup: api.Backup; updates: Updating }) {
+  const { pack, backup, updates } = props;
+  // Worlds that were opened in another Minecraft version may not open in this one.
+  const other = backup.minecraft !== null && backup.minecraft !== pack.minecraft;
+  const [worlds, setWorlds] = useState(other);
   const close = () => updates.setGoingBack(null);
   return (
     <Dialog title={`Go back to ${when(backup)}?`} onClose={close}>
@@ -166,6 +172,13 @@ function GoBackDialog({ backup, updates }: { backup: api.Backup; updates: Updati
         The mods and their settings go back to how they were. The pack as it is now is backed up
         first.
       </p>
+      {other && (
+        <p>
+          The pack goes back to Minecraft {backup.minecraft}.
+          {backup.worlds.length > 0 &&
+            ` Worlds you played in ${pack.minecraft} can break in it, so it's safest to put them back too.`}
+        </p>
+      )}
       {backup.worlds.length > 0 && (
         <label className="worlds">
           <input type="checkbox" checked={worlds} onChange={(e) => setWorlds(e.target.checked)} />
@@ -299,7 +312,7 @@ function Report({ report, updates }: { report: api.UpdateReport; updates: Updati
       )}
       {report.unchecked.length > 0 && (
         <details>
-          <summary>{count(report.unchecked.length, "mod")} Packyard can't update</summary>
+          <summary>{count(report.unchecked.length, "file")} Packyard won't update</summary>
           <ul className="plain">
             {report.unchecked.map((m) => (
               <li key={m.title}>

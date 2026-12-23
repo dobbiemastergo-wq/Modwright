@@ -1,6 +1,9 @@
 //! Finds and closes games that were started from a pack, whoever started them.
 
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use uuid::Uuid;
@@ -20,29 +23,52 @@ pub fn playing() -> Vec<String> {
 /// Asks the game to close, like clicking the X on its window, so that it saves
 /// the world first. It is never killed.
 pub async fn stop(pack_id: &str) -> Result<()> {
-    for step in 0..CLOSING_SECONDS * 2 {
-        let mine: Vec<Pid> = games()
-            .into_iter()
+    let mine = || {
+        let games = games().into_iter();
+        games
             .filter_map(|(id, pid)| (id == pack_id).then_some(pid))
-            .collect();
-        if mine.is_empty() {
-            return Ok(());
-        }
-        // Asked again every few seconds, because a game that is still loading
-        // may not have a window yet, or may not listen to it.
-        if step % ASK_EVERY == 0 {
-            for pid in mine {
-                ask_to_close(pid)?;
-            }
-        }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+            .collect()
+    };
+    if close(mine, CLOSING_SECONDS).await? {
+        return Ok(());
     }
     Err(Error::msg(
         "Minecraft is still open. Close it from the game itself, so your world is saved.",
     ))
 }
 
+/// Asks programs to close until none is left, and says whether that worked.
+pub(crate) async fn close(find: impl Fn() -> Vec<Pid>, seconds: u32) -> Result<bool> {
+    for step in 0..seconds * 2 {
+        let open = find();
+        if open.is_empty() {
+            return Ok(true);
+        }
+        // Asked again every few seconds, because a game that is still loading
+        // may not have a window yet, or may not listen to it.
+        if step % ASK_EVERY == 0 {
+            for pid in open {
+                ask_to_close(pid)?;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    Ok(false)
+}
+
+/// Whether any Minecraft is running, also one that isn't from a pack.
+pub(crate) fn any_running() -> bool {
+    !game_folders().is_empty()
+}
+
 fn games() -> Vec<(String, Pid)> {
+    let all = game_folders().into_iter();
+    all.filter_map(|(folder, pid)| Some((pack_of(&folder)?, pid)))
+        .collect()
+}
+
+/// The game folder of every Minecraft that is running.
+fn game_folders() -> Vec<(PathBuf, Pid)> {
     let Ok(mut system) = System::new() else {
         return Vec::new();
     };
@@ -59,7 +85,7 @@ fn games() -> Vec<(String, Pid)> {
         .filter_map(|p| {
             let mut words = p.cmd().iter();
             words.find(|word| *word == "--gameDir")?;
-            Some((pack_of(Path::new(words.next()?))?, p.pid()))
+            Some((PathBuf::from(words.next()?), p.pid()))
         })
         .collect()
 }

@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
+    path::Path,
 };
 
 use serde::Serialize;
@@ -11,6 +12,7 @@ use crate::{
     Api, Loader, Pack, PackFile, Progress, Result, Version,
     api::IDS_PER_REQUEST,
     content::hash_content,
+    kind::OFF,
     paths::safe_file_name,
     share_code::{self, Contents, Entry},
 };
@@ -21,6 +23,8 @@ pub struct ShareCode {
     /// Mods and other files that the code can't hold, because Modrinth doesn't
     /// have them.
     pub left_out: Vec<String>,
+    /// How many files aren't in the code because they are switched off.
+    pub off: usize,
 }
 
 /// What a code would install.
@@ -42,9 +46,14 @@ impl Store {
         let game = self.game_folder(id)?;
         // Looks at the files themselves, because players also add and replace mods
         // in the folder.
-        let hashed = tokio::task::spawn_blocking(move || hash_content(&game))
+        let mut hashed = tokio::task::spawn_blocking(move || hash_content(&game))
             .await
             .map_err(io::Error::from)??;
+        // Codes have no mark for files that are off, so a friend would get them
+        // switched on.
+        let all = hashed.len();
+        hashed.retain(|(path, _)| !path.ends_with(OFF));
+        let off = all - hashed.len();
         let hashes: Vec<String> = hashed.iter().map(|(_, hash)| hash.clone()).collect();
         let versions = if hashes.is_empty() {
             HashMap::new()
@@ -80,7 +89,7 @@ impl Store {
         let unseen = pack
             .files
             .iter()
-            .filter(|f| !seen.contains(f.path.as_str()));
+            .filter(|f| f.is_on() && !seen.contains(f.path.as_str()));
         left_out.extend(unseen.map(|f| f.title.clone()));
 
         let code = share_code::write(&Contents {
@@ -90,7 +99,11 @@ impl Store {
             loader_version: pack.loader_version,
             files,
         })?;
-        Ok(ShareCode { code, left_out })
+        Ok(ShareCode {
+            code,
+            left_out,
+            off,
+        })
     }
 
     /// Downloads the mods in a code into a new pack.
@@ -100,28 +113,39 @@ impl Store {
         code: &str,
         progress: Progress<'_>,
     ) -> Result<Pack> {
-        let shared = api.read_code(code).await?;
-        // Pasted text can have more around the code.
-        let code = share_code::write(&share_code::read(code)?)?;
-        let mut pack = Pack {
-            id: Uuid::new_v4().to_string(),
-            name: shared.name,
-            version: "1.0.0".into(),
-            minecraft: shared.minecraft,
-            loader: shared.loader,
-            loader_version: shared.loader_version,
-            files: shared.files,
-            origin: None,
-        };
         let temp = self.temp()?;
-        let game = temp.path.join("files");
-        fs::create_dir(&game)?;
-        download_all(api, &pack.files, &game, progress).await?;
-        pack.origin = Some(Origin::save(&temp.path, Source::Code { code }).await?);
-        write_pack(&temp.path, &pack)?;
+        let pack = unpack_code(api, code, &temp.path, progress).await?;
         temp.keep_as(&self.root.join(&pack.id))?;
         Ok(pack)
     }
+}
+
+/// Downloads the mods in a code and makes a pack of them in this empty folder.
+pub(super) async fn unpack_code(
+    api: &Api,
+    code: &str,
+    folder: &Path,
+    progress: Progress<'_>,
+) -> Result<Pack> {
+    let shared = api.read_code(code).await?;
+    // Pasted text can have more around the code.
+    let code = share_code::write(&share_code::read(code)?)?;
+    let mut pack = Pack {
+        id: Uuid::new_v4().to_string(),
+        name: shared.name,
+        version: "1.0.0".into(),
+        minecraft: shared.minecraft,
+        loader: shared.loader,
+        loader_version: shared.loader_version,
+        files: shared.files,
+        origin: None,
+    };
+    let game = folder.join("files");
+    fs::create_dir(&game)?;
+    download_all(api, &pack.files, &game, progress).await?;
+    pack.origin = Some(Origin::save(folder, Source::Code { code }).await?);
+    write_pack(folder, &pack)?;
+    Ok(pack)
 }
 
 impl Api {
@@ -170,6 +194,7 @@ impl Api {
                 sha512: file.hashes.sha512.clone(),
                 size: file.size,
                 automatic: entry.automatic,
+                pinned: false,
                 dependencies: version.dependencies.clone(),
             });
         }

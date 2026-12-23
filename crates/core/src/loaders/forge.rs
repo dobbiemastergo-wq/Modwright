@@ -20,7 +20,7 @@ use uuid::Uuid;
 use zip::ZipArchive;
 
 use crate::{
-    Api, Error, Pack, Result,
+    Api, Error, Loader, Pack, Result,
     api::hash_file,
     paths::{safe_file_name, safe_relative},
 };
@@ -47,7 +47,7 @@ impl Api {
 
     /// Packs only name the build, such as 47.4.0. Downloads are named after the
     /// Minecraft version too, and for some old versions have it at both ends.
-    async fn forge_full_version(&self, minecraft: &str, build: &str) -> Result<String> {
+    pub(crate) async fn forge_full_version(&self, minecraft: &str, build: &str) -> Result<String> {
         let url = format!("{}/maven-metadata.json", self.endpoints.forge);
         let mut all: HashMap<String, Vec<String>> = self.get(url, &[]).await?;
         let exact = format!("{minecraft}-{}", build_number(minecraft, build));
@@ -64,11 +64,23 @@ impl Api {
     }
 
     /// Downloads Forge's installer and checks it against the published hash.
-    async fn forge_installer(&self, version: &str, to: &Path) -> Result<()> {
-        let url = format!(
-            "{}/net/minecraftforge/forge/{version}/forge-{version}-installer.jar",
-            self.endpoints.forge_files
-        );
+    pub(crate) async fn forge_installer(
+        &self,
+        loader: Loader,
+        version: &str,
+        to: &Path,
+    ) -> Result<()> {
+        let folder = match loader {
+            Loader::NeoForge => format!("{}/net/neoforged", self.endpoints.neoforge_files),
+            _ => format!("{}/net/minecraftforge", self.endpoints.forge_files),
+        };
+        let url = format!("{folder}/forge/{version}/forge-{version}-installer.jar");
+        self.checked_jar(&url, &format!("Forge {version}"), to)
+            .await
+    }
+
+    /// Downloads an installer and checks it against the hash published next to it.
+    pub(crate) async fn checked_jar(&self, url: &str, name: &str, to: &Path) -> Result<()> {
         // Older builds don't have the stronger hashes.
         let mut published = None;
         for kind in ["sha512", "sha256", "sha1"] {
@@ -81,16 +93,18 @@ impl Api {
                 Err(error) => return Err(error),
             }
         }
-        let (kind, expected) = published
-            .ok_or_else(|| Error::msg(format!("Forge {version} has no installer to download")))?;
-        let jar = self.send(self.http.get(&url)).await?.bytes().await?;
+        let (kind, expected) =
+            published.ok_or_else(|| Error::msg(format!("{name} has no installer to download")))?;
+        let jar = self.fetch(self.http.get(url)).await?;
         let actual = match kind {
             "sha512" => hex::encode(Sha512::digest(&jar)),
             "sha256" => hex::encode(Sha256::digest(&jar)),
             _ => hex::encode(Sha1::digest(&jar)),
         };
         if !actual.eq_ignore_ascii_case(expected.trim()) {
-            return Err(Error::msg("The Forge download was damaged. Try again."));
+            return Err(Error::msg(format!(
+                "The download of {name} was damaged. Try again."
+            )));
         }
         Ok(tokio::fs::write(to, jar).await?)
     }
@@ -106,7 +120,7 @@ impl Api {
         } else {
             url.replacen("http://", "https://", 1)
         };
-        let body = self.send(self.http.get(url)).await?.bytes().await?;
+        let body = self.fetch(self.http.get(url)).await?;
         if !hex::encode(Sha1::digest(&body)).eq_ignore_ascii_case(sha1) {
             return Err(Error::msg(
                 "A file Forge needs was damaged on the way. Try again.",
@@ -115,8 +129,8 @@ impl Api {
         write_whole(to, &body)
     }
 
-    /// Puts the unmodified game where the official launcher keeps it too.
-    async fn minecraft_jar(&self, minecraft: &str, to: &Path) -> Result<()> {
+    /// Mojang's file about one Minecraft version.
+    pub(crate) async fn minecraft_details(&self, minecraft: &str) -> Result<Value> {
         #[derive(Deserialize)]
         struct Manifest {
             versions: Vec<Entry>,
@@ -131,7 +145,12 @@ impl Api {
         let entry = versions.find(|v| v.id == minecraft);
         let entry =
             entry.ok_or_else(|| Error::msg(format!("Minecraft {minecraft} doesn't exist")))?;
-        let details: Value = self.get(entry.url, &[]).await?;
+        self.get(entry.url, &[]).await
+    }
+
+    /// Puts the unmodified game where the official launcher keeps it too.
+    async fn minecraft_jar(&self, minecraft: &str, to: &Path) -> Result<()> {
+        let details = self.minecraft_details(minecraft).await?;
         let client: Download = serde_json::from_value(details["downloads"]["client"].clone())?;
         self.forge_part(&client.url, &client.sha1, to).await
     }
@@ -215,7 +234,7 @@ pub fn build_number<'a>(minecraft: &str, version: &'a str) -> &'a str {
     rest.and_then(|r| r.strip_prefix('-')).unwrap_or(version)
 }
 
-/// Installs the pack's Forge into `.minecraft` and returns the name the launcher
+/// Installs the pack's Forge, or the first NeoForge, into `.minecraft` and returns the name the launcher
 /// knows it by.
 pub async fn install(
     api: &Api,
@@ -227,12 +246,20 @@ pub async fn install(
     if let Some(id) = installed(folder, &marker_text(pack))? {
         return Ok(id);
     }
-    let full = api.forge_full_version(&pack.minecraft, build).await?;
+    let full = match pack.loader {
+        Loader::NeoForge => format!(
+            "{}-{}",
+            pack.minecraft,
+            build_number(&pack.minecraft, build)
+        ),
+        _ => api.forge_full_version(&pack.minecraft, build).await?,
+    };
     let temp = std::env::temp_dir().join(format!("packyard-{}", Uuid::new_v4()));
     fs::create_dir(&temp)?;
     let result = async {
         let jar = temp.join("forge-installer.jar");
-        api.forge_installer(safe_file_name(&full)?, &jar).await?;
+        api.forge_installer(pack.loader, safe_file_name(&full)?, &jar)
+            .await?;
         let installer = Installer {
             api,
             pack,
@@ -248,7 +275,8 @@ pub async fn install(
 }
 
 fn marker_text(pack: &Pack) -> String {
-    format!("forge {} {}", pack.minecraft, pack.loader_version)
+    let loader = pack.loader.mrpack_key().unwrap_or_default();
+    format!("{loader} {} {}", pack.minecraft, pack.loader_version)
 }
 
 /// The launcher's name for a Forge that was installed before. It can't be
