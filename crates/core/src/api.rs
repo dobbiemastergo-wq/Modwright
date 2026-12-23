@@ -320,6 +320,7 @@ impl Api {
             Loader::NeoForge => self.neoforge_version(minecraft).await?,
             Loader::Forge => self.forge_version(minecraft).await?,
             Loader::Quilt => self.quilt_version(minecraft).await?,
+            Loader::Vanilla => Some(String::new()),
         };
         found.ok_or_else(|| {
             Error::msg(format!(

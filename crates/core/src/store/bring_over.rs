@@ -9,7 +9,7 @@ use walkdir::WalkDir;
 
 use super::{Store, write_pack};
 use crate::{
-    Api, Error, ModrinthApp, Pack, Progress, Result,
+    Api, Error, Loader, ModrinthApp, Pack, Progress, Result,
     content::{hash_content, recognise},
 };
 
@@ -29,13 +29,13 @@ impl Store {
         let (found, source) = app.pack(folder)?;
         let loader = found.loader.ok_or_else(|| {
             Error::msg(format!(
-                "{} has no mod loader that Modwright knows",
+                "{} uses a mod loader Modwright doesn't know",
                 found.name
             ))
         })?;
         let loader_version = match found.loader_version {
-            Some(version) => version,
-            None => api.loader_version(loader, &found.minecraft).await?,
+            Some(version) if loader != Loader::Vanilla => version,
+            _ => api.loader_version(loader, &found.minecraft).await?,
         };
 
         // Before copying, because this needs the internet and copying can take long.

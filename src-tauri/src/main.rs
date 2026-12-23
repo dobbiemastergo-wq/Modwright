@@ -48,6 +48,11 @@ async fn minecraft_versions(app: App<'_>) -> Result<Vec<String>> {
 }
 
 #[tauri::command]
+async fn available_loaders(app: App<'_>, minecraft: String) -> Result<Vec<Loader>> {
+    Ok(app.api.available_loaders(&minecraft).await)
+}
+
+#[tauri::command]
 async fn create_pack(
     app: App<'_>,
     name: String,
@@ -143,6 +148,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             list_packs,
             minecraft_versions,
+            available_loaders,
             create_pack,
             delete_pack,
             play,
@@ -152,6 +158,7 @@ fn main() {
             add_mod,
             remove_file,
             pack_files::import_pack,
+            pack_files::export_extras,
             pack_files::export_pack,
             pack_files::missing_files,
             pack_files::skip_missing,

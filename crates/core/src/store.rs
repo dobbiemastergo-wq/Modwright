@@ -7,12 +7,11 @@ use futures_util::{StreamExt, TryStreamExt, stream};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::{
-    Api, Error, Loader, Pack, PackFile, Progress, Result, mrpack, paths::safe_relative, resolve,
-};
+use crate::{Api, Error, Loader, Pack, PackFile, Progress, Result, paths::safe_relative, resolve};
 
 mod backups;
 mod bring_over;
+mod exporting;
 mod importing;
 mod last_run;
 mod modpacks;
@@ -202,9 +201,9 @@ impl Store {
         Ok(pack)
     }
 
+    /// Makes a pack file with the extras that belong in every pack.
     pub fn export(&self, api: &Api, id: &str, to: &Path) -> Result<()> {
-        let folder = self.folder(id)?;
-        mrpack::export(api, &read_pack(&folder)?, &folder.join("files"), to)
+        self.export_with(api, id, None, to)
     }
 
     fn folder(&self, id: &str) -> Result<PathBuf> {

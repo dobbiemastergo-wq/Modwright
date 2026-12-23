@@ -143,6 +143,7 @@ fn read_zip<R: Read + Seek>(
             mods,
         ),
         Loader::Forge => read_forge(zip, &["META-INF/mods.toml"], depth, mods),
+        Loader::Vanilla => Vec::new(),
     };
     if depth == MAX_DEPTH {
         return;

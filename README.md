@@ -16,7 +16,7 @@ Modwright is only a launcher. In-game features such as a HUD come from the mods 
 
 ## Development
 
-Modwright is built with [Tauri 2](https://v2.tauri.app/). `crates/core` holds everything that isn't interface, `src-tauri` is the desktop app around it, and `src` is the React interface. It supports Fabric, NeoForge, Forge and Quilt; what is specific to Forge and Quilt is in `crates/core/src/loaders`.
+Modwright is built with [Tauri 2](https://v2.tauri.app/). `crates/core` holds everything that isn't interface, `src-tauri` is the desktop app around it, and `src` is the React interface. It supports Fabric, NeoForge, Forge and Quilt, and packs without a mod loader; what is specific to Forge and Quilt is in `crates/core/src/loaders`.
 
 With [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/) and Node.js 22 installed:
 

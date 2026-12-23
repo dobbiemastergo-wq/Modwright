@@ -12,8 +12,14 @@ use walkdir::WalkDir;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{
-    Api, Error, Loader, Pack, PackFile, Progress, Result, api::hash_file, archive::Archive,
-    content::list_rest, loaders::forge, paths::safe_relative, store::download_all,
+    Api, Error, Loader, Pack, PackFile, Progress, Result,
+    api::hash_file,
+    archive::Archive,
+    content::list_rest,
+    extras::{OPTIONS, without_server},
+    loaders::forge,
+    paths::safe_relative,
+    store::download_all,
 };
 
 pub(crate) const INDEX: &str = "modrinth.index.json";
@@ -81,7 +87,9 @@ pub async fn import(
         .ok_or_else(|| Error::msg("This pack doesn't say which Minecraft version it needs"))?;
     let (loader, loader_version) = Loader::ALL
         .into_iter()
-        .find_map(|l| Some((l, index.dependencies.get(l.mrpack_key())?)))
+        .find_map(|l| Some((l, index.dependencies.get(l.mrpack_key()?)?.as_str())))
+        // A pack that only needs Minecraft.
+        .or((index.dependencies.len() == 1).then_some((Loader::Vanilla, "")))
         .ok_or_else(|| Error::msg("This pack uses a mod loader Modwright doesn't know"))?;
     let loader_version = match loader {
         Loader::Forge => forge::build_number(minecraft, loader_version),
@@ -177,7 +185,8 @@ async fn identify(api: &Api, files: &mut [PackFile]) -> Result<()> {
     Ok(())
 }
 
-pub fn export(api: &Api, pack: &Pack, game: &Path, to: &Path) -> Result<()> {
+/// `extras` are what goes in besides [`SHARED_FOLDERS`], see [`crate::extras`].
+pub fn export(api: &Api, pack: &Pack, game: &Path, extras: &[String], to: &Path) -> Result<()> {
     let mut linked = HashSet::new();
     let mut files = Vec::new();
     for file in &pack.files {
@@ -203,27 +212,29 @@ pub fn export(api: &Api, pack: &Pack, game: &Path, to: &Path) -> Result<()> {
             file_size: file.size,
         });
     }
+    let mut dependencies = BTreeMap::from([("minecraft".into(), pack.minecraft.clone())]);
+    if let Some(key) = pack.loader.mrpack_key() {
+        dependencies.insert(key.into(), pack.loader_version.clone());
+    }
     let index = Index {
         format_version: 1,
         game: "minecraft".into(),
         version_id: pack.version.clone(),
         name: pack.name.clone(),
         files,
-        dependencies: BTreeMap::from([
-            ("minecraft".into(), pack.minecraft.clone()),
-            (pack.loader.mrpack_key().into(), pack.loader_version.clone()),
-        ]),
+        dependencies,
     };
 
     let texts = [(INDEX, serde_json::to_vec_pretty(&index)?)];
-    write_zip(&texts, game, |path| !linked.contains(path), to)
+    write_zip(&texts, game, extras, |path| !linked.contains(path), to)
 }
 
-/// Writes a pack file with these texts, and the shared files that `keep` accepts
+/// Writes a pack file with these texts, and the shared files and extras that `keep` accepts
 /// in `overrides`.
 pub(crate) fn write_zip(
     texts: &[(&str, Vec<u8>)],
     game: &Path,
+    extras: &[String],
     keep: impl Fn(&Path) -> bool,
     to: &Path,
 ) -> Result<()> {
@@ -231,7 +242,7 @@ pub(crate) fn write_zip(
     let mut temp_name = to.as_os_str().to_owned();
     temp_name.push(".part");
     let temp = Path::new(&temp_name);
-    let result = fill_zip(texts, game, keep, temp).and_then(|()| Ok(fs::rename(temp, to)?));
+    let result = fill_zip(texts, game, extras, keep, temp).and_then(|()| Ok(fs::rename(temp, to)?));
     if result.is_err() {
         let _ = fs::remove_file(temp);
     }
@@ -241,6 +252,7 @@ pub(crate) fn write_zip(
 fn fill_zip(
     texts: &[(&str, Vec<u8>)],
     game: &Path,
+    extras: &[String],
     keep: impl Fn(&Path) -> bool,
     to: &Path,
 ) -> Result<()> {
@@ -250,22 +262,33 @@ fn fill_zip(
         zip.start_file(*name, options)?;
         zip.write_all(text)?;
     }
-    for folder in SHARED_FOLDERS {
-        let folder = game.join(folder);
-        if !folder.is_dir() {
+    for name in SHARED_FOLDERS
+        .into_iter()
+        .chain(extras.iter().map(String::as_str))
+    {
+        let top = game.join(name);
+        if !top.exists() {
             continue;
         }
-        for entry in WalkDir::new(folder).sort_by_file_name() {
+        for entry in WalkDir::new(top).sort_by_file_name() {
             let entry = entry.map_err(io::Error::from)?;
             let Ok(relative) = entry.path().strip_prefix(game) else {
                 continue;
             };
-            if !entry.file_type().is_file() || !keep(relative) {
+            // The game keeps session.lock locked while a world is open.
+            if !entry.file_type().is_file()
+                || entry.file_name() == "session.lock"
+                || !keep(relative)
+            {
                 continue;
             }
             let name = relative.to_string_lossy().replace('\\', "/");
             zip.start_file(format!("overrides/{name}"), options)?;
-            io::copy(&mut File::open(entry.path())?, &mut zip)?;
+            if name.eq_ignore_ascii_case(OPTIONS) {
+                zip.write_all(&without_server(&fs::read(entry.path())?))?;
+            } else {
+                io::copy(&mut File::open(entry.path())?, &mut zip)?;
+            }
         }
     }
     zip.finish()?;

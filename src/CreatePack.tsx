@@ -7,13 +7,15 @@ const choices: { loader: api.Loader; hint: string }[] = [
   { loader: "neoforge", hint: "Many big content mods" },
   { loader: "forge", hint: "Best for older versions" },
   { loader: "quilt", hint: "Runs most Fabric mods too" },
+  { loader: "vanilla", hint: "Just the game, without mods" },
 ];
 
 export function CreatePack(props: { onClose: () => void; onCreated: (pack: api.Pack) => void }) {
   const [name, setName] = useState("");
   const [versions, setVersions] = useState<string[]>([]);
   const [minecraft, setMinecraft] = useState("");
-  const [loader, setLoader] = useState<api.Loader>("fabric");
+  const [picked, setPicked] = useState<api.Loader>("fabric");
+  const [found, setFound] = useState<{ minecraft: string; loaders: api.Loader[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -26,6 +28,25 @@ export function CreatePack(props: { onClose: () => void; onCreated: (pack: api.P
       (e) => setError(String(e)),
     );
   }, []);
+
+  useEffect(() => {
+    if (!minecraft) return;
+    let current = true;
+    const show = (loaders: api.Loader[]) => current && setFound({ minecraft, loaders });
+    // If this can't be checked, creating the pack still explains what is wrong.
+    api.availableLoaders(minecraft).then(show, () => show(choices.map((c) => c.loader)));
+    return () => {
+      current = false;
+    };
+  }, [minecraft]);
+
+  // Nothing while the answer for this Minecraft version is on its way.
+  const loaders = found?.minecraft === minecraft ? found.loaders : null;
+  const exists = (loader: api.Loader) =>
+    loader === "vanilla" || !loaders || loaders.includes(loader);
+  // What the player picked comes back when they choose a version that has it.
+  const loader = exists(picked) ? picked : (choices.find((c) => exists(c.loader))?.loader ?? picked);
+  const checking = minecraft !== "" && !loaders && loader !== "vanilla";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -63,10 +84,11 @@ export function CreatePack(props: { onClose: () => void; onCreated: (pack: api.P
                   type="radio"
                   name="loader"
                   checked={loader === c.loader}
-                  onChange={() => setLoader(c.loader)}
+                  disabled={!exists(c.loader)}
+                  onChange={() => setPicked(c.loader)}
                 />
                 <strong>{api.loaderNames[c.loader]}</strong>
-                <span>{c.hint}</span>
+                <span>{exists(c.loader) ? c.hint : `Not made for ${minecraft}`}</span>
               </label>
             ))}
           </div>
@@ -80,8 +102,8 @@ export function CreatePack(props: { onClose: () => void; onCreated: (pack: api.P
           <button type="button" onClick={props.onClose}>
             Cancel
           </button>
-          <button className="primary" disabled={busy || !name.trim() || !minecraft}>
-            {busy ? "Creating…" : "Create pack"}
+          <button className="primary" disabled={busy || checking || !name.trim() || !minecraft}>
+            {busy ? "Creating…" : checking ? "Checking loaders…" : "Create pack"}
           </button>
         </div>
       </form>

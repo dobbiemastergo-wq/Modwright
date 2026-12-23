@@ -30,7 +30,7 @@ export function PackPage(props: {
   onError: (error: unknown) => void;
 }) {
   const { pack } = props;
-  const [tab, setTab] = useState<"mods" | "find" | "updates">(pack.files.length ? "mods" : "find");
+  const [tab, setTab] = useState<"mods" | "find" | "updates">(pack.files.length || pack.loader === "vanilla" ? "mods" : "find");
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -102,9 +102,11 @@ export function PackPage(props: {
         <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>
           In this pack ({pack.files.length})
         </button>
-        <button aria-pressed={tab === "find"} onClick={() => setTab("find")}>
-          Find mods
-        </button>
+        {pack.loader !== "vanilla" && (
+          <button aria-pressed={tab === "find"} onClick={() => setTab("find")}>
+            Find mods
+          </button>
+        )}
         <button aria-pressed={tab === "updates"} onClick={() => setTab("updates")}>
           Updates
         </button>
@@ -120,6 +122,11 @@ export function PackPage(props: {
           onNotice={props.onNotice}
           onError={props.onError}
         />
+      ) : pack.files.length === 0 && pack.loader === "vanilla" ? (
+        <div className="empty">
+          <h2>This pack has no mod loader</h2>
+          <p>It plays Minecraft without mods, with its own worlds and settings.</p>
+        </div>
       ) : pack.files.length === 0 ? (
         <div className="empty">
           <h2>This pack is empty</h2>

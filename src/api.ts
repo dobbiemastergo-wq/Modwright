@@ -1,12 +1,13 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-export type Loader = "fabric" | "neoforge" | "forge" | "quilt";
+export type Loader = "fabric" | "neoforge" | "forge" | "quilt" | "vanilla";
 
 export const loaderNames: Record<Loader, string> = {
   fabric: "Fabric",
   neoforge: "NeoForge",
   forge: "Forge",
   quilt: "Quilt",
+  vanilla: "Vanilla",
 };
 
 export interface Dependency {
@@ -64,6 +65,9 @@ export function reporting(onStep: (step: Step) => void) {
 
 export const listPacks = () => invoke<{ packs: Pack[]; unreadable: string[] }>("list_packs");
 export const minecraftVersions = () => invoke<string[]>("minecraft_versions");
+/** The mod loaders that exist for a Minecraft version. */
+export const availableLoaders = (minecraft: string) =>
+  invoke<Loader[]>("available_loaders", { minecraft });
 export const createPack = (name: string, minecraft: string, loader: Loader) =>
   invoke<Pack>("create_pack", { name, minecraft, loader });
 export const deletePack = (id: string) => invoke<void>("delete_pack", { id });

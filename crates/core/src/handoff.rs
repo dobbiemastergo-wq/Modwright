@@ -100,6 +100,8 @@ impl Launcher {
             Loader::NeoForge => self.install_neoforge(api, pack).await?,
             Loader::Forge => forge::install(api, pack, &self.folder, self.java()).await?,
             Loader::Quilt => self.install_quilt(api, pack).await?,
+            // The launcher gets the game itself.
+            Loader::Vanilla => pack.minecraft.clone(),
         };
         for list in lists {
             edit(&list, |profiles| {
