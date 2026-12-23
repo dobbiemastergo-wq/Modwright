@@ -10,7 +10,7 @@ use std::{
 
 use serde::Serialize;
 
-use super::{Snapshot, Store, read_pack};
+use super::{Change, Snapshot, Store, read_pack};
 use crate::{
     Pack, Result,
     crash::{Clue, Ending, classes, clues, core_of, ending, reached_menu, summary},
@@ -99,7 +99,12 @@ impl Store {
                 None => tail(&log),
             };
             run.details = summary(&text);
-            run.suspects = suspects(&read_pack(&folder)?, &game, &clues(&text), &run.backup)?;
+            run.suspects = suspects(
+                &read_pack(&folder)?,
+                &game,
+                &clues(&text),
+                &run.backup.changes,
+            )?;
         } else if java_crash.is_some() && run.state != RunState::Playing {
             // Java stopped so suddenly that the game couldn't write anything itself.
             run.state = RunState::Crashed;
@@ -109,7 +114,7 @@ impl Store {
     }
 }
 
-fn java_crash_details() -> String {
+pub(super) fn java_crash_details() -> String {
     "Java itself crashed. That is often caused by the graphics driver or too little memory.".into()
 }
 
@@ -138,12 +143,18 @@ fn read_text(path: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&data).into_owned())
 }
 
-fn tail(log: &str) -> String {
+pub(super) fn tail(log: &str) -> String {
     let lines: Vec<&str> = log.lines().collect();
     lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n")
 }
 
-fn suspects(pack: &Pack, game: &Path, clues: &[Clue], backup: &Snapshot) -> Result<Vec<Suspect>> {
+/// `changes` are those of the last update.
+pub(super) fn suspects(
+    pack: &Pack,
+    game: &Path,
+    clues: &[Clue],
+    changes: &[Change],
+) -> Result<Vec<Suspect>> {
     let wanted = classes(clues);
     let mut found: Vec<(usize, Suspect)> = Vec::new();
     for file in pack.files.iter().filter(|f| f.path.starts_with("mods/")) {
@@ -162,7 +173,7 @@ fn suspects(pack: &Pack, game: &Path, clues: &[Clue], backup: &Snapshot) -> Resu
             let changed = |c: &super::Change| c.path.as_ref() == Some(&file.path);
             let suspect = Suspect {
                 title: file.title.clone(),
-                updated: backup.changes.iter().any(changed),
+                updated: changes.iter().any(changed),
             };
             found.push((at, suspect));
         }

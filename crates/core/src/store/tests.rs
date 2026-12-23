@@ -15,6 +15,7 @@ use super::*;
 use crate::{Endpoints, Launcher};
 
 mod bring_over;
+mod history;
 mod loaders;
 mod modpacks;
 mod updates;

@@ -8,6 +8,7 @@ mod error;
 mod game;
 mod handoff;
 mod jar;
+mod level;
 mod loaders;
 mod model;
 mod modpacks;
@@ -15,6 +16,7 @@ mod modrinth_app;
 mod mrpack;
 mod paths;
 mod players;
+mod privacy;
 mod resolve;
 mod rules;
 mod skins;
@@ -30,8 +32,9 @@ pub use modrinth_app::{AppPack, ModrinthApp};
 pub use players::{Players, WornSkin};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Change, LastRun, PackList, Risk, RunState, Snapshot, Store, Suspect,
-    Unchecked, Update, UpdateReport,
+    AddOutcome, Applied, Change, LastRun, LogFile, LogKind, LogText, PackList, PlayTime, Risk,
+    RunState, Screenshot, Snapshot, Store, Suspect, Unchecked, Update, UpdateReport, WorldBackup,
+    WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.

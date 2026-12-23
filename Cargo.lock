@@ -2236,8 +2236,10 @@ name = "modwright-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "flate2",
  "futures-util",
  "hex",
+ "regex",
  "reqwest",
  "rusqlite",
  "serde",

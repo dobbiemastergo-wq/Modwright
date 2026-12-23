@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app_update;
+mod history;
 mod modpacks;
 mod skins;
 mod updates;
@@ -208,6 +209,21 @@ fn main() {
             skins::export_skin,
             skins::show_exported_skin,
             skins::open_skin_site,
+            history::list_worlds,
+            history::back_up_world,
+            history::restore_world,
+            history::copy_world,
+            history::delete_world,
+            history::delete_world_backup,
+            history::world_icon,
+            history::list_screenshots,
+            history::read_screenshot,
+            history::delete_screenshot,
+            history::show_screenshot,
+            history::list_logs,
+            history::read_log,
+            history::play_time,
+            history::open_pack_folder,
             modpacks::search_modpacks,
             modpacks::install_modpack,
             modpacks::modrinth_app_packs,

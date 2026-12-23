@@ -1,0 +1,357 @@
+//! A pack's worlds, one at a time: back up, put back, copy and delete.
+//!
+//! Backups of single worlds live in `<pack>/world-backups/<id>`, each with a
+//! `backup.json` and the world in `saves/<folder>`. The backups of the whole pack
+//! have the same layout inside, so a world can be put back from those as well.
+//!
+//! A world is never overwritten. The one that is there is moved into a backup
+//! first, so at every moment, even in a power cut, it is in one of the two places.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
+
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use uuid::Uuid;
+use walkdir::WalkDir;
+
+use super::{
+    Store, TEMP_PREFIX,
+    backups::{BACKUPS, INFO, KEEP, WORLDS, copy, folders_in},
+    discard,
+};
+use crate::{Error, Result, level};
+
+const WORLD_BACKUPS: &str = "world-backups";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Info {
+    created: i64,
+    reason: String,
+    by_hand: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorldBackup {
+    pub id: String,
+    /// Seconds since 1970.
+    pub created: i64,
+    pub reason: String,
+    pub by_hand: bool,
+    /// Part of a backup of the whole pack.
+    pub of_pack: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct WorldInfo {
+    /// The name of its folder, which no other world in the pack has.
+    pub folder: String,
+    pub name: String,
+    /// False when only backups of it are left.
+    pub here: bool,
+    /// Seconds since 1970.
+    pub last_played: Option<i64>,
+    pub mode: Option<&'static str>,
+    pub minecraft: Option<String>,
+    pub size: u64,
+    /// Newest first.
+    pub backups: Vec<WorldBackup>,
+}
+
+impl Store {
+    /// The worlds in a pack, the last played first, and then those that are gone
+    /// but still have a backup.
+    pub fn worlds(&self, id: &str) -> Result<Vec<WorldInfo>> {
+        let pack = self.folder(id)?;
+        let backups = all_backups(&pack)?;
+        let mut worlds = Vec::new();
+        for folder in worlds_in(&pack.join("files").join(WORLDS))? {
+            let path = pack.join("files").join(WORLDS).join(&folder);
+            worlds.push(describe(&path, folder, true, &backups));
+        }
+        for (_, folder, path) in &backups {
+            if !worlds.iter().any(|w| same(&w.folder, folder)) {
+                worlds.push(describe(path, folder.clone(), false, &backups));
+            }
+        }
+        worlds.sort_by_key(|w| (!w.here, std::cmp::Reverse(w.last_played)));
+        Ok(worlds)
+    }
+
+    /// Makes a backup of one world.
+    pub fn back_up_world(&self, id: &str, world: &str) -> Result<()> {
+        let pack = self.ready_for_worlds(id)?;
+        let source = existing(&pack, world)?;
+        let temp = Staged::new(&pack)?;
+        let info = Info::new(&pack, "You made this backup", true)?;
+        let result = (|| {
+            copy(&source, &temp.0.join(WORLDS).join(world))?;
+            info.write(&temp.0)?;
+            fs::rename(&temp.0, new_backup(&pack))?;
+            Ok(())
+        })();
+        result.map_err(|e: Error| Error::msg(format!("The backup couldn't be made. {e}")))
+    }
+
+    /// Puts a world back as it was in a backup. The world as it is now becomes a
+    /// backup itself, so this can be undone.
+    pub fn restore_world(&self, id: &str, world: &str, backup: &str) -> Result<()> {
+        let pack = self.ready_for_worlds(id)?;
+        let all = all_backups(&pack)?;
+        let chosen = all.iter().find(|(b, w, _)| b.id == backup && w == world);
+        let (_, _, source) = chosen.ok_or_else(|| Error::msg("That backup no longer exists"))?;
+
+        // Copied first, because that is what can take long or fail.
+        let temp = Staged::new(&pack)?;
+        let fresh = temp.0.join(world);
+        copy(source, &fresh)?;
+
+        let saves = pack.join("files").join(WORLDS);
+        fs::create_dir_all(&saves)?;
+        let target = saves.join(world);
+        let aside = if fs::symlink_metadata(&target).is_ok() {
+            Some(set_aside(&pack, world, "Before going back to a backup")?)
+        } else {
+            None
+        };
+        if let Err(error) = fs::rename(&fresh, &target) {
+            if let Some(aside) = aside {
+                fs::rename(aside.join(WORLDS).join(world), &target)?;
+                let _ = fs::remove_dir_all(aside);
+            }
+            return Err(error.into());
+        }
+        clean_up(&pack, world);
+        Ok(())
+    }
+
+    /// Copies a world to another pack, under another name if that pack already has
+    /// one with this name. Returns the name of its folder there.
+    pub fn copy_world(&self, id: &str, world: &str, to: &str) -> Result<String> {
+        let source = existing(&self.ready_for_worlds(id)?, world)?;
+        let pack = self.ready_for_worlds(to)?;
+        let temp = Staged::new(&pack)?;
+        let fresh = temp.0.join(world);
+        copy(&source, &fresh)?;
+
+        let saves = pack.join("files").join(WORLDS);
+        fs::create_dir_all(&saves)?;
+        let numbered = (2..).map(|n| format!("{world} ({n})"));
+        let mut names = std::iter::once(world.to_owned()).chain(numbered);
+        let free = |name: &String| fs::symlink_metadata(saves.join(name)).is_err();
+        let name = names.find(free).unwrap_or_else(|| world.to_owned());
+        fs::rename(fresh, saves.join(&name))?;
+        Ok(name)
+    }
+
+    /// Moves a world to the Recycle Bin. Its backups stay.
+    pub fn delete_world(&self, id: &str, world: &str) -> Result<()> {
+        discard(&existing(&self.ready_for_worlds(id)?, world)?)
+    }
+
+    /// Moves a backup of a single world to the Recycle Bin.
+    pub fn delete_world_backup(&self, id: &str, backup: &str) -> Result<()> {
+        let folder = self.folder(id)?.join(WORLD_BACKUPS);
+        let missing = || Error::msg("That backup no longer exists");
+        let mut all = folders_in(&folder)?.into_iter();
+        let found = all.find(|name| name == backup).ok_or_else(missing)?;
+        discard(&folder.join(found))
+    }
+
+    /// The picture Minecraft made of a world, if it has one.
+    pub fn world_icon(&self, id: &str, world: &str) -> Result<Option<PathBuf>> {
+        let icon = existing(&self.folder(id)?, world)?.join("icon.png");
+        Ok(icon.is_file().then_some(icon))
+    }
+
+    fn ready_for_worlds(&self, id: &str) -> Result<PathBuf> {
+        let pack = self.ready(id)?;
+        // Left over from a copy that was cut short. The world itself is elsewhere.
+        for name in folders_in(&pack.join(WORLD_BACKUPS))? {
+            if name.starts_with(TEMP_PREFIX) {
+                let _ = fs::remove_dir_all(pack.join(WORLD_BACKUPS).join(name));
+            }
+        }
+        Ok(pack)
+    }
+}
+
+impl Info {
+    fn new(pack: &Path, reason: &str, by_hand: bool) -> Result<Self> {
+        // Two backups in the same second would otherwise have no order.
+        let newest = all_backups(pack)?.iter().map(|(b, ..)| b.created).max();
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        Ok(Self {
+            created: now.max(newest.unwrap_or(0) + 1),
+            reason: reason.to_owned(),
+            by_hand,
+        })
+    }
+
+    fn write(&self, backup: &Path) -> Result<()> {
+        Ok(fs::write(
+            backup.join(INFO),
+            serde_json::to_vec_pretty(self)?,
+        )?)
+    }
+}
+
+/// A work folder that only ever holds copies, so it can always be deleted.
+struct Staged(PathBuf);
+
+impl Staged {
+    fn new(pack: &Path) -> Result<Self> {
+        let name = format!("{TEMP_PREFIX}{}", Uuid::new_v4());
+        let path = pack.join(WORLD_BACKUPS).join(name);
+        fs::create_dir_all(&path)?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn new_backup(pack: &Path) -> PathBuf {
+    pack.join(WORLD_BACKUPS).join(Uuid::new_v4().to_string())
+}
+
+/// Moves a world out of the pack and into a new backup, whose folder is returned.
+fn set_aside(pack: &Path, world: &str, reason: &str) -> Result<PathBuf> {
+    let backup = new_backup(pack);
+    let info = Info::new(pack, reason, false)?;
+    fs::create_dir_all(backup.join(WORLDS))?;
+    let result = info.write(&backup).and_then(|()| {
+        let from = pack.join("files").join(WORLDS).join(world);
+        fs::rename(from, backup.join(WORLDS).join(world)).map_err(|_| {
+            Error::msg(
+                "This world is in use, so nothing was changed. Close Minecraft and any window \
+                 that shows the world's folder, then try again.",
+            )
+        })
+    });
+    if let Err(error) = result {
+        // The world was not moved, so this holds nothing but the description.
+        let _ = fs::remove_file(backup.join(INFO));
+        let _ = fs::remove_dir(backup.join(WORLDS));
+        let _ = fs::remove_dir(&backup);
+        return Err(error);
+    }
+    Ok(backup)
+}
+
+/// Deletes the oldest automatic backups of a world that is still in the pack.
+fn clean_up(pack: &Path, world: &str) {
+    let all = all_backups(pack).unwrap_or_default();
+    let automatic = all
+        .iter()
+        .filter(|(b, w, _)| !b.by_hand && !b.of_pack && w == world);
+    for (old, ..) in automatic.skip(KEEP) {
+        let _ = fs::remove_dir_all(pack.join(WORLD_BACKUPS).join(&old.id));
+    }
+}
+
+/// Every world in every backup, with where it is. Newest first.
+fn all_backups(pack: &Path) -> Result<Vec<(WorldBackup, String, PathBuf)>> {
+    let mut all = Vec::new();
+    for (kind, of_pack) in [(BACKUPS, true), (WORLD_BACKUPS, false)] {
+        for id in folders_in(&pack.join(kind))? {
+            let folder = pack.join(kind).join(&id);
+            let info = fs::read(folder.join(INFO)).ok();
+            let info: Option<Info> = info.and_then(|t| serde_json::from_slice(&t).ok());
+            let (false, Some(info)) = (id.starts_with(TEMP_PREFIX), info) else {
+                continue;
+            };
+            let inside = if of_pack {
+                folder.join("files").join(WORLDS)
+            } else {
+                folder.join(WORLDS)
+            };
+            for world in worlds_in(&inside)? {
+                let backup = WorldBackup {
+                    id: id.clone(),
+                    created: info.created,
+                    reason: info.reason.clone(),
+                    by_hand: info.by_hand,
+                    of_pack,
+                };
+                let path = inside.join(&world);
+                all.push((backup, world, path));
+            }
+        }
+    }
+    all.sort_by_key(|(b, ..)| std::cmp::Reverse(b.created));
+    Ok(all)
+}
+
+/// Names of the folders that Minecraft would show as a world.
+fn worlds_in(saves: &Path) -> Result<Vec<String>> {
+    let mut names = folders_in(saves)?;
+    names.retain(|name| {
+        let file = |file: &str| saves.join(name).join(file).is_file();
+        file("level.dat") || file("level.dat_old")
+    });
+    Ok(names)
+}
+
+/// The folder of a world in the pack. Only names that were found there are
+/// accepted, which keeps paths out of here.
+fn existing(pack: &Path, world: &str) -> Result<PathBuf> {
+    let saves = pack.join("files").join(WORLDS);
+    let found = worlds_in(&saves)?.into_iter().find(|name| name == world);
+    let name = found.ok_or_else(|| Error::msg("That world is no longer in this pack"))?;
+    Ok(saves.join(name))
+}
+
+/// Windows doesn't tell capitals apart in names.
+fn same(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
+fn describe(
+    path: &Path,
+    folder: String,
+    here: bool,
+    backups: &[(WorldBackup, String, PathBuf)],
+) -> WorldInfo {
+    let level = level::read(&path.join("level.dat"))
+        .or_else(|| level::read(&path.join("level.dat_old")))
+        .unwrap_or_default();
+    let changed = || {
+        let time = fs::metadata(path.join("level.dat")).ok()?.modified().ok()?;
+        i64::try_from(time.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()
+    };
+    let files = WalkDir::new(path).into_iter().filter_map(|e| e.ok());
+    WorldInfo {
+        name: level
+            .name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| folder.clone()),
+        here,
+        last_played: level.last_played.or_else(changed),
+        mode: match level.mode {
+            _ if level.hardcore => Some("Hardcore"),
+            Some(0) => Some("Survival"),
+            Some(1) => Some("Creative"),
+            Some(2) => Some("Adventure"),
+            Some(3) => Some("Spectator"),
+            _ => None,
+        },
+        minecraft: level.minecraft,
+        size: files
+            .filter(|e| e.file_type().is_file())
+            .filter_map(|e| Some(e.metadata().ok()?.len()))
+            .sum(),
+        backups: backups
+            .iter()
+            .filter(|(_, world, _)| *world == folder)
+            .map(|(backup, ..)| backup.clone())
+            .collect(),
+        folder,
+    }
+}

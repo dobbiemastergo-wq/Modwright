@@ -3,6 +3,7 @@ import type { Notice } from "./App";
 import * as api from "./api";
 import { Cover } from "./Cover";
 import { FindMods } from "./FindMods";
+import { HistoryPage } from "./history/HistoryPage";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
 import { PlayButton } from "./PlayButton";
@@ -27,7 +28,7 @@ export function PackPage(props: {
   onError: (error: unknown) => void;
 }) {
   const { pack } = props;
-  const [tab, setTab] = useState<"mods" | "find" | "updates">(pack.files.length ? "mods" : "find");
+  const [tab, setTab] = useState<"mods" | "find" | "updates" | "history">(pack.files.length ? "mods" : "find");
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -109,9 +110,14 @@ export function PackPage(props: {
         <button aria-pressed={tab === "updates"} onClick={() => setTab("updates")}>
           Updates
         </button>
+        <button aria-pressed={tab === "history"} onClick={() => setTab("history")}>
+          Worlds and logs
+        </button>
       </div>
 
-      {tab === "updates" ? (
+      {tab === "history" ? (
+        <HistoryPage pack={pack} onNotice={props.onNotice} onError={props.onError} />
+      ) : tab === "updates" ? (
         <Updates pack={pack} updates={updates} />
       ) : tab === "find" ? (
         <FindMods

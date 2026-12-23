@@ -8,8 +8,10 @@ repository.workspace = true
 
 [dependencies]
 base64 = "0.23.1"
+flate2 = "1.1.11"
 futures-util = "0.3.34"
 hex = "0.4.3"
+regex = "1.13.2"
 reqwest = { version = "0.13.5", features = ["json", "stream", "query"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }

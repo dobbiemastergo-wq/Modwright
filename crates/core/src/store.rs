@@ -14,12 +14,20 @@ use crate::{
 mod backups;
 mod bring_over;
 mod last_run;
+mod logs;
 mod modpacks;
+mod play_time;
+mod screenshots;
 mod updates;
+mod worlds;
 
 pub use backups::{Change, Snapshot};
 pub use last_run::{LastRun, RunState, Suspect};
+pub use logs::{LogFile, LogKind, LogText};
+pub use play_time::PlayTime;
+pub use screenshots::Screenshot;
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
+pub use worlds::{WorldBackup, WorldInfo};
 
 const PARALLEL_DOWNLOADS: usize = 6;
 /// Unfinished work lives in folders with this prefix, so that a crash never
