@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import * as api from "./api";
 import { CreatePack } from "./CreatePack";
+import { Logo } from "./icons";
 import { Library } from "./Library";
-import logo from "./logo.svg";
 import { PackPage } from "./PackPage";
 
 export interface Notice {
@@ -74,7 +74,7 @@ export function App() {
     <>
       <header className="bar">
         <button className="brand" onClick={() => setOpenId(null)}>
-          <img src={logo} alt="" />
+          <Logo />
           Modwright
         </button>
       </header>
@@ -100,6 +100,8 @@ export function App() {
               onOpen={setOpenId}
               onCreate={() => setCreating(true)}
               onImport={() => void importPack()}
+              onNotice={setNotice}
+              onError={fail}
             />
           )
         )}

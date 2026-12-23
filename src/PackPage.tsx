@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
+import { Cover } from "./Cover";
 import { FindMods } from "./FindMods";
+import { Glyph } from "./icons";
+import { rememberPack } from "./lastPack";
 import { PlayButton } from "./PlayButton";
-import { Art, Confirm, Icon } from "./ui";
+import { Confirm, Icon } from "./ui";
 
 /** Files in the pack that say they can't work without this one. */
 function neededBy(pack: api.Pack, file: api.PackFile) {
@@ -27,6 +30,8 @@ export function PackPage(props: {
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
+
+  useEffect(() => rememberPack(pack.id), [pack.id]);
 
   async function remove(file: api.PackFile) {
     setRemoving(null);
@@ -64,26 +69,30 @@ export function PackPage(props: {
   return (
     <>
       <button className="quiet back" onClick={props.onBack}>
-        ← Your packs
+        <Glyph name="back" />
+        Your packs
       </button>
-      <div className="pack-head">
-        <Art id={pack.id} name={pack.name} size="small" />
-        <div>
-          <h1>{pack.name}</h1>
-          <p>
-            Minecraft {pack.minecraft} · {api.loaderNames[pack.loader]} {pack.loader_version}
-          </p>
+      <section className="feature compact">
+        <Cover id={pack.id} />
+        <div className="feature-body">
+          <div>
+            <h1>{pack.name}</h1>
+            <p>
+              Minecraft {pack.minecraft} · {api.loaderNames[pack.loader]} {pack.loader_version}
+            </p>
+          </div>
+          <div className="buttons">
+            <button className="quiet big" onClick={() => setDeleting(true)}>
+              Delete
+            </button>
+            <button className="big" onClick={() => void exportPack()} disabled={exporting}>
+              <Glyph name="export" />
+              {exporting ? "Exporting…" : "Export"}
+            </button>
+            <PlayButton pack={pack} onNotice={props.onNotice} onError={props.onError} />
+          </div>
         </div>
-        <div className="buttons">
-          <button className="quiet" onClick={() => setDeleting(true)}>
-            Delete
-          </button>
-          <button onClick={() => void exportPack()} disabled={exporting}>
-            {exporting ? "Exporting…" : "Export"}
-          </button>
-          <PlayButton pack={pack} onNotice={props.onNotice} onError={props.onError} />
-        </div>
-      </div>
+      </section>
 
       <div className="tabs">
         <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>

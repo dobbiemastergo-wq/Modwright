@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
+import { Glyph } from "./icons";
 
 const CHECK_EVERY = 2000;
 
@@ -67,14 +68,16 @@ export function PlayButton(props: {
         <span className="playing" role="status">
           Playing
         </span>
-        <button disabled={busy} onClick={() => void stop()}>
+        <button className="big" disabled={busy} onClick={() => void stop()}>
+          <Glyph name="stop" />
           {busy ? "Stopping…" : "Stop"}
         </button>
       </>
     );
   }
   return (
-    <button className="primary" disabled={busy} onClick={() => void play()}>
+    <button className="primary big" disabled={busy} onClick={() => void play()}>
+      <Glyph name="play" />
       {busy ? "Getting ready…" : "Play"}
     </button>
   );
