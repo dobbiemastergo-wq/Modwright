@@ -1,0 +1,101 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Loader {
+    Fabric,
+    NeoForge,
+    Forge,
+    Quilt,
+}
+
+impl Loader {
+    pub const ALL: [Loader; 4] = [
+        Loader::Fabric,
+        Loader::NeoForge,
+        Loader::Forge,
+        Loader::Quilt,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Loader::Fabric => "Fabric",
+            Loader::NeoForge => "NeoForge",
+            Loader::Forge => "Forge",
+            Loader::Quilt => "Quilt",
+        }
+    }
+
+    /// The key used for this loader in `modrinth.index.json`.
+    pub fn mrpack_key(self) -> &'static str {
+        match self {
+            Loader::Fabric => "fabric-loader",
+            Loader::NeoForge => "neoforge",
+            Loader::Forge => "forge",
+            Loader::Quilt => "quilt-loader",
+        }
+    }
+
+    /// Modrinth loader tags whose mods run on this loader.
+    pub fn accepted_tags(self) -> &'static [&'static str] {
+        match self {
+            Loader::Fabric => &["fabric"],
+            Loader::NeoForge => &["neoforge"],
+            Loader::Forge => &["forge"],
+            // Quilt also loads Fabric mods.
+            Loader::Quilt => &["quilt", "fabric"],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DependencyKind {
+    Required,
+    Optional,
+    Incompatible,
+    Embedded,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dependency {
+    pub project_id: Option<String>,
+    pub version_id: Option<String>,
+    #[serde(default)]
+    pub file_name: Option<String>,
+    #[serde(rename = "dependency_type")]
+    pub kind: DependencyKind,
+}
+
+/// A downloadable file in a pack: a mod, resource pack or shader pack.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackFile {
+    /// Relative to the game folder, with forward slashes: `mods/sodium.jar`.
+    pub path: String,
+    pub title: String,
+    pub version_number: Option<String>,
+    pub project_id: Option<String>,
+    pub version_id: Option<String>,
+    pub icon_url: Option<String>,
+    pub url: String,
+    pub sha1: String,
+    pub sha512: String,
+    pub size: u64,
+    /// True when it was added because another mod needs it.
+    pub automatic: bool,
+    #[serde(default)]
+    pub dependencies: Vec<Dependency>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pack {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub minecraft: String,
+    pub loader: Loader,
+    pub loader_version: String,
+    pub files: Vec<PackFile>,
+}

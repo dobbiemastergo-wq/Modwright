@@ -2,7 +2,7 @@
 
 An open-source launcher for Minecraft: Java Edition on Windows that makes modpacks easy to build and safe to update.
 
-> **Status:** planning. There is nothing to download yet. The features below are what we intend to build.
+> **Status:** early development. You can make packs, add mods from Modrinth, and import and export `.mrpack` files. You can't start the game from Modwright yet, and there is no release to download.
 
 ## Planned features
 
@@ -13,9 +13,18 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 
 Modwright is only a launcher. In-game features such as a HUD come from the mods you install.
 
-## Planned technology
+## Development
 
-A Rust core with a React and TypeScript interface, built on [Tauri 2](https://v2.tauri.app/). Fabric and NeoForge come first, then Forge and Quilt.
+Modwright is built with [Tauri 2](https://v2.tauri.app/). `crates/core` holds everything that isn't interface, `src-tauri` is the desktop app around it, and `src` is the React interface. Fabric and NeoForge come first, then Forge and Quilt.
+
+With [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/) and Node.js 22 installed:
+
+```sh
+npm ci
+npm run tauri dev      # run the app
+cargo test             # run the tests
+npm run tauri build    # make a Windows installer
+```
 
 ## Accounts and game files
 
