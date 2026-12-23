@@ -1,20 +1,28 @@
 //! Everything Modwright does that isn't user interface: storing packs, finding
-//! and downloading mods, and reading and writing `.mrpack` files.
+//! and downloading mods, updating them safely, and reading and writing `.mrpack`
+//! files.
 
 mod api;
+mod crash;
 mod error;
 mod handoff;
+mod jar;
 mod model;
 mod mrpack;
 mod paths;
 mod resolve;
+mod rules;
 mod store;
+mod versions;
 
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
 pub use handoff::{Launcher, open_launcher};
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
-pub use store::{AddOutcome, PackList, Store};
+pub use store::{
+    AddOutcome, Applied, Change, LastRun, PackList, Risk, RunState, Snapshot, Store, Suspect,
+    Unchecked, Update, UpdateReport,
+};
 
 /// Called with (files finished, files in total) while downloads run.
 pub type Progress<'a> = &'a (dyn Fn(usize, usize) + Send + Sync);

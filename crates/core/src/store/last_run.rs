@@ -1,0 +1,176 @@
+//! Finds out how the game went after an update, from the files it leaves behind.
+//! The official launcher starts the game, so there is nothing else to go by.
+
+use std::{
+    fs::{self, File},
+    io::Read,
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use serde::Serialize;
+
+use super::{Snapshot, Store, read_pack};
+use crate::{
+    Pack, Result,
+    crash::{Clue, Ending, classes, clues, core_of, ending, reached_menu, summary},
+    handoff::is_playing,
+    jar,
+    paths::safe_relative,
+};
+
+const MAX_LOG_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_SUSPECTS: usize = 3;
+/// How much of the end of a log to search when there is no crash report.
+const TAIL_LINES: usize = 400;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunState {
+    NotPlayed,
+    Playing,
+    /// It got to the main menu and didn't crash.
+    Fine,
+    Crashed,
+    /// It was started, but it isn't clear how that went.
+    Unclear,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Suspect {
+    pub title: String,
+    /// Whether the last update changed it.
+    pub updated: bool,
+}
+
+/// How the last game after an update went.
+#[derive(Debug, Serialize)]
+pub struct LastRun {
+    /// Going back to this backup undoes the update.
+    pub backup: Snapshot,
+    pub state: RunState,
+    /// Whether it got to the main menu before it crashed.
+    pub reached_menu: bool,
+    /// The most likely cause first.
+    pub suspects: Vec<Suspect>,
+    /// The error itself, which is mostly useful for asking for help.
+    pub details: String,
+}
+
+impl Store {
+    /// Returns nothing if the last thing that happened to the pack wasn't an update.
+    pub fn last_run(&self, id: &str) -> Result<Option<LastRun>> {
+        let folder = self.folder(id)?;
+        let automatic = self.backups(id)?.into_iter().find(|b| !b.by_hand);
+        let Some(backup) = automatic.filter(|b| !b.changes.is_empty()) else {
+            return Ok(None);
+        };
+        let game = folder.join("files");
+        let since = UNIX_EPOCH + Duration::from_secs(backup.created.try_into().unwrap_or(0));
+        let mut run = LastRun {
+            backup,
+            state: RunState::NotPlayed,
+            reached_menu: false,
+            suspects: Vec::new(),
+            details: String::new(),
+        };
+
+        let log = game.join("logs").join("latest.log");
+        let log = changed_since(&log, since).then(|| read_text(&log));
+        let java_crash = newest(&game, "hs_err_pid", ".log", since);
+        let Some(log) = log.transpose()? else {
+            if java_crash.is_some() {
+                run.state = RunState::Crashed;
+                run.details = java_crash_details();
+            }
+            return Ok(Some(run));
+        };
+        run.reached_menu = reached_menu(&log);
+        run.state = match ending(&log) {
+            Ending::Crashed => RunState::Crashed,
+            _ if is_playing(&game) => RunState::Playing,
+            Ending::Started => RunState::Fine,
+            Ending::Unclear => RunState::Unclear,
+        };
+        if run.state == RunState::Crashed {
+            let report = newest(&game.join("crash-reports"), "crash-", ".txt", since);
+            let text = match report {
+                Some(path) => core_of(&read_text(&path)?).to_owned(),
+                None => tail(&log),
+            };
+            run.details = summary(&text);
+            run.suspects = suspects(&read_pack(&folder)?, &game, &clues(&text), &run.backup)?;
+        } else if java_crash.is_some() && run.state != RunState::Playing {
+            // Java stopped so suddenly that the game couldn't write anything itself.
+            run.state = RunState::Crashed;
+            run.details = java_crash_details();
+        }
+        Ok(Some(run))
+    }
+}
+
+fn java_crash_details() -> String {
+    "Java itself crashed. That is often caused by the graphics driver or too little memory.".into()
+}
+
+fn changed_since(path: &Path, since: SystemTime) -> bool {
+    let changed = fs::metadata(path).and_then(|m| m.modified());
+    changed.is_ok_and(|time| time >= since)
+}
+
+fn newest(folder: &Path, start: &str, end: &str, since: SystemTime) -> Option<PathBuf> {
+    let entries = fs::read_dir(folder).ok()?;
+    let fits = |path: &PathBuf| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        name.starts_with(start) && name.ends_with(end) && changed_since(path, since)
+    };
+    entries
+        .filter_map(|e| Some(e.ok()?.path()))
+        .filter(fits)
+        .max_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
+}
+
+fn read_text(path: &Path) -> Result<String> {
+    let mut data = Vec::new();
+    File::open(path)?
+        .take(MAX_LOG_BYTES)
+        .read_to_end(&mut data)?;
+    Ok(String::from_utf8_lossy(&data).into_owned())
+}
+
+fn tail(log: &str) -> String {
+    let lines: Vec<&str> = log.lines().collect();
+    lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n")
+}
+
+fn suspects(pack: &Pack, game: &Path, clues: &[Clue], backup: &Snapshot) -> Result<Vec<Suspect>> {
+    let wanted = classes(clues);
+    let mut found: Vec<(usize, Suspect)> = Vec::new();
+    for file in pack.files.iter().filter(|f| f.path.starts_with("mods/")) {
+        let path = game.join(safe_relative(&file.path)?);
+        let mods = jar::read(&path, pack.loader).unwrap_or_default();
+        let classes = jar::find_classes(&path, &wanted).unwrap_or_default();
+        let name = file.path.rsplit('/').next().unwrap_or_default();
+        let at = clues.iter().position(|clue| match clue {
+            Clue::Id(id) => mods.iter().any(|m| m.id == *id),
+            Clue::File(file) => file == name,
+            Clue::Class(class) => classes.contains(class),
+        });
+        // Fabric API is part of nearly every crash without being the cause.
+        let is_library = mods.iter().any(|m| !m.nested && m.id == "fabric-api");
+        if let Some(at) = at.filter(|_| !is_library) {
+            let changed = |c: &super::Change| c.path.as_ref() == Some(&file.path);
+            let suspect = Suspect {
+                title: file.title.clone(),
+                updated: backup.changes.iter().any(changed),
+            };
+            found.push((at, suspect));
+        }
+    }
+    found.sort_by_key(|(at, _)| *at);
+    Ok(found
+        .into_iter()
+        .map(|(_, suspect)| suspect)
+        .take(MAX_SUSPECTS)
+        .collect())
+}

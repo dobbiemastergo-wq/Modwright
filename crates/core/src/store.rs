@@ -11,6 +11,14 @@ use crate::{
     Api, Error, Loader, Pack, PackFile, Progress, Result, mrpack, paths::safe_relative, resolve,
 };
 
+mod backups;
+mod last_run;
+mod updates;
+
+pub use backups::{Change, Snapshot};
+pub use last_run::{LastRun, RunState, Suspect};
+pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
+
 const PARALLEL_DOWNLOADS: usize = 6;
 /// Unfinished work lives in folders with this prefix, so that a crash never
 /// leaves a half-made pack in the list.
@@ -20,6 +28,7 @@ const TEMP_PREFIX: &str = ".tmp-";
 /// `<root>/<pack id>/pack.json` plus the game folder `<root>/<pack id>/files`.
 ///
 /// Calls that change a pack must not overlap; the app runs them one at a time.
+#[derive(Clone)]
 pub struct Store {
     root: PathBuf,
 }
@@ -45,8 +54,12 @@ impl Store {
         fs::create_dir_all(&root)?;
         for entry in fs::read_dir(&root)? {
             let entry = entry?;
-            if entry.file_name().to_string_lossy().starts_with(TEMP_PREFIX) {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with(TEMP_PREFIX) || name == updates::CACHE {
                 fs::remove_dir_all(entry.path())?;
+            } else if entry.file_type()?.is_dir() {
+                // If this fails, it is tried again before the pack is next changed.
+                let _ = backups::recover(&entry.path());
             }
         }
         Ok(Self { root })

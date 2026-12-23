@@ -1,0 +1,307 @@
+//! Backups of a pack and its worlds, and the all-or-nothing swap that updates and
+//! restores use to change a pack.
+//!
+//! Backups live in `<pack>/backups/<id>`, each with a `backup.json`, the
+//! `pack.json` of that moment and a copy of the folders that matter.
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use uuid::Uuid;
+use walkdir::WalkDir;
+
+use super::{Store, TEMP_PREFIX, read_pack, write_pack};
+use crate::{Error, Pack, Result, handoff::is_playing, mrpack::SHARED_FOLDERS};
+
+const BACKUPS: &str = "backups";
+const INFO: &str = "backup.json";
+const WORLDS: &str = "saves";
+/// Worlds can be large, so only this many automatic backups are kept.
+const KEEP: usize = 5;
+
+/// A change that is under way, and what is left to clean up after one.
+const SWAP: &str = ".swap";
+const DONE: &str = ".swap-done";
+
+/// One thing an update changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Change {
+    /// Where the new file is, or nothing for the mod loader.
+    pub path: Option<String>,
+    pub title: String,
+    /// Nothing when it was added.
+    pub from: Option<String>,
+    pub to: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub id: String,
+    /// Seconds since 1970.
+    pub created: i64,
+    pub reason: String,
+    /// Made by the player, so it is never cleaned up automatically.
+    pub by_hand: bool,
+    pub worlds: Vec<String>,
+    /// What the update that came right after this backup changed.
+    pub changes: Vec<Change>,
+}
+
+impl Store {
+    /// Newest first.
+    pub fn backups(&self, id: &str) -> Result<Vec<Snapshot>> {
+        list(&self.folder(id)?)
+    }
+
+    pub fn back_up(&self, id: &str) -> Result<Snapshot> {
+        let folder = self.ready(id)?;
+        create(&folder, "You made this backup", true, Vec::new())
+    }
+
+    /// Puts the mods and settings of a backup back, and its worlds if asked. The
+    /// pack as it is now is backed up first, so this can be undone as well.
+    pub fn restore(&self, id: &str, backup: &str, worlds: bool) -> Result<Pack> {
+        let folder = self.ready(id)?;
+        let missing = || Error::msg("That backup no longer exists");
+        let all = list(&folder)?;
+        let chosen = all.iter().find(|b| b.id == backup).ok_or_else(missing)?;
+        let source = folder.join(BACKUPS).join(&chosen.id);
+
+        let then = read_pack(&source)?;
+        let now = read_pack(&folder)?;
+        let pack = Pack {
+            id: now.id,
+            name: now.name,
+            ..then
+        };
+        create(&folder, "Before going back to a backup", false, Vec::new())?;
+
+        let mut swap = Swap::begin(&folder)?;
+        for name in SHARED_FOLDERS {
+            let target = swap.stage(name)?;
+            copy(&source.join("files").join(name), &target)?;
+        }
+        if worlds {
+            // Worlds that are newer than the backup stay.
+            let target = swap.stage(WORLDS)?;
+            let current = folder.join("files").join(WORLDS);
+            for world in folders_in(&current)? {
+                if !chosen.worlds.contains(&world) {
+                    link(&current.join(&world), &target.join(&world))?;
+                }
+            }
+            copy(&source.join("files").join(WORLDS), &target)?;
+        }
+        swap.finish(&pack)?;
+        clean_up(&folder);
+        Ok(pack)
+    }
+
+    /// The pack's folder, once it is certain that it can be changed.
+    pub(super) fn ready(&self, id: &str) -> Result<PathBuf> {
+        let folder = self.folder(id)?;
+        if is_playing(&folder.join("files")) {
+            return Err(Error::msg("Close Minecraft first. It is using this pack."));
+        }
+        recover(&folder)?;
+        Ok(folder)
+    }
+}
+
+fn list(folder: &Path) -> Result<Vec<Snapshot>> {
+    let mut all = Vec::new();
+    for name in folders_in(&folder.join(BACKUPS))? {
+        let info = fs::read(folder.join(BACKUPS).join(&name).join(INFO));
+        let info = info.ok().and_then(|t| serde_json::from_slice(&t).ok());
+        all.extend(info.filter(|s: &Snapshot| s.id == name));
+    }
+    all.sort_by_key(|s| std::cmp::Reverse(s.created));
+    Ok(all)
+}
+
+pub(super) fn create(
+    folder: &Path,
+    reason: &str,
+    by_hand: bool,
+    changes: Vec<Change>,
+) -> Result<Snapshot> {
+    let game = folder.join("files");
+    // Two backups in the same second would otherwise have no order.
+    let newest = list(folder)?.first().map_or(0, |s| s.created);
+    let snapshot = Snapshot {
+        id: Uuid::new_v4().to_string(),
+        created: OffsetDateTime::now_utc().unix_timestamp().max(newest + 1),
+        reason: reason.to_owned(),
+        by_hand,
+        worlds: folders_in(&game.join(WORLDS))?,
+        changes,
+    };
+    let temp = folder
+        .join(BACKUPS)
+        .join(format!("{TEMP_PREFIX}{}", snapshot.id));
+    let result = (|| {
+        for name in SHARED_FOLDERS.into_iter().chain([WORLDS]) {
+            copy(&game.join(name), &temp.join("files").join(name))?;
+        }
+        fs::copy(folder.join("pack.json"), temp.join("pack.json"))?;
+        fs::write(temp.join(INFO), serde_json::to_vec_pretty(&snapshot)?)?;
+        fs::rename(&temp, folder.join(BACKUPS).join(&snapshot.id))?;
+        Ok(snapshot)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&temp);
+    }
+    result.map_err(|error: Error| Error::msg(format!("The backup couldn't be made. {error}")))
+}
+
+pub(super) fn discard_snapshot(folder: &Path, snapshot: &Snapshot) {
+    let _ = fs::remove_dir_all(folder.join(BACKUPS).join(&snapshot.id));
+}
+
+/// Deletes the oldest automatic backups. One that can't be deleted now is tried
+/// again next time.
+pub(super) fn clean_up(folder: &Path) {
+    let all = list(folder).unwrap_or_default();
+    for old in all.iter().filter(|s| !s.by_hand).skip(KEEP) {
+        discard_snapshot(folder, old);
+    }
+}
+
+/// Changes whole folders of a pack together with its `pack.json`. The new folders
+/// are prepared in `.swap/new`. Finishing moves the current ones to `.swap/old`,
+/// so that whatever goes wrong, even a power cut, can be put right by `recover`.
+pub(super) struct Swap {
+    folder: PathBuf,
+    names: Vec<String>,
+}
+
+impl Swap {
+    pub fn begin(folder: &Path) -> Result<Self> {
+        recover(folder)?;
+        let swap = folder.join(SWAP);
+        fs::create_dir_all(swap.join("new"))?;
+        fs::create_dir(swap.join("old"))?;
+        Ok(Self {
+            folder: folder.to_owned(),
+            names: Vec::new(),
+        })
+    }
+
+    /// Returns an empty folder that will replace the one with this name.
+    pub fn stage(&mut self, name: &str) -> Result<PathBuf> {
+        let path = self.folder.join(SWAP).join("new").join(name);
+        fs::create_dir(&path)?;
+        self.names.push(name.to_owned());
+        Ok(path)
+    }
+
+    pub fn finish(self, pack: &Pack) -> Result<()> {
+        let (swap, game) = (self.folder.join(SWAP), self.folder.join("files"));
+        let busy = |_| {
+            Error::msg(
+                "Some of the pack's files are in use, so nothing was changed. Close Minecraft \
+                 and any window that shows the pack's folder, then try again.",
+            )
+        };
+        fs::copy(self.folder.join("pack.json"), swap.join("pack.json"))?;
+        for name in &self.names {
+            fs::create_dir_all(game.join(name))?;
+        }
+        for name in &self.names {
+            fs::rename(game.join(name), swap.join("old").join(name)).map_err(busy)?;
+            fs::rename(swap.join("new").join(name), game.join(name)).map_err(busy)?;
+        }
+        write_pack(&self.folder, pack)?;
+        // From here on the change counts as made.
+        fs::rename(&swap, self.folder.join(DONE))?;
+        let _ = fs::remove_dir_all(self.folder.join(DONE));
+        Ok(())
+    }
+}
+
+impl Drop for Swap {
+    fn drop(&mut self) {
+        // Does nothing after a finished swap.
+        let _ = recover(&self.folder);
+    }
+}
+
+/// Undoes a swap that didn't get to the end.
+pub(super) fn recover(folder: &Path) -> Result<()> {
+    let (swap, done) = (folder.join(SWAP), folder.join(DONE));
+    if swap.is_dir() {
+        let game = folder.join("files");
+        for name in folders_in(&swap.join("old"))? {
+            if game.join(&name).exists() {
+                fs::remove_dir_all(game.join(&name))?;
+            }
+            fs::rename(swap.join("old").join(&name), game.join(&name))?;
+        }
+        if swap.join("pack.json").is_file() {
+            fs::rename(swap.join("pack.json"), folder.join("pack.json"))?;
+        }
+        fs::remove_dir_all(&swap)?;
+    }
+    if done.is_dir() {
+        fs::remove_dir_all(done)?;
+    }
+    let backups = folder.join(BACKUPS);
+    for name in folders_in(&backups)? {
+        if name.starts_with(TEMP_PREFIX) {
+            fs::remove_dir_all(backups.join(name))?;
+        }
+    }
+    Ok(())
+}
+
+/// Names of the folders in a folder, which doesn't have to exist.
+fn folders_in(folder: &Path) -> Result<Vec<String>> {
+    let mut names = Vec::new();
+    if folder.is_dir() {
+        for entry in fs::read_dir(folder)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                names.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+fn copy(from: &Path, to: &Path) -> Result<()> {
+    each_file(from, to, |a, b| fs::copy(a, b).map(drop))
+}
+
+/// Like a copy but instant. Only for files whose original is about to go away,
+/// because both names lead to the same file.
+pub(super) fn link(from: &Path, to: &Path) -> Result<()> {
+    each_file(from, to, |a, b| {
+        fs::hard_link(a, b).or_else(|_| fs::copy(a, b).map(drop))
+    })
+}
+
+fn each_file(from: &Path, to: &Path, each: impl Fn(&Path, &Path) -> io::Result<()>) -> Result<()> {
+    fs::create_dir_all(to)?;
+    if !from.is_dir() {
+        return Ok(());
+    }
+    for entry in WalkDir::new(from) {
+        let entry = entry.map_err(io::Error::from)?;
+        let Ok(relative) = entry.path().strip_prefix(from) else {
+            continue;
+        };
+        let target = to.join(relative);
+        if entry.file_type().is_dir() {
+            fs::create_dir_all(target)?;
+        } else if entry.file_type().is_file() && entry.file_name() != "session.lock" {
+            // Minecraft makes a new session.lock whenever it opens a world.
+            each(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}

@@ -22,7 +22,7 @@ const MAX_INDEX_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_OVERRIDE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// What to include when sharing a pack. Worlds, screenshots, logs and personal
 /// settings stay on the player's PC.
-const SHARED_FOLDERS: [&str; 8] = [
+pub(crate) const SHARED_FOLDERS: [&str; 8] = [
     "mods",
     "config",
     "defaultconfigs",

@@ -260,6 +260,32 @@ impl Api {
         Ok(self.send(request).await?.json().await?)
     }
 
+    /// The newest version of each file for a pack, by the SHA-512 of the file that
+    /// is in it now. That can be the same version, or even an older one.
+    pub async fn newest_versions(
+        &self,
+        sha512: &[String],
+        minecraft: &str,
+        loader: Loader,
+        only_releases: bool,
+    ) -> Result<HashMap<String, Version>> {
+        let mut body = serde_json::json!({
+            "hashes": sha512,
+            "algorithm": "sha512",
+            "loaders": loader.accepted_tags(),
+            "game_versions": [minecraft],
+        });
+        if only_releases {
+            body["version_types"] = serde_json::json!(["release"]);
+        }
+        let url = self.modrinth("/version_files/update");
+        Ok(self
+            .send(self.http.post(url).json(&body))
+            .await?
+            .json()
+            .await?)
+    }
+
     /// The recommended version of a mod loader for a Minecraft version.
     pub async fn loader_version(&self, loader: Loader, minecraft: &str) -> Result<String> {
         let found = match loader {

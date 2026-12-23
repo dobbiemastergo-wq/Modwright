@@ -1,0 +1,659 @@
+use std::{collections::HashMap, time::Duration};
+
+use wiremock::matchers::body_partial_json;
+
+use super::*;
+
+/// A mod file with these texts in it.
+fn jar(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, body) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(body).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+/// A Fabric mod. `rules` is merged into its `fabric.mod.json`.
+fn fabric(id: &str, version: &str, rules: Value) -> Vec<u8> {
+    let mut info = json!({ "schemaVersion": 1, "id": id, "version": version });
+    let info_map = info.as_object_mut().unwrap();
+    info_map.extend(rules.as_object().unwrap().clone());
+    let class = format!("com/{id}/Main.class");
+    jar(&[
+        ("fabric.mod.json", info.to_string().as_bytes()),
+        (&class, b""),
+    ])
+}
+
+fn sha(body: &[u8]) -> String {
+    hex::encode(Sha512::digest(body))
+}
+
+/// A fake Modrinth on which mods can have several versions.
+struct Shop {
+    w: World,
+    loader: Loader,
+    /// Versions by the hash of their file, and the newest release of each project.
+    versions: HashMap<String, Value>,
+    newest: HashMap<String, Value>,
+}
+
+impl Shop {
+    async fn new(loader: Loader) -> Self {
+        let w = World::new().await;
+        w.titles(&["a", "b", "c", "d"]).await;
+        w.get(
+            "/versions/releases/net/neoforged/neoforge",
+            json!({ "versions": ["21.1.77"] }),
+        )
+        .await;
+        Self {
+            w,
+            loader,
+            versions: HashMap::new(),
+            newest: HashMap::new(),
+        }
+    }
+
+    /// Later calls for the same mod make newer versions.
+    async fn sell(&mut self, project: &str, number: u32, body: Vec<u8>, deps: Value) -> Value {
+        let name = format!("{project}-{number}.jar");
+        let loader = self.loader.accepted_tags();
+        let version = json!({
+            "id": format!("{project}-v{number}"), "project_id": project,
+            "version_number": format!("{number}.0"), "version_type": "release",
+            "date_published": format!("2026-01-{number:02}T00:00:00Z"),
+            "game_versions": ["1.21.1"], "loaders": loader, "dependencies": deps,
+            "files": [{
+                "url": format!("{}/files/{name}", self.w.server.uri()), "filename": name,
+                "primary": true, "size": body.len(),
+                "hashes": { "sha1": "", "sha512": sha(&body) },
+            }],
+        });
+        self.versions.insert(sha(&body), version.clone());
+        self.newest.insert(project.into(), version.clone());
+        Mock::given(path(format!("/files/{name}")))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
+            .mount(&self.w.server)
+            .await;
+        version
+    }
+
+    /// Makes the versions so far known to the server and puts them in a new pack.
+    async fn pack_with(&self, projects: &[&str]) -> Pack {
+        let mut pack = self
+            .w
+            .store
+            .create(&self.w.api, "Pack", "1.21.1", self.loader)
+            .await
+            .unwrap();
+        for project in projects {
+            let version = self.newest[*project].clone();
+            let file = &version["files"][0];
+            let name = file["filename"].as_str().unwrap();
+            let target = self.w.file(&pack, &format!("mods/{name}"));
+            fs::create_dir_all(target.parent().unwrap()).unwrap();
+            let body = reqwest::get(file["url"].as_str().unwrap()).await.unwrap();
+            fs::write(target, body.bytes().await.unwrap()).unwrap();
+            pack.files.push(PackFile {
+                path: format!("mods/{name}"),
+                title: project.to_uppercase(),
+                version_number: Some(version["version_number"].as_str().unwrap().into()),
+                project_id: Some((*project).into()),
+                version_id: Some(version["id"].as_str().unwrap().into()),
+                icon_url: None,
+                url: file["url"].as_str().unwrap().into(),
+                sha1: String::new(),
+                sha512: file["hashes"]["sha512"].as_str().unwrap().into(),
+                size: file["size"].as_u64().unwrap(),
+                automatic: false,
+                dependencies: serde_json::from_value(version["dependencies"].clone()).unwrap(),
+            });
+        }
+        write_pack(&self.w.store.folder(&pack.id).unwrap(), &pack).unwrap();
+        pack
+    }
+
+    async fn open(&self) {
+        let by_hash = |pick: &dyn Fn(&Value) -> Value| -> Value {
+            let all = self.versions.iter();
+            all.map(|(hash, v)| (hash.clone(), pick(v))).collect()
+        };
+        let newest = |v: &Value| self.newest[v["project_id"].as_str().unwrap()].clone();
+        for (at, body) in [
+            ("/version_files", by_hash(&Value::clone)),
+            ("/version_files/update", by_hash(&newest)),
+        ] {
+            Mock::given(method("POST"))
+                .and(path(at))
+                .respond_with(ResponseTemplate::new(200).set_body_json(body))
+                .mount(&self.w.server)
+                .await;
+        }
+        for (project, version) in &self.newest {
+            let at = format!("/project/{project}/version");
+            self.w.get(&at, json!([version])).await;
+        }
+    }
+
+    async fn check(&self, pack: &Pack) -> UpdateReport {
+        let check = self.w.store.check_updates(&self.w.api, &pack.id, &quiet);
+        check.await.unwrap()
+    }
+
+    fn apply(&self, pack: &Pack, keys: &[&str]) -> Result<Applied> {
+        let keys: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
+        self.w.store.apply_updates(&pack.id, &keys)
+    }
+
+    fn mods(&self, pack: &Pack) -> Vec<String> {
+        let folder = fs::read_dir(self.w.file(pack, "mods")).unwrap();
+        let mut names: Vec<String> = folder
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn write(&self, pack: &Pack, at: &str, body: &str) {
+        let file = self.w.file(pack, at);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, body).unwrap();
+    }
+
+    fn read(&self, pack: &Pack, at: &str) -> Option<String> {
+        fs::read_to_string(self.w.file(pack, at)).ok()
+    }
+
+    fn folder(&self, pack: &Pack) -> PathBuf {
+        self.w.store.folder(&pack.id).unwrap()
+    }
+}
+
+fn risks(report: &UpdateReport) -> Vec<(&str, Risk)> {
+    let updates = report.updates.iter();
+    updates.map(|u| (u.title.as_str(), u.risk)).collect()
+}
+
+#[tokio::test]
+async fn updates_and_undoes_without_touching_worlds() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    s.sell("b", 1, fabric("b", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "b"]).await;
+    s.sell("a", 2, fabric("a", "2.0", json!({})), json!([]))
+        .await;
+    s.open().await;
+    s.write(&pack, "config/a.txt", "old settings");
+    s.write(&pack, "saves/Home/level.dat", "day 1");
+    s.write(&pack, "mods/extra.jar", "not even a jar");
+
+    let report = s.check(&pack).await;
+    assert_eq!(risks(&report), [("A", Risk::Safe)]);
+    assert_eq!(report.updates[0].from.as_deref(), Some("1.0"));
+    assert_eq!(report.updates[0].to, "2.0");
+    assert_eq!(report.unchecked[0].title, "extra.jar");
+    assert_eq!(s.mods(&pack), ["a-1.jar", "b-1.jar", "extra.jar"]);
+
+    let applied = s.apply(&pack, &["mods/a-1.jar"]).unwrap();
+    assert_eq!(s.mods(&pack), ["a-2.jar", "b-1.jar", "extra.jar"]);
+    assert_eq!(s.w.store.get(&pack.id).unwrap(), applied.pack);
+    assert_eq!(applied.pack.files[0].path, "mods/a-2.jar");
+    assert_eq!(applied.backup.worlds, ["Home"]);
+    assert_eq!(applied.backup.reason, "Before updating A");
+    assert!(
+        s.apply(&pack, &["mods/a-1.jar"]).is_err(),
+        "a check can only be used once"
+    );
+
+    s.write(&pack, "config/a.txt", "new settings");
+    s.write(&pack, "saves/Home/level.dat", "day 9");
+    s.write(&pack, "saves/New/level.dat", "new");
+    let back = s.w.store.restore(&pack.id, &applied.backup.id, false);
+    assert_eq!(back.unwrap(), pack);
+    assert_eq!(s.mods(&pack), ["a-1.jar", "b-1.jar", "extra.jar"]);
+    let read = |at| s.read(&pack, at).unwrap();
+    assert_eq!(read("config/a.txt"), "old settings");
+    assert_eq!(read("saves/Home/level.dat"), "day 9");
+
+    // Going back also puts worlds back if asked, but never loses a newer one.
+    s.w.store
+        .restore(&pack.id, &applied.backup.id, true)
+        .unwrap();
+    assert_eq!(read("saves/Home/level.dat"), "day 1");
+    assert_eq!(read("saves/New/level.dat"), "new");
+
+    // And that can be undone too.
+    let latest = s.w.store.backups(&pack.id).unwrap()[0].clone();
+    s.w.store.restore(&pack.id, &latest.id, true).unwrap();
+    assert_eq!(read("saves/Home/level.dat"), "day 9");
+}
+
+#[tokio::test]
+async fn holds_back_only_the_update_that_breaks_the_pack() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let needs_a = |range: &str| json!({ "depends": { "a": range, "minecraft": "~1.21" } });
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    s.sell("b", 1, fabric("b", "1.0", needs_a("1.x")), json!([]))
+        .await;
+    s.sell("c", 1, fabric("c", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "b", "c"]).await;
+    s.sell("a", 2, fabric("a", "2.0", json!({})), json!([]))
+        .await;
+    s.sell("c", 2, fabric("c", "2.0", json!({})), json!([]))
+        .await;
+    s.open().await;
+
+    let report = s.check(&pack).await;
+    assert_eq!(risks(&report), [("A", Risk::WouldBreak), ("C", Risk::Safe)]);
+    assert_eq!(
+        report.updates[0].reasons,
+        ["B needs A 1.x. This pack would have 2.0."]
+    );
+    let error = s.apply(&pack, &["mods/a-1.jar", "mods/c-1.jar"]);
+    assert!(error.unwrap_err().to_string().contains("B needs A 1.x"));
+    assert_eq!(s.mods(&pack), ["a-1.jar", "b-1.jar", "c-1.jar"]);
+    assert!(s.w.store.backups(&pack.id).unwrap().is_empty());
+    s.apply(&pack, &["mods/c-1.jar"]).unwrap();
+    assert_eq!(s.mods(&pack), ["a-1.jar", "b-1.jar", "c-2.jar"]);
+}
+
+#[tokio::test]
+async fn sees_updates_that_only_work_together() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let needs_a = |range: &str| json!({ "depends": { "a": range } });
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    s.sell("b", 1, fabric("b", "1.0", needs_a("<2.0")), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "b"]).await;
+    s.sell("a", 2, fabric("a", "2.0", json!({})), json!([]))
+        .await;
+    s.sell("b", 2, fabric("b", "2.0", needs_a(">=2.0")), json!([]))
+        .await;
+    s.open().await;
+
+    let report = s.check(&pack).await;
+    assert_eq!(risks(&report), [("A", Risk::Safe), ("B", Risk::Safe)]);
+    let error = s.apply(&pack, &["mods/b-1.jar"]).unwrap_err().to_string();
+    assert!(error.ends_with("B needs A 2.0 or newer. This pack would have 1.0."));
+    s.apply(&pack, &["mods/a-1.jar", "mods/b-1.jar"]).unwrap();
+    assert_eq!(s.mods(&pack), ["a-2.jar", "b-2.jar"]);
+}
+
+#[tokio::test]
+async fn adds_what_a_new_version_needs() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let needs_b = json!({ "depends": { "b": "*" } });
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    s.sell("c", 1, fabric("c", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "c"]).await;
+    s.sell("a", 2, fabric("a", "2.0", needs_b), json!([needs("b")]))
+        .await;
+    s.sell("b", 1, fabric("b", "1.0", json!({})), json!([]))
+        .await;
+    s.sell(
+        "c",
+        2,
+        fabric("c", "2.0", json!({})),
+        json!([needs("gone")]),
+    )
+    .await;
+    s.w.get("/project/gone/version", json!([])).await;
+    s.open().await;
+
+    let report = s.check(&pack).await;
+    assert_eq!(risks(&report), [("A", Risk::Safe), ("C", Risk::WouldBreak)]);
+    assert_eq!(report.updates[0].also_adds, ["B"]);
+    assert!(report.updates[1].reasons[0].contains("no version for Fabric 1.21.1"));
+
+    let applied = s.apply(&pack, &["mods/a-1.jar"]).unwrap();
+    assert_eq!(s.mods(&pack), ["a-2.jar", "b-1.jar", "c-1.jar"]);
+    assert!(applied.pack.files.last().unwrap().automatic);
+    let backup = applied.backup.id;
+    s.w.store.restore(&pack.id, &backup, false).unwrap();
+    assert_eq!(s.mods(&pack), ["a-1.jar", "c-1.jar"]);
+}
+
+#[tokio::test]
+async fn updates_the_loader_when_a_mod_needs_it() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let needs_loader = json!({ "depends": { "fabricloader": ">=0.16.10" } });
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    let mut pack = s.pack_with(&["a"]).await;
+    pack.loader_version = "0.16.0".into();
+    write_pack(&s.folder(&pack), &pack).unwrap();
+    s.sell("a", 2, fabric("a", "2.0", needs_loader), json!([]))
+        .await;
+    s.open().await;
+
+    let report = s.check(&pack).await;
+    assert_eq!(risks(&report), [("A", Risk::Safe), ("Fabric", Risk::Safe)]);
+    let error = s.apply(&pack, &["mods/a-1.jar"]).unwrap_err().to_string();
+    assert!(
+        error.contains("needs Fabric Loader 0.16.10 or newer"),
+        "{error}"
+    );
+    let applied = s.apply(&pack, &["mods/a-1.jar", "loader"]).unwrap();
+    assert_eq!(applied.pack.loader_version, "0.16.14");
+}
+
+#[tokio::test]
+async fn does_not_blame_updates_for_older_trouble() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let needs_x = json!({ "depends": { "x": "*" }, "conflicts": { "b": "*" } });
+    s.sell("a", 1, fabric("a", "1.0", needs_x.clone()), json!([]))
+        .await;
+    s.sell("b", 1, fabric("b", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "b"]).await;
+    s.sell("a", 2, fabric("a", "2.0", needs_x), json!([])).await;
+    s.sell(
+        "b",
+        2,
+        fabric("b", "2.0", json!({ "conflicts": { "a": "2.x" } })),
+        json!([]),
+    )
+    .await;
+    s.open().await;
+    let report = s.check(&pack).await;
+    assert_eq!(
+        report.already_broken,
+        ["A needs x, which isn't in this pack."]
+    );
+    assert_eq!(
+        risks(&report),
+        [("A", Risk::NeedsALook), ("B", Risk::NeedsALook)]
+    );
+    assert_eq!(
+        report.updates[1].reasons,
+        ["B can have problems with A 2.x."]
+    );
+}
+
+#[tokio::test]
+async fn checks_neoforge_mods_and_the_mods_inside_them() {
+    let mut s = Shop::new(Loader::NeoForge).await;
+    let info = |id: &str, rules: &str| {
+        format!(
+            "modLoader = \"javafml\"\n[[mods]]\nmodId = \"{id}\"\n\
+             version = \"${{file.jarVersion}}\"\n{rules}"
+        )
+    };
+    let neoforge = |id: &str, version: &str, rules: &str, lib: &str| {
+        let lib = jar(&[
+            ("META-INF/neoforge.mods.toml", info("lib", "").as_bytes()),
+            (
+                "META-INF/MANIFEST.MF",
+                format!("Implementation-Version: {lib}\r\n").as_bytes(),
+            ),
+        ]);
+        jar(&[
+            ("META-INF/neoforge.mods.toml", info(id, rules).as_bytes()),
+            (
+                "META-INF/MANIFEST.MF",
+                format!("Implementation-Version: {version}\r\n").as_bytes(),
+            ),
+            (
+                "META-INF/jarjar/metadata.json",
+                br#"{"jars":[{"path":"META-INF/jarjar/lib.jar"}]}"#,
+            ),
+            ("META-INF/jarjar/lib.jar", &lib),
+        ])
+    };
+    let rule = |target: &str, kind: &str, range: &str| {
+        format!(
+            "[[dependencies.b]]\nmodId = \"{target}\"\ntype = \"{kind}\"\nversionRange = \"{range}\"\n"
+        )
+    };
+    s.sell("a", 1, neoforge("a", "1.0", "", "1.0"), json!([]))
+        .await;
+    s.sell("b", 1, neoforge("b", "1.0", "", "1.0"), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "b"]).await;
+    s.sell("a", 2, neoforge("a", "2.0", "", "1.0"), json!([]))
+        .await;
+    s.open().await;
+    assert_eq!(risks(&s.check(&pack).await), [("A", Risk::Safe)]);
+
+    for (rules, reason) in [
+        (rule("neoforge", "required", "[21.1.60,)"), None),
+        (rule("lib", "required", "[1.0,)"), None),
+        (rule("missing", "optional", "[1.0,)"), None),
+        (
+            rule("neoforge", "required", "[21.1.90,)"),
+            Some("B needs NeoForge 21.1.90 or newer. This pack would have 21.1.77."),
+        ),
+        (
+            rule("a", "optional", "[3.0,)"),
+            Some("B needs A 3.0 or newer. This pack would have 2.0."),
+        ),
+        (
+            rule("a", "incompatible", "[1.0,)"),
+            Some("B doesn't work with A 1.0 or newer. This pack would have 2.0."),
+        ),
+    ] {
+        let mut s = Shop::new(Loader::NeoForge).await;
+        s.sell("a", 1, neoforge("a", "2.0", "", "1.0"), json!([]))
+            .await;
+        s.sell("b", 1, neoforge("b", "1.0", "", "1.0"), json!([]))
+            .await;
+        let pack = s.pack_with(&["a", "b"]).await;
+        s.sell("b", 2, neoforge("b", "2.0", &rules, "1.0"), json!([]))
+            .await;
+        s.open().await;
+        let report = s.check(&pack).await;
+        let reasons: Vec<&str> = report.updates[0].reasons.iter().map(|r| &**r).collect();
+        assert_eq!(reasons, reason.into_iter().collect::<Vec<_>>());
+    }
+}
+
+#[tokio::test]
+async fn offers_test_versions_only_to_those_who_use_them() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let mut old = s
+        .sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a"]).await;
+    let mut beta = s
+        .sell("a", 2, fabric("a", "2.0", json!({})), json!([]))
+        .await;
+    beta["version_type"] = json!("beta");
+    let hash = pack.files[0].sha512.clone();
+    let answer = |body: Value| ResponseTemplate::new(200).set_body_json(body);
+    let update = || Mock::given(path("/version_files/update"));
+    update()
+        .and(body_partial_json(json!({ "version_types": ["release"] })))
+        .respond_with(answer(json!({ &hash: old })))
+        .mount(&s.w.server)
+        .await;
+    update()
+        .respond_with(answer(json!({ &hash: beta })))
+        .mount(&s.w.server)
+        .await;
+    for (kind, expected) in [("release", 0), ("beta", 1)] {
+        old["version_type"] = json!(kind);
+        let current = Mock::given(path("/version_files"))
+            .respond_with(answer(json!({ &hash: old })))
+            .mount_as_scoped(&s.w.server)
+            .await;
+        assert_eq!(s.check(&pack).await.updates.len(), expected, "{kind}");
+        drop(current);
+    }
+}
+
+#[tokio::test]
+async fn finishes_or_undoes_a_change_that_was_cut_short() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a"]).await;
+    let folder = s.folder(&pack);
+    // As if the power went out after the new mods folder was put in place.
+    fs::create_dir_all(folder.join(".swap/new")).unwrap();
+    fs::create_dir_all(folder.join(".swap/old")).unwrap();
+    fs::copy(folder.join("pack.json"), folder.join(".swap/pack.json")).unwrap();
+    fs::rename(folder.join("files/mods"), folder.join(".swap/old/mods")).unwrap();
+    s.write(&pack, "mods/half.jar", "");
+    fs::write(folder.join("pack.json"), "{").unwrap();
+    fs::create_dir_all(folder.join("backups/.tmp-x")).unwrap();
+
+    let store = Store::open(s.w.dir.path().join("packs")).unwrap();
+    assert_eq!(store.get(&pack.id).unwrap(), pack);
+    assert_eq!(s.mods(&pack), ["a-1.jar"]);
+    assert!(!folder.join(".swap").exists());
+    assert!(!folder.join("backups/.tmp-x").exists());
+}
+
+#[tokio::test]
+async fn keeps_five_automatic_backups_and_all_others() {
+    let s = Shop::new(Loader::Fabric).await;
+    let pack = s.pack_with(&[]).await;
+    let first = s.w.store.back_up(&pack.id).unwrap();
+    for _ in 0..7 {
+        s.w.store.restore(&pack.id, &first.id, false).unwrap();
+    }
+    let all = s.w.store.backups(&pack.id).unwrap();
+    assert_eq!(all.iter().filter(|b| !b.by_hand).count(), 5);
+    assert_eq!(all.last(), Some(&first));
+    assert!(s.w.store.restore(&pack.id, "../..", false).is_err());
+}
+
+#[tokio::test]
+async fn names_the_mod_that_crashed_after_an_update() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    s.sell("b", 1, fabric("b", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "b"]).await;
+    s.sell("a", 2, fabric("a", "2.0", json!({})), json!([]))
+        .await;
+    s.open().await;
+    assert!(s.w.store.last_run(&pack.id).unwrap().is_none());
+
+    s.write(&pack, "logs/latest.log", "Sound engine started");
+    let old = fs::File::options()
+        .write(true)
+        .open(s.w.file(&pack, "logs/latest.log"))
+        .unwrap();
+    let an_hour_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+    old.set_modified(an_hour_ago).unwrap();
+    s.check(&pack).await;
+    s.apply(&pack, &["mods/a-1.jar"]).unwrap();
+    let run = || s.w.store.last_run(&pack.id).unwrap().unwrap();
+    assert_eq!(run().state, RunState::NotPlayed);
+
+    s.write(&pack, "logs/latest.log", "Sound engine started\nStopping!");
+    assert_eq!(run().state, RunState::Fine);
+
+    s.write(
+        &pack,
+        "logs/latest.log",
+        "Loading\nCrash report saved to: x",
+    );
+    s.write(
+        &pack,
+        "crash-reports/crash-2026.txt",
+        "Description: Initializing game\n\njava.lang.NullPointerException: oh no\n\
+         \tat knot//com.a.Main.start(Main.java:3)\n\tat knot//com.b.Main.go(Main.java:9)\n\n\
+         A detailed walkthrough of the error\n",
+    );
+    let crash = run();
+    assert_eq!(
+        (crash.state, crash.reached_menu),
+        (RunState::Crashed, false)
+    );
+    let suspect = |title: &str, updated| Suspect {
+        title: title.into(),
+        updated,
+    };
+    assert_eq!(crash.suspects, [suspect("A", true), suspect("B", false)]);
+    assert!(crash.details.contains("NullPointerException"));
+
+    // Undoing the update also ends the watch.
+    s.w.store
+        .restore(&pack.id, &crash.backup.id, false)
+        .unwrap();
+    assert!(s.w.store.last_run(&pack.id).unwrap().is_none());
+}
+
+/// Checks a real pack with old versions against the real Modrinth.
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_update_an_old_pack() {
+    let dir = TempDir::new().unwrap();
+    let api = Api::new(Endpoints::default()).unwrap();
+    let store = Store::open(dir.path().join("packs")).unwrap();
+    for (loader, projects) in [
+        (Loader::Fabric, ["sodium", "iris", "modmenu", "lithium"]),
+        (Loader::NeoForge, ["sodium", "iris", "jade", "jei"]),
+    ] {
+        let mut pack = store.create(&api, "Old", "1.21.1", loader).await.unwrap();
+        let folder = store.folder(&pack.id).unwrap();
+        for project in projects {
+            let url = format!("https://api.modrinth.com/v2/project/{project}/version");
+            let query = [
+                ("loaders", format!("[\"{}\"]", loader.accepted_tags()[0])),
+                ("game_versions", "[\"1.21.1\"]".to_owned()),
+            ];
+            let client = reqwest::Client::builder().user_agent("Modwright tests");
+            let request = client.build().unwrap().get(url).query(&query);
+            let all: Vec<Value> = request.send().await.unwrap().json().await.unwrap();
+            let releases = all.iter().filter(|v| v["version_type"] == "release");
+            // The oldest full release.
+            let old = releases.last().or(all.last()).unwrap();
+            let file = &old["files"][0];
+            pack.files.push(PackFile {
+                path: format!("mods/{}", file["filename"].as_str().unwrap()),
+                title: project.into(),
+                version_number: Some(old["version_number"].as_str().unwrap().into()),
+                project_id: Some(old["project_id"].as_str().unwrap().into()),
+                version_id: Some(old["id"].as_str().unwrap().into()),
+                icon_url: None,
+                url: file["url"].as_str().unwrap().into(),
+                sha1: file["hashes"]["sha1"].as_str().unwrap().into(),
+                sha512: file["hashes"]["sha512"].as_str().unwrap().into(),
+                size: file["size"].as_u64().unwrap(),
+                automatic: false,
+                dependencies: serde_json::from_value(old["dependencies"].clone()).unwrap(),
+            });
+        }
+        download_all(&api, &pack.files, &folder.join("files"), &quiet)
+            .await
+            .unwrap();
+        write_pack(&folder, &pack).unwrap();
+
+        let report = store.check_updates(&api, &pack.id, &quiet).await.unwrap();
+        println!("{} {}", loader.name(), pack.loader_version);
+        for u in &report.updates {
+            println!(
+                "  {} {:?} -> {}: {:?} {:?}, adds {:?}",
+                u.title, u.from, u.to, u.risk, u.reasons, u.also_adds
+            );
+        }
+        println!("  already broken: {:?}", report.already_broken);
+        println!("  not checked: {:?}", report.unchecked);
+        assert!(!report.updates.is_empty());
+        let usable: Vec<String> = report
+            .updates
+            .iter()
+            .filter(|u| u.risk != Risk::WouldBreak)
+            .map(|u| u.key.clone())
+            .collect();
+        let applied = store.apply_updates(&pack.id, &usable).unwrap();
+        let again = store.check_updates(&api, &pack.id, &quiet).await.unwrap();
+        assert_eq!(again.updates.len(), report.updates.len() - usable.len());
+        let back = store.restore(&pack.id, &applied.backup.id, true).unwrap();
+        assert_eq!(back, pack);
+    }
+}

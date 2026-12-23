@@ -14,6 +14,8 @@ use wiremock::{
 use super::*;
 use crate::{Endpoints, Launcher};
 
+mod updates;
+
 struct World {
     server: MockServer,
     api: Api,
