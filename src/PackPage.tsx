@@ -16,6 +16,7 @@ import { PackSettings } from "./settings/PackSettings";
 import { SharePack } from "./SharePack";
 import { Confirm } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
+import { WholePack } from "./whole/WholePack";
 
 export function PackPage(props: {
   pack: api.Pack;
@@ -124,7 +125,18 @@ export function PackPage(props: {
       ) : tab === "history" ? (
         <HistoryPage pack={pack} onNotice={props.onNotice} onError={props.onError} />
       ) : tab === "updates" ? (
-        <Updates pack={pack} updates={updates} />
+        <>
+          <WholePack
+            pack={pack}
+            disabled={updates.busy !== null}
+            onChange={(changed) => {
+              props.onChange(changed);
+              void updates.refresh();
+            }}
+            onNotice={props.onNotice}
+          />
+          <Updates pack={pack} updates={updates} />
+        </>
       ) : tab === "find" ? (
         <FindMods
           pack={pack}

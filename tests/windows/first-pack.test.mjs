@@ -106,7 +106,7 @@ after(async () => {
 });
 
 test("a new player can make, play, stop and keep a pack", async (t) => {
-  let id;
+  let id, code;
 
   await t.test("make a pack and add a mod", async () => {
     await button("New pack").click();
@@ -213,7 +213,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
   await t.test("share the pack with a code, and add it as a friend would", async () => {
     await button("Share").click();
-    const code = await page.getByRole("textbox", { name: "Code", exact: true }).inputValue();
+    code = await page.getByRole("textbox", { name: "Code", exact: true }).inputValue();
     await button("Copy code").click();
     await button("Copied").waitFor();
     await page.screenshot({ path: join(screenshots, "share.png") });
@@ -647,6 +647,54 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       JSON.parse(readFileSync(join(packs, pack, "pack.json"), "utf8")),
     );
     assert.ok(saved.some((pack) => pack.origin?.source.kind === "modrinth"));
+  });
+
+  await t.test("update a whole modpack, and match it with a friend's", async () => {
+    const query = new URLSearchParams({ game_versions: '["1.21.1"]' });
+    const answer = await fetch(
+      `https://api.modrinth.com/v2/project/fabulously-optimized/version?${query}`,
+    );
+    const old = (await answer.json()).filter((v) => v.version_type === "release").at(-1);
+    const file = join(shared, "Old.mrpack");
+    const download = await fetch((old.files.find((f) => f.primary) ?? old.files[0]).url);
+    writeFileSync(file, Buffer.from(await download.arrayBuffer()));
+    const before = readdirSync(packs);
+    await button("Modwright").click();
+    await button("Import a pack").click();
+    chooseFile(file);
+    await page.getByText("was imported", { exact: false }).waitFor({ timeout: 180_000 });
+    const copy = readdirSync(packs).find((name) => !before.includes(name) && !name.startsWith("."));
+    const saved = () => JSON.parse(readFileSync(join(packs, copy, "pack.json"), "utf8"));
+    const { version } = saved();
+    const world = join(packs, copy, "files", "saves", "Home", "level.dat");
+    mkdirSync(join(world, ".."), { recursive: true });
+    writeFileSync(world, "my home");
+
+    await button("Updates").click();
+    await page.getByRole("button", { name: "See what changes" }).click();
+    await button("Update pack").waitFor({ timeout: 180_000 });
+    await page.screenshot({ path: join(screenshots, "whole-pack.png") });
+    await button("Update pack").click();
+    await page.getByText("was updated", { exact: false }).waitFor({ timeout: 60_000 });
+    assert.notEqual(saved().version, version);
+    assert.equal(readFileSync(world, "utf8"), "my home");
+
+    await button("Compare with a friend").click();
+    await page.getByRole("textbox", { name: "Code", exact: true }).fill(code);
+    await button("Compare").click();
+    await button("Match my mods").waitFor({ timeout: 60_000 });
+    await page.screenshot({ path: join(screenshots, "compare.png") });
+    await button("Match my mods").click();
+    await page.getByText("Your mods now match", { exact: false }).waitFor({ timeout: 60_000 });
+    await button("Compare with a friend").click();
+    await page.getByRole("textbox", { name: "Code", exact: true }).fill(code);
+    await button("Compare").click();
+    await page.getByText("You have the same mods.").waitFor({ timeout: 60_000 });
+    assert.equal(readFileSync(world, "utf8"), "my home");
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
   });
 
   await t.test("copy a pack from the Modrinth App", async () => {

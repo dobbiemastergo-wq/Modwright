@@ -12,6 +12,17 @@ pub const CONTENT: [(&str, &str); 4] = [
     ("datapacks", "zip"),
 ];
 
+/// Whether [`hash_content`] would find a file with this path.
+pub fn is_content(path: &str) -> bool {
+    let bare = Path::new(path.strip_suffix(OFF).unwrap_or(path));
+    CONTENT.iter().any(|(folder, ending)| {
+        bare.parent() == Some(Path::new(folder))
+            && bare
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case(ending))
+    })
+}
+
 /// Paths of a pack's mods and other content, each with its SHA-512. That
 /// includes files that are switched off.
 pub fn hash_content(game: &Path) -> Result<Vec<(String, String)>> {

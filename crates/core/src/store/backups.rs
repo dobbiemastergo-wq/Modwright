@@ -78,10 +78,13 @@ impl Store {
             name: now.name,
             ..then
         };
-        create(&folder, "Before going back to a backup", false, Vec::new())?;
+        let more = extra_folders(&source.join("files"))?;
+        let reason = "Before going back to a backup";
+        create_with(&folder, reason, false, Vec::new(), &more)?;
 
         let mut swap = Swap::begin(&folder)?;
-        for name in SHARED_FOLDERS {
+        let more = more.iter().map(String::as_str);
+        for name in SHARED_FOLDERS.into_iter().chain(more) {
             let target = swap.stage(name)?;
             copy(&source.join("files").join(name), &target)?;
         }
@@ -129,6 +132,17 @@ pub(super) fn create(
     by_hand: bool,
     changes: Vec<Change>,
 ) -> Result<Snapshot> {
+    create_with(folder, reason, by_hand, changes, &[])
+}
+
+/// Also backs up these folders, besides the ones that are always in a backup.
+pub(super) fn create_with(
+    folder: &Path,
+    reason: &str,
+    by_hand: bool,
+    changes: Vec<Change>,
+    more: &[String],
+) -> Result<Snapshot> {
     let game = folder.join("files");
     // Two backups in the same second would otherwise have no order.
     let newest = list(folder)?.first().map_or(0, |s| s.created);
@@ -144,7 +158,8 @@ pub(super) fn create(
         .join(BACKUPS)
         .join(format!("{TEMP_PREFIX}{}", snapshot.id));
     let result = (|| {
-        for name in SHARED_FOLDERS.into_iter().chain([WORLDS]) {
+        let more = more.iter().map(String::as_str);
+        for name in SHARED_FOLDERS.into_iter().chain([WORLDS]).chain(more) {
             copy(&game.join(name), &temp.join("files").join(name))?;
         }
         fs::copy(folder.join("pack.json"), temp.join("pack.json"))?;
@@ -256,6 +271,13 @@ pub(super) fn recover(folder: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Folders in a backup that are only there because an update changed them.
+fn extra_folders(files: &Path) -> Result<Vec<String>> {
+    let mut names = folders_in(files)?;
+    names.retain(|n| n != WORLDS && !SHARED_FOLDERS.contains(&n.as_str()));
+    Ok(names)
 }
 
 /// Names of the folders in a folder, which doesn't have to exist.

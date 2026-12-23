@@ -12,6 +12,7 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 - **Settings:** RAM, window size and Java options for all packs or for one, with a suggestion that suits the pack and the PC. A pack can have its own name and Java, and one of 38 drawn landscapes or your own picture as its cover.
 - **Servers:** go straight back to a server you played on, with the pack you used.
 - **Share codes:** a code holds the mod list itself, so sharing needs no server or account. Settings and mods that aren't on Modrinth are left out.
+- **Whole modpacks:** update a pack to a newer version from Modrinth or a friend while your worlds, settings and own mods stay. Compare your mods with a friend's and match them in one go.
 - **Skins:** a skin library with a 3D preview and a built-in editor. Import a file or copy the skin a player wears. You add the skin in the official launcher, until Modwright has its own sign-in.
 
 Modwright is only a launcher. In-game features such as a HUD come from the mods you install.

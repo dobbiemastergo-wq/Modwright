@@ -46,10 +46,11 @@ pub use players::{Players, WornSkin};
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Change, Collected, Cover, Imported, LastRun, LogFile, LogKind, LogText,
-    Missing, Origin, PackList, PackSettingsPage, PlayTime, RecentServer, Risk, RunState,
-    Screenshot, Server, ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store, Suspect,
-    Switched, Unchecked, Update, UpdateReport, WorldBackup, WorldInfo,
+    AddOutcome, Applied, Basics, Change, ChangeKind, Collected, Cover, Imported, LastRun, LogFile,
+    LogKind, LogText, Missing, NewPack, NewerVersions, Origin, PackChange, PackList,
+    PackSettingsPage, PackVersion, PlayTime, RecentServer, Risk, RunState, Screenshot, Server,
+    ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store, Suspect, Switched, Unchecked,
+    Update, UpdateReport, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.

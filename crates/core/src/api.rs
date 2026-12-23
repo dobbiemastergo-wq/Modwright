@@ -1,4 +1,9 @@
-use std::{collections::HashMap, path::Path, time::Duration};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use futures_util::StreamExt;
 use reqwest::{StatusCode, Url};
@@ -142,6 +147,8 @@ impl Version {
 pub struct Api {
     pub(crate) http: reqwest::Client,
     pub(crate) endpoints: Endpoints,
+    /// Files that are already on this PC, by their SHA-512.
+    local: Arc<HashMap<String, PathBuf>>,
 }
 
 impl Api {
@@ -152,7 +159,19 @@ impl Api {
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(30))
             .build()?;
-        Ok(Self { http, endpoints })
+        Ok(Self {
+            http,
+            endpoints,
+            local: Arc::default(),
+        })
+    }
+
+    /// The same, but it copies these files instead of downloading them again.
+    pub(crate) fn with_local(&self, by_sha512: HashMap<String, PathBuf>) -> Self {
+        Self {
+            local: Arc::new(by_sha512),
+            ..self.clone()
+        }
     }
 
     /// Sends a request and waits for the whole answer.
@@ -411,6 +430,20 @@ impl Api {
         })
     }
 
+    /// Says whether it worked. If not, the file has to be downloaded after all.
+    async fn copy_local(&self, file: &PackFile, to: &Path) -> bool {
+        let wanted = file.sha512.to_lowercase();
+        let Some(from) = self.local.get(&wanted) else {
+            return false;
+        };
+        if tokio::fs::copy(from, to).await.is_err() {
+            return false;
+        }
+        let copy = to.to_owned();
+        let hash = tokio::task::spawn_blocking(move || hash_file(&copy)).await;
+        matches!(hash, Ok(Ok((_, sha512))) if sha512 == wanted)
+    }
+
     /// Downloads a file and refuses it unless its size and hash are as expected.
     pub async fn download(&self, file: &PackFile, to: &Path) -> Result<()> {
         if !self.may_download(&file.url) {
@@ -421,6 +454,9 @@ impl Api {
         }
         if let Some(parent) = to.parent() {
             tokio::fs::create_dir_all(parent).await?;
+        }
+        if self.copy_local(file, to).await {
+            return Ok(());
         }
         let mut attempt = 1;
         loop {

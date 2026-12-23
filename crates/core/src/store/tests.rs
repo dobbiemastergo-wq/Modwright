@@ -25,6 +25,7 @@ mod servers;
 mod settings;
 mod share;
 mod updates;
+mod whole;
 
 struct World {
     server: MockServer,

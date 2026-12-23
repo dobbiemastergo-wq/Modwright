@@ -74,6 +74,7 @@ export function useUpdates(props: {
     busy,
     run,
     backups,
+    refresh,
     goingBack,
     setGoingBack,
     toggle: (key: string) => {
