@@ -3,7 +3,7 @@ import { loaderNames, type Pack, type Step } from "./api";
 import { Cover } from "./Cover";
 import { Glyph } from "./icons";
 import { lastPack } from "./lastPack";
-import { PlayButton } from "./PackPage";
+import { PlayButton } from "./PlayButton";
 import { Progress } from "./ui";
 
 function describe(pack: Pack) {

@@ -68,6 +68,9 @@ export const createPack = (name: string, minecraft: string, loader: Loader) =>
   invoke<Pack>("create_pack", { name, minecraft, loader });
 export const deletePack = (id: string) => invoke<void>("delete_pack", { id });
 export const play = (id: string) => invoke<void>("play", { id });
+/** Ids of the packs whose game is running. */
+export const playing = () => invoke<string[]>("playing");
+export const stop = (id: string) => invoke<void>("stop", { id });
 export const searchMods = (
   text: string,
   pack: Pick<Pack, "minecraft" | "loader">,
