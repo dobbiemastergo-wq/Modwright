@@ -652,12 +652,13 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     const before = modsIn(id);
     await button("Make it faster").click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("checkbox", { name: "Sodium", exact: true }).waitFor();
+    // The shader already brought Sodium along.
+    await dialog.getByRole("checkbox", { name: "Lithium", exact: true }).waitFor();
     await page.screenshot({ path: join(screenshots, "faster.png") });
     assert.deepEqual(modsIn(id), before, "nothing is added before the player agrees");
     await dialog.getByRole("button", { name: /^Add \d+ selected$/ }).click();
     await page.getByText("You can undo it under Updates", { exact: false }).waitFor();
-    assert.ok(modsIn(id).some((name) => name.startsWith("sodium")), modsIn(id).join());
+    assert.ok(modsIn(id).some((name) => name.startsWith("lithium")), modsIn(id).join());
 
     const row = page.getByRole("listitem").filter({ hasText: "Before making it faster" });
     await row.getByRole("button").click();
