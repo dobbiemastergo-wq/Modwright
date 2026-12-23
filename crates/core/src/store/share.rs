@@ -11,6 +11,7 @@ use crate::{
     Api, Loader, Pack, PackFile, Progress, Result, Version,
     api::IDS_PER_REQUEST,
     content::hash_content,
+    kind::OFF,
     paths::safe_file_name,
     share_code::{self, Contents, Entry},
 };
@@ -21,6 +22,8 @@ pub struct ShareCode {
     /// Mods and other files that the code can't hold, because Modrinth doesn't
     /// have them.
     pub left_out: Vec<String>,
+    /// How many files aren't in the code because they are switched off.
+    pub off: usize,
 }
 
 /// What a code would install.
@@ -42,9 +45,14 @@ impl Store {
         let game = self.game_folder(id)?;
         // Looks at the files themselves, because players also add and replace mods
         // in the folder.
-        let hashed = tokio::task::spawn_blocking(move || hash_content(&game))
+        let mut hashed = tokio::task::spawn_blocking(move || hash_content(&game))
             .await
             .map_err(io::Error::from)??;
+        // Codes have no mark for files that are off, so a friend would get them
+        // switched on.
+        let all = hashed.len();
+        hashed.retain(|(path, _)| !path.ends_with(OFF));
+        let off = all - hashed.len();
         let hashes: Vec<String> = hashed.iter().map(|(_, hash)| hash.clone()).collect();
         let versions = if hashes.is_empty() {
             HashMap::new()
@@ -80,7 +88,7 @@ impl Store {
         let unseen = pack
             .files
             .iter()
-            .filter(|f| !seen.contains(f.path.as_str()));
+            .filter(|f| f.is_on() && !seen.contains(f.path.as_str()));
         left_out.extend(unseen.map(|f| f.title.clone()));
 
         let code = share_code::write(&Contents {
@@ -90,7 +98,11 @@ impl Store {
             loader_version: pack.loader_version,
             files,
         })?;
-        Ok(ShareCode { code, left_out })
+        Ok(ShareCode {
+            code,
+            left_out,
+            off,
+        })
     }
 
     /// Downloads the mods in a code into a new pack.

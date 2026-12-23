@@ -11,6 +11,7 @@ mod error;
 mod game;
 mod handoff;
 mod jar;
+mod kind;
 mod loaders;
 mod model;
 mod modpacks;
@@ -30,14 +31,15 @@ pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
 pub use game::{playing, stop};
 pub use handoff::{Launcher, open_launcher};
+pub use kind::Kind;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
 pub use players::{Players, WornSkin};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, Origin, PackList, Risk,
-    RunState, ShareCode, SharedPack, Snapshot, Source, Store, Suspect, Unchecked, Update,
-    UpdateReport,
+    RunState, ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store, Suspect, Switched,
+    Unchecked, Update, UpdateReport,
 };
 
 /// Called with (files finished, files in total) while downloads run.

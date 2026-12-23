@@ -8,6 +8,7 @@ use super::{MANIFEST, MANIFEST_TYPE, MOD_LIST, Manifest, ManifestFile, Minecraft
 use crate::{
     Api, Loader, Pack, Result,
     content::{CONTENT, hash_content, recognise},
+    kind::OFF,
     mrpack::write_zip,
     store::Missing,
 };
@@ -54,23 +55,30 @@ pub async fn export(
         list.push_str(&format!("<li><a href=\"{page}\">{name}</a></li>\n"));
     };
     for (path, _) in &hashed {
+        // The pack works the same without a file that is off, so that isn't worth
+        // telling. In the list it would be downloaded again as one that is on.
+        let is_on = !path.ends_with(OFF);
         let Some((file, version)) = known.iter().find(|(f, _)| f.path == *path) else {
             let listed = pack.files.iter().find(|f| f.path == *path);
-            left_out.push(listed.map_or(path.clone(), |f| f.title.clone()));
+            if is_on {
+                left_out.push(listed.map_or(path.clone(), |f| f.title.clone()));
+            }
             continue;
         };
         let licence = projects.get(&version.project_id);
         let licence = licence.and_then(|p| p.license.as_ref());
         if licence.is_some_and(|l| may_share(&l.id)) {
             allowed.insert(path.to_lowercase());
-        } else {
+        } else if is_on {
             left_out.push(file.title.clone());
         }
         // Modwright reads this again when it imports the pack.
-        item(
-            &format!("https://modrinth.com/version/{}", version.id),
-            &file.title,
-        );
+        if is_on {
+            item(
+                &format!("https://modrinth.com/version/{}", version.id),
+                &file.title,
+            );
+        }
     }
     let mut files = Vec::new();
     for m in missing {
@@ -117,7 +125,7 @@ fn may_go_in(path: &Path, allowed: &HashSet<String>) -> bool {
     let content = CONTENT
         .iter()
         .any(|(folder, _)| path.split('/').next() == Some(folder));
-    let bare = path.strip_suffix(".disabled").unwrap_or(&path);
+    let bare = path.strip_suffix(OFF).unwrap_or(&path);
     let packed = bare.ends_with(".jar") || bare.ends_with(".zip");
     allowed.contains(&path) || !(content && packed)
 }

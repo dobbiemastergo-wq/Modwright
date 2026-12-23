@@ -2,9 +2,9 @@
 
 use std::{collections::HashSet, fs, io, path::Path};
 
-use crate::{Api, Loader, PackFile, Result, Version, api::hash_file, jar};
+use crate::{Api, Loader, PackFile, Result, Version, api::hash_file, jar, kind::OFF};
 
-/// Where files from Modrinth can be, with the ending they have when switched on.
+/// Where files from Modrinth can be, with their ending.
 pub const CONTENT: [(&str, &str); 4] = [
     ("mods", "jar"),
     ("resourcepacks", "zip"),
@@ -12,7 +12,8 @@ pub const CONTENT: [(&str, &str); 4] = [
     ("datapacks", "zip"),
 ];
 
-/// Paths of a pack's mods and other content, each with its SHA-512.
+/// Paths of a pack's mods and other content, each with its SHA-512. That
+/// includes files that are switched off.
 pub fn hash_content(game: &Path) -> Result<Vec<(String, String)>> {
     let mut found = Vec::new();
     for (folder, ending) in CONTENT {
@@ -23,11 +24,12 @@ pub fn hash_content(game: &Path) -> Result<Vec<(String, String)>> {
         };
         for entry in entries {
             let path = entry?.path();
-            let on = path
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let bare = Path::new(name.strip_suffix(OFF).unwrap_or(&name));
+            let fits = bare
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case(ending));
-            if let (true, true, Some(name)) = (on, path.is_file(), path.file_name()) {
-                let name = name.to_string_lossy();
+            if fits && path.is_file() {
                 found.push((format!("{folder}/{name}"), hash_file(&path)?.1));
             }
         }

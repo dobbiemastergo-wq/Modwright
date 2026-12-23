@@ -146,7 +146,7 @@ fn tail(log: &str) -> String {
 fn suspects(pack: &Pack, game: &Path, clues: &[Clue], backup: &Snapshot) -> Result<Vec<Suspect>> {
     let wanted = classes(clues);
     let mut found: Vec<(usize, Suspect)> = Vec::new();
-    for file in pack.files.iter().filter(|f| f.path.starts_with("mods/")) {
+    for file in pack.files.iter().filter(|f| f.is_active_mod()) {
         let path = game.join(safe_relative(&file.path)?);
         let mods = jar::read(&path, pack.loader).unwrap_or_default();
         let classes = jar::find_classes(&path, &wanted).unwrap_or_default();

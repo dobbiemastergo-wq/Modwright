@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app_update;
+mod content;
 mod modpacks;
 mod pack_files;
 mod share;
@@ -9,8 +10,7 @@ mod skins;
 mod updates;
 
 use modwright_core::{
-    AddOutcome, Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, SearchPage, Store,
-    open_launcher,
+    Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
 };
 use serde::Serialize;
 use skins::Skins;
@@ -79,30 +79,6 @@ async fn play(app: App<'_>, id: String) -> Result<()> {
 }
 
 #[tauri::command]
-async fn search_mods(
-    app: App<'_>,
-    text: String,
-    minecraft: String,
-    loader: Loader,
-    offset: u32,
-) -> Result<SearchPage> {
-    app.api.search_mods(&text, &minecraft, loader, offset).await
-}
-
-#[tauri::command]
-async fn add_mod(
-    app: App<'_>,
-    id: String,
-    project: String,
-    progress: Channel<Step>,
-) -> Result<AddOutcome> {
-    let store = app.store.lock().await;
-    store
-        .add_mod(&app.api, &id, &project, &reporter(progress))
-        .await
-}
-
-#[tauri::command]
 async fn remove_file(app: App<'_>, id: String, path: String) -> Result<Pack> {
     app.store.lock().await.remove_file(&id, &path)
 }
@@ -148,9 +124,11 @@ fn main() {
             play,
             playing,
             stop,
-            search_mods,
-            add_mod,
             remove_file,
+            content::search_content,
+            content::add_content,
+            content::shader_mod,
+            content::switch_files,
             pack_files::import_pack,
             pack_files::export_pack,
             pack_files::missing_files,
