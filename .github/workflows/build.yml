@@ -42,3 +42,12 @@ jobs:
           name: Modwright-installer
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
+      - name: Install the app and use it like a new player
+        run: node --test tests/windows/first-pack.test.mjs
+        timeout-minutes: 8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Test-screenshots
+          path: test-screenshots
+          if-no-files-found: ignore

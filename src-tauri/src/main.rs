@@ -99,6 +99,17 @@ async fn remove_file(app: App<'_>, id: String, path: String) -> Result<Pack> {
     app.store.lock().await.remove_file(&id, &path)
 }
 
+/// Ids of the packs whose game is running.
+#[tauri::command(async)]
+fn playing() -> Vec<String> {
+    modwright_core::playing()
+}
+
+#[tauri::command]
+async fn stop(id: String) -> Result<()> {
+    modwright_core::stop(&id).await
+}
+
 /// Returns nothing when the player closes the file picker.
 #[tauri::command]
 async fn import_pack(
@@ -167,6 +178,8 @@ fn main() {
             create_pack,
             delete_pack,
             play,
+            playing,
+            stop,
             search_mods,
             add_mod,
             remove_file,
