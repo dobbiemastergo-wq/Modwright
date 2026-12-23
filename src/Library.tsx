@@ -2,7 +2,7 @@ import type { Notice } from "./App";
 import { loaderNames, type Pack } from "./api";
 import { kindOf } from "./contentApi";
 import { Cover } from "./Cover";
-import { NewPacks } from "./downloads/Downloads";
+import { NewPacks } from "./downloads/DownloadList";
 import { Landscape } from "./covers/Landscape";
 import { looks } from "./covers/looks";
 import { Glyph } from "./icons";

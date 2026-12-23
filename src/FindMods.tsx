@@ -4,7 +4,7 @@ import * as api from "./api";
 import "./content.css";
 import * as content from "./contentApi";
 import { Glyph } from "./icons";
-import { JobProgress } from "./downloads/Downloads";
+import { JobProgress } from "./downloads/DownloadList";
 import type { Viewing } from "./modPage/ModPage";
 import { OpenPage } from "./modPage/OpenPage";
 import { Icon } from "./ui";

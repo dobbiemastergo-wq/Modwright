@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import * as api from "./api";
 import { AppUpdate } from "./AppUpdate";
 import { CreatePack } from "./CreatePack";
-import { Downloads } from "./downloads/Downloads";
+import { Downloads } from "./downloads/DownloadList";
 import { downloads } from "./downloads/downloads";
 import { isActive } from "./downloads/queue";
 import { FindPacks } from "./FindPacks";
