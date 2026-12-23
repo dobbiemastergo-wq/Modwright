@@ -136,7 +136,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Remove Mod Menu").click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
     await button("Add Mod Menu").waitFor();
-    assert.deepEqual(modsIn(id), before.filter((name) => !name.startsWith("modmenu")));
+    // The mods that were only there for it are gone too.
+    assert.deepEqual(modsIn(id), []);
 
     // Adding a mod must not move the list, not even for a moment.
     await page.evaluate(() => {
@@ -590,6 +591,57 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     const clipboard = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"]);
     assert.match(clipboard.toString(), /Users\\\(user\)\\Packyard/);
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  });
+
+  await t.test("try a mod, play with it, and undo it", async () => {
+    const title = "Roughly Enough Items (REI)";
+    const folder = join(packs, id);
+    const files = () => JSON.parse(readFileSync(join(folder, "pack.json"), "utf8")).files;
+    const log = join(folder, "files", "logs", "latest.log");
+    const [filesBefore, modsBefore, logBefore] = [files(), modsIn(id), readFileSync(log)];
+
+    await button("Add more").click();
+    await page.getByRole("searchbox").fill("Roughly Enough Items");
+    await button(`Try ${title}`).click();
+    await button(`Undo ${title}`).waitFor();
+    await page.getByText("On trial. Play to see if you like it.").waitFor();
+    const added = files().filter((f) => !filesBefore.some((old) => old.path === f.path));
+    assert.ok(added.length > 1, "it brought other mods along");
+    assert.equal(modsIn(id).length, modsBefore.length + added.length);
+    await page.screenshot({ path: join(screenshots, "trial.png") });
+
+    game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", join(folder, "files")]);
+    const closed = new Promise((resolve) => game.once("exit", resolve));
+    await page.getByText("Playing", { exact: true }).waitFor();
+    // The app looks again when the player comes back to it.
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByText("On trial. You're playing with it now.").waitFor();
+    // The stand-in game doesn't write these itself.
+    writeFileSync(log, "[11:00:00] [Render thread/INFO]: Sound engine started\n");
+    writeFileSync(join(folder, "files", "saves", "Home", "level.dat"), "not a real one");
+    await sleep(3000); // Its window opens a moment after the program starts.
+    await button("Stop").click();
+    await closed;
+
+    const question = page.getByRole("dialog", { name: `Keep ${title}?` });
+    await question.waitFor();
+    await page.screenshot({ path: join(screenshots, "keep-or-undo.png") });
+    await question.getByRole("button", { name: "Undo" }).click();
+    const undo = page.getByRole("dialog", { name: `Undo ${title}?` });
+    await undo.getByText("You played Home with it", { exact: false }).waitFor();
+    await undo.getByRole("checkbox", { name: /^Back up this world first/ }).check();
+    await page.screenshot({ path: join(screenshots, "undo-trial.png") });
+    await undo.getByRole("button", { name: "Undo" }).click();
+    await page.getByText("Home backed up.", { exact: false }).waitFor();
+
+    assert.deepEqual(files(), filesBefore);
+    assert.deepEqual(modsIn(id), modsBefore);
+    assert.equal(await button(`Undo ${title}`).count(), 0);
+    const backups = readdirSync(join(folder, "world-backups")).map((name) =>
+      readFileSync(join(folder, "world-backups", name, "backup.json"), "utf8"),
+    );
+    assert.ok(backups.some((text) => text.includes(`Before removing ${title}`)), backups.join());
+    writeFileSync(log, logBefore);
   });
 
   await t.test("update an old mod, see a crash, and undo it", async () => {
