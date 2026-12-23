@@ -28,6 +28,7 @@ mod server_pack;
 mod servers;
 mod settings;
 mod share;
+mod trying;
 mod updates;
 mod whole;
 

@@ -13,6 +13,7 @@ mod servers;
 mod settings;
 mod share;
 mod skins;
+mod trying;
 mod updates;
 mod whole;
 
@@ -95,11 +96,6 @@ async fn play(app: App<'_>, id: String) -> Result<()> {
     open_launcher()
 }
 
-#[tauri::command]
-async fn remove_file(app: App<'_>, id: String, path: String) -> Result<Pack> {
-    app.store.lock().await.remove_file(&id, &path)
-}
-
 /// Whether the official launcher is in the way of playing, and may be closed.
 #[tauri::command(async)]
 fn can_close_launcher() -> bool {
@@ -164,7 +160,6 @@ fn main() {
             close_launcher,
             playing,
             stop,
-            remove_file,
             content::search_content,
             content::add_content,
             content::shader_mod,
@@ -234,6 +229,11 @@ fn main() {
             share::install_shared,
             faster::faster_mods,
             faster::add_faster_mods,
+            trying::try_mod,
+            trying::list_trials,
+            trying::keep_mod,
+            trying::check_removal,
+            trying::remove_files,
             whole::newer_versions,
             whole::check_whole,
             whole::compare_pack,

@@ -5,6 +5,7 @@ import "./content.css";
 import * as content from "./contentApi";
 import { Glyph } from "./icons";
 import { ShaderQuestion } from "./ShaderQuestion";
+import { tryMod } from "./trying/api";
 import { Icon, RowProgress } from "./ui";
 
 const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -104,16 +105,18 @@ function Results(props: Props & { kind: content.Kind }) {
     }
   }
 
-  async function add(hit: api.SearchHit, withShaderMod: boolean) {
+  async function add(hit: api.SearchHit, withShaderMod: boolean, onTrial = false) {
     setQuestion(null);
     setAdding({ id: hit.project_id, step: null });
     try {
-      const result = await content.addContent(id, kind, hit.project_id, withShaderMod, (step) =>
-        setAdding((now) => now && { ...now, step }),
-      );
+      const onStep = (step: api.Step) => setAdding((now) => now && { ...now, step });
+      const result = onTrial
+        ? await tryMod(id, hit.project_id, onStep)
+        : await content.addContent(id, kind, hit.project_id, withShaderMod, onStep);
       props.onChange(result.pack);
       const also = result.also_added.length ? `, with ${result.also_added.join(" and ")}` : "";
       const text = [`Added ${hit.title}${also}.`, ...result.notes, inGame[kind]];
+      if (onTrial) text.push("Play the pack, then choose if you keep it.");
       props.onNotice({ text: text.filter(Boolean).join(" ") });
     } catch (error) {
       onError(error);
@@ -177,14 +180,26 @@ function Results(props: Props & { kind: content.Kind }) {
                   Remove
                 </button>
               ) : (
-                <button
-                  className="primary"
-                  aria-label={`Add ${hit.title}`}
-                  disabled={adding !== null}
-                  onClick={() => void start(hit)}
-                >
-                  {busy ? "Adding…" : "Add"}
-                </button>
+                <>
+                  {kind === "mod" && (
+                    <button
+                      className="try"
+                      aria-label={`Try ${hit.title}`}
+                      disabled={adding !== null}
+                      onClick={() => void add(hit, false, true)}
+                    >
+                      Try
+                    </button>
+                  )}
+                  <button
+                    className="primary"
+                    aria-label={`Add ${hit.title}`}
+                    disabled={adding !== null}
+                    onClick={() => void start(hit)}
+                  >
+                    {busy ? "Adding…" : "Add"}
+                  </button>
+                </>
               )}
             </li>
           );
