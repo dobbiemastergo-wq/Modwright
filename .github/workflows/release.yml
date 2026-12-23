@@ -42,9 +42,9 @@ jobs:
           [ "$GITHUB_REF_NAME" = "$BRANCH" ] || fail "Run this on $BRANCH."
           [ "$HAS_KEY" = true ] || fail "The TAURI_SIGNING_PRIVATE_KEY secret is missing. See RELEASING.md."
           [ -n "$key" ] || fail "The public key in src-tauri/tauri.conf.json is missing. See RELEASING.md."
-          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
-          if grep -qxF "v$version" <<< "$releases"; then
-            fail "Version $version already has a release or a draft. Raise the version in Cargo.toml, or delete the draft."
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft | not).tag_name')
+          if grep -qxF "v$version" <<< "$published"; then
+            fail "Version $version is already published. Raise the version in Cargo.toml."
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "PUBLIC_KEY=$key" >> "$GITHUB_ENV"
@@ -53,8 +53,10 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       - run: node scripts/latest-json.mjs "$VERSION" "$PUBLIC_KEY" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION"
-      - name: Make the draft release
+      - name: Make the draft release, in place of an older draft of this version
         run: |
+          drafts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == \"v$VERSION\").id")
+          for id in $drafts; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
           cd target/release/bundle/nsis
           gh release create "v$VERSION" "Modwright_${VERSION}_x64-setup.exe" latest.json \
             --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Modwright $VERSION" --notes "$NOTES"
