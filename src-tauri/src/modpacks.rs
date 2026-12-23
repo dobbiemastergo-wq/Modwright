@@ -22,15 +22,10 @@ pub async fn install_modpack(
     minecraft: Option<String>,
     progress: Channel<Step>,
 ) -> Result<Pack> {
-    let store = app.store.lock().await;
-    store
-        .install_modpack(
-            &app.api,
-            &project,
-            minecraft.as_deref(),
-            &reporter(progress),
-        )
-        .await
+    let store = app.store.lock().await.clone();
+    let report = reporter(progress.clone());
+    let work = store.install_modpack(&app.api, &project, minecraft.as_deref(), &report);
+    app.downloads.run(&progress, work).await
 }
 
 /// The packs in the Modrinth App, if it is on this PC.
@@ -48,10 +43,10 @@ pub async fn bring_over(
 ) -> Result<Pack> {
     let source = modrinth_app(&handle)
         .ok_or_else(|| modwright_core::Error::msg("Couldn't find the Modrinth App on this PC"))?;
-    let store = app.store.lock().await;
-    store
-        .bring_over(&app.api, &source, &folder, &reporter(progress))
-        .await
+    let store = app.store.lock().await.clone();
+    let report = reporter(progress.clone());
+    let work = store.bring_over(&app.api, &source, &folder, &report);
+    app.downloads.run(&progress, work).await
 }
 
 fn modrinth_app(handle: &AppHandle) -> Option<ModrinthApp> {

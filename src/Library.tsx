@@ -1,14 +1,14 @@
 import type { Notice } from "./App";
-import { loaderNames, type Pack, type Step } from "./api";
+import { loaderNames, type Pack } from "./api";
 import { kindOf } from "./contentApi";
 import { Cover } from "./Cover";
+import { NewPacks } from "./downloads/Downloads";
 import { Landscape } from "./covers/Landscape";
 import { looks } from "./covers/looks";
 import { Glyph } from "./icons";
 import { lastPack } from "./lastPack";
 import { PlayButton } from "./PlayButton";
 import { JumpBackIn } from "./servers/Servers";
-import { Progress } from "./ui";
 
 function describe(pack: Pack) {
   const count = pack.files.filter((f) => kindOf(f) === "mod").length;
@@ -18,7 +18,6 @@ function describe(pack: Pack) {
 
 export function Library(props: {
   packs: Pack[];
-  importing: { step: Step | null } | null;
   onOpen: (id: string) => void;
   onCreate: () => void;
   onImport: () => void;
@@ -34,7 +33,7 @@ export function Library(props: {
 
   const buttons = (
     <div className="buttons">
-      <button onClick={props.onImport} disabled={props.importing !== null}>
+      <button onClick={props.onImport}>
         <Glyph name="import" />
         Import a pack
       </button>
@@ -52,14 +51,11 @@ export function Library(props: {
       </button>
     </div>
   );
-  const progress = props.importing && (
-    <Progress label="Importing the pack" step={props.importing.step} />
-  );
 
   if (!featured) {
     return (
       <>
-        {progress}
+        <NewPacks />
         <section className="feature">
           <Landscape look={looks[0]} seed="first pack" />
           <div className="feature-body">
@@ -96,7 +92,7 @@ export function Library(props: {
         <h2>{others.length ? "Your other packs" : "Add another pack"}</h2>
         {buttons}
       </div>
-      {progress}
+      <NewPacks />
       <div className="grid">
         {others.map((pack) => (
           <button key={pack.id} className="card" onClick={() => props.onOpen(pack.id)}>

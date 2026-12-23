@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
+import { downloads, useJobs } from "./downloads/downloads";
+import { changing, type Task } from "./downloads/queue";
 import { Glyph } from "./icons";
 import { Dialog } from "./ui";
 
@@ -28,6 +30,21 @@ function usePlaying(id: string) {
   return [playing, setPlaying] as const;
 }
 
+const playKey = (id: string) => `play ${id}`;
+
+/**
+ * Most of the time this takes a moment. The first time with a mod loader can take
+ * minutes, and then it's in the download list.
+ */
+export function prepareToPlay<T>(pack: api.Pack, task: Pick<Task<T>, "work" | "done">) {
+  return downloads.run({
+    label: `Setting up ${api.loaderNames[pack.loader]} for ${pack.name}`,
+    key: playKey(pack.id),
+    hide: "at first",
+    ...task,
+  });
+}
+
 /** Hands the pack to the official launcher, and shows when its game is running. */
 export function PlayButton(props: {
   pack: api.Pack;
@@ -38,6 +55,14 @@ export function PlayButton(props: {
   const [playing, setPlaying] = usePlaying(pack.id);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  const jobs = useJobs();
+  const change = changing(jobs, pack.id);
+  const preparing = jobs.find((job) => job.task.key === playKey(pack.id));
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => void (shown.current = false);
+  }, []);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -53,16 +78,23 @@ export function PlayButton(props: {
   const play = (closeLauncher: boolean) =>
     run(async () => {
       setAsking(false);
+      // The game would start with half of a change, or keep it from finishing.
+      await downloads.until(() => !changing(downloads.jobs, pack.id));
+      // Someone who went elsewhere doesn't expect a game anymore.
+      if (!shown.current) return;
       if (closeLauncher) {
         await api.closeLauncher();
       } else if (await api.canCloseLauncher()) {
         setAsking(true);
         return;
       }
-      await api.play(pack.id);
-      props.onNotice({
-        text: `The Minecraft Launcher is opening with ${pack.name} selected. Just press Play there.`,
-        stay: true,
+      prepareToPlay(pack, {
+        work: (onStep) => api.play(pack.id, onStep),
+        done: () =>
+          props.onNotice({
+            text: `The Minecraft Launcher is opening with ${pack.name} selected. Just press Play there.`,
+            stay: true,
+          }),
       });
     });
   const stop = () =>
@@ -84,11 +116,20 @@ export function PlayButton(props: {
       </>
     );
   }
+  let text = "Play";
+  if (busy && change) text = "Starts after download…";
+  else if (preparing && !preparing.hidden) text = `Setting up ${api.loaderNames[pack.loader]}…`;
+  else if (busy || preparing) text = "Getting ready…";
   return (
     <>
-      <button className="primary big" disabled={busy} onClick={() => void play(false)}>
+      <button
+        className="primary big"
+        disabled={busy || preparing !== undefined}
+        title={busy ? change?.task.label : undefined}
+        onClick={() => void play(false)}
+      >
         <Glyph name="play" />
-        {busy ? "Getting ready…" : "Play"}
+        {text}
       </button>
       {asking && (
         <Dialog title="Close the Minecraft Launcher?" onClose={() => setAsking(false)}>

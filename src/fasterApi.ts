@@ -19,5 +19,5 @@ export interface Faster {
 export const fasterMods = (id: string, onStep: (step: Step) => void) =>
   invoke<Faster>("faster_mods", { id, progress: reporting(onStep) });
 /** Makes a backup and adds some of the mods that were just suggested. */
-export const addFasterMods = (id: string, keys: string[]) =>
-  invoke<{ pack: Pack }>("add_faster_mods", { id, keys });
+export const addFasterMods = (id: string, keys: string[], onStep: (step: Step) => void) =>
+  invoke<{ pack: Pack }>("add_faster_mods", { id, keys, progress: reporting(onStep) });

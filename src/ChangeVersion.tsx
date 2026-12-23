@@ -1,7 +1,8 @@
-import { type FormEvent, useEffect, useState } from "react";
-import type { Notice } from "./App";
-import { type Loader, loaderNames, minecraftVersions, type Pack, type Step } from "./api";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import type { ExpectPack, Notice } from "./App";
+import { type Loader, loaderNames, minecraftVersions, type Pack } from "./api";
 import { loaderChoices } from "./CreatePack";
+import { downloads, useJob, waitingFor } from "./downloads/downloads";
 import * as api from "./moveApi";
 import { Dialog, Icon, Progress, Status } from "./ui";
 import "./changeVersion.css";
@@ -9,10 +10,13 @@ import "./changeVersion.css";
 const mods = (n: number) => (n === 1 ? "1 mod" : `${n} mods`);
 const name = (target: api.Target) => `${loaderNames[target.loader]} ${target.minecraft}`;
 
+const KEY = "change version";
+const CHECKING = "Checking the mods";
+
 interface Props {
   pack: Pack;
   onChange: (pack: Pack) => void;
-  onAdded: (pack: Pack, text: string) => void;
+  expectPack: ExpectPack;
   onNotice: (notice: Notice) => void;
 }
 
@@ -35,9 +39,7 @@ function ChangeDialog(props: Props & { onClose: () => void }) {
   const [minecraft, setMinecraft] = useState(pack.minecraft);
   const [loader, setLoader] = useState<Loader>(pack.loader);
   const [report, setReport] = useState<api.MoveReport | null>(null);
-  const [busy, setBusy] = useState<{ label: string; step: Step | null } | null>(null);
-  /** A copy or change can't be stopped halfway, so the window stays open. */
-  const [changing, setChanging] = useState(false);
+  const job = useJob(KEY, pack.id);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -47,67 +49,70 @@ function ChangeDialog(props: Props & { onClose: () => void }) {
     );
   }, [pack.minecraft]);
 
-  async function work(label: string, job: (onStep: (step: Step) => void) => Promise<void>) {
-    setBusy({ label, step: null });
-    setError("");
-    try {
-      await job((step) => setBusy({ label, step }));
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(null);
-      setChanging(false);
-    }
-  }
+  // The answer is only of use in this window.
+  const checking = useRef(0);
+  useEffect(() => () => downloads.cancel(checking.current), []);
 
   function check(event: FormEvent) {
     event.preventDefault();
-    void work("Checking the mods", async (onStep) => {
-      setReport(await api.checkMove(pack.id, { minecraft, loader }, onStep));
+    setError("");
+    checking.current = downloads.run({
+      label: CHECKING,
+      pack,
+      check: true,
+      hide: "after",
+      key: KEY,
+      work: (onStep) => api.checkMove(pack.id, { minecraft, loader }, onStep),
+      done: setReport,
+      failed: (e) => setError(String(e)),
     });
   }
 
   function change(target: api.Target) {
-    setChanging(true);
-    void work("Backing up and changing the pack", async () => {
-      const moved = await api.movePack(pack.id, target);
-      props.onChange(moved.pack);
-      props.onNotice({
-        text: `${pack.name} is now on ${name(target)}. You can undo it under Updates.`,
-        stay: true,
-      });
-      onClose();
+    downloads.run({
+      label: `Changing to ${name(target)}`,
+      pack,
+      work: (onStep) => api.movePack(pack.id, target, onStep),
+      done: (moved) => {
+        props.onChange(moved.pack);
+        props.onNotice({
+          text: `${pack.name} is now on ${name(target)}. You can undo it under Updates.`,
+          stay: true,
+        });
+      },
     });
+    onClose();
   }
 
   function copy(target: api.Target, title: string, worlds: boolean) {
-    setChanging(true);
-    void work("Making the copy", async (onStep) => {
-      const made = await api.moveCopy(pack.id, target, title, worlds, onStep);
-      onClose();
-      props.onAdded(made, `${made.name} was made. ${pack.name} is still the same.`);
+    const arrived = props.expectPack();
+    downloads.run({
+      label: `Making ${title}`,
+      pack,
+      work: (onStep) => api.moveCopy(pack.id, target, title, worlds, onStep),
+      done: (made) =>
+        arrived(made, { text: `${made.name} was made. ${pack.name} is still the same.` }),
     });
+    onClose();
   }
 
   const same = minecraft === pack.minecraft && loader === pack.loader;
   return (
     <Dialog
       title={report ? `${pack.name} on ${name(report)}` : "Change version"}
-      onClose={() => changing || onClose()}
+      onClose={onClose}
     >
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {busy ? (
+      {job ? (
         <>
-          <Progress label={busy.label} step={busy.step} />
-          {!changing && (
-            <div className="buttons">
-              <button onClick={onClose}>Cancel</button>
-            </div>
-          )}
+          <Progress label={waitingFor(job) ?? CHECKING} step={job.step} />
+          <div className="buttons">
+            <button onClick={onClose}>Cancel</button>
+          </div>
         </>
       ) : report ? (
         <Report

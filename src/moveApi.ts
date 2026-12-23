@@ -30,8 +30,8 @@ export interface Target {
 export const checkMove = (id: string, { minecraft, loader }: Target, onStep: (step: Step) => void) =>
   invoke<MoveReport>("check_move", { id, minecraft, loader, progress: reporting(onStep) });
 /** Changes the pack itself, in the way the last check found. */
-export const movePack = (id: string, { minecraft, loader }: Target) =>
-  invoke<{ pack: Pack }>("move_pack", { id, minecraft, loader });
+export const movePack = (id: string, { minecraft, loader }: Target, onStep: (step: Step) => void) =>
+  invoke<{ pack: Pack }>("move_pack", { id, minecraft, loader, progress: reporting(onStep) });
 /** Makes a new pack in the way the last check found. */
 export const moveCopy = (
   id: string,

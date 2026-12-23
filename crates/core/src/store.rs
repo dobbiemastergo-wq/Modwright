@@ -7,12 +7,15 @@ use futures_util::{StreamExt, TryStreamExt, stream};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::{Api, Error, Loader, Pack, PackFile, Progress, Result, paths::safe_relative};
+use crate::{
+    Api, Error, Loader, Pack, PackFile, Progress, Result, halt::WorkFolder, paths::safe_relative,
+};
 
 mod adding;
 mod backups;
 mod bring_over;
 mod choosing;
+mod claims;
 mod exporting;
 mod importing;
 mod last_run;
@@ -31,9 +34,10 @@ mod updates;
 mod whole;
 mod worlds;
 
-pub use adding::{AddOutcome, ShaderMod};
+pub use adding::{AddOutcome, Adding, ShaderMod};
 pub use backups::{Change, Snapshot};
 pub(crate) use bring_over::LEFT_BEHIND;
+pub use claims::Claimed;
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
 pub use logs::{LogFile, LogKind, LogText};
@@ -60,10 +64,14 @@ const TEMP_PREFIX: &str = ".tmp-";
 /// The folder that holds every pack:
 /// `<root>/<pack id>/pack.json` plus the game folder `<root>/<pack id>/files`.
 ///
-/// Calls that change a pack must not overlap; the app runs them one at a time.
+/// Calls that change a pack must not overlap. The app runs them one at a time, and
+/// uses [`Store::claim`] for the ones that take long.
 #[derive(Clone)]
 pub struct Store {
     root: PathBuf,
+    claims: claims::Claims,
+    /// The pack this copy has claimed, if any.
+    held: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -87,7 +95,11 @@ impl Store {
                 let _ = backups::recover(&entry.path());
             }
         }
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            claims: claims::Claims::default(),
+            held: None,
+        })
     }
 
     pub fn list(&self) -> Result<PackList> {
@@ -183,27 +195,10 @@ impl Store {
         folder.is_dir().then_some(folder).ok_or_else(missing)
     }
 
-    fn temp(&self) -> Result<Temp> {
+    /// A work folder that is deleted unless it is turned into a pack.
+    fn temp(&self) -> Result<WorkFolder> {
         let path = self.root.join(format!("{TEMP_PREFIX}{}", Uuid::new_v4()));
-        fs::create_dir(&path)?;
-        Ok(Temp { path })
-    }
-}
-
-/// A work folder that is deleted unless it is turned into the real thing.
-struct Temp {
-    path: PathBuf,
-}
-
-impl Temp {
-    fn keep_as(self, target: &Path) -> Result<()> {
-        Ok(fs::rename(&self.path, target)?)
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
+        WorkFolder::new(path)
     }
 }
 

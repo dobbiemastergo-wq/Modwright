@@ -112,7 +112,7 @@ impl Store {
         if name.chars().count() > MAX_NAME {
             return Err(Error::msg("That name is too long"));
         }
-        let folder = self.folder(id)?;
+        let folder = self.free(id)?;
         let mut pack = read_pack(&folder)?;
         pack.name = name.to_owned();
         write_pack(&folder, &pack)?;

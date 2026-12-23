@@ -65,7 +65,7 @@ impl Store {
 
     /// Chooses whether the update check leaves a file alone.
     pub fn pin(&self, id: &str, path: &str, pinned: bool) -> Result<Pack> {
-        let folder = self.folder(id)?;
+        let folder = self.free(id)?;
         let mut pack = read_pack(&folder)?;
         let file = pack.files.iter_mut().find(|f| f.path == path);
         file.ok_or_else(|| Error::msg("That file isn't in this pack"))?

@@ -1,6 +1,8 @@
 //! Updating a whole modpack, and matching a pack with a friend's.
 
-use modwright_core::{NewPack, NewerVersions, Result, WholeApplied, WholeChoices, WholeReport};
+use modwright_core::{
+    NewPack, NewerVersions, Result, Store, WholeApplied, WholeChoices, WholeReport,
+};
 use serde::Deserialize;
 use tauri::{AppHandle, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
@@ -21,7 +23,7 @@ pub async fn newer_versions(app: App<'_>, id: String) -> Result<Option<NewerVers
     store.newer_versions(&app.api, &id).await
 }
 
-/// Only reads the pack, so it doesn't keep the store locked while it downloads.
+/// Changes nothing in the pack.
 /// Returns nothing when the player closes the file picker.
 #[tauri::command]
 pub async fn check_whole(
@@ -43,10 +45,9 @@ pub async fn check_whole(
         }
     };
     let store = app.store.lock().await.clone();
-    let report = store
-        .check_whole(&app.api, &id, new, &reporter(progress))
-        .await?;
-    Ok(Some(report))
+    let report = reporter(progress.clone());
+    let work = store.check_whole(&app.api, &id, new, &report);
+    app.downloads.run(&progress, work).await.map(Some)
 }
 
 #[tauri::command]
@@ -57,12 +58,19 @@ pub async fn compare_pack(
     progress: Channel<Step>,
 ) -> Result<WholeReport> {
     let store = app.store.lock().await.clone();
-    store
-        .compare(&app.api, &id, &code, &reporter(progress))
-        .await
+    let report = reporter(progress.clone());
+    let work = store.compare(&app.api, &id, &code, &report);
+    app.downloads.run(&progress, work).await
 }
 
 #[tauri::command]
-pub async fn apply_whole(app: App<'_>, id: String, choices: WholeChoices) -> Result<WholeApplied> {
-    app.store.lock().await.apply_whole(&id, choices)
+pub async fn apply_whole(
+    app: App<'_>,
+    id: String,
+    choices: WholeChoices,
+    progress: Channel<Step>,
+) -> Result<WholeApplied> {
+    let store = app.store.lock().await.claim(&id)?;
+    let work = move |store: &Store| store.apply_whole(&id, choices);
+    app.downloads.change(&progress, store, work).await
 }

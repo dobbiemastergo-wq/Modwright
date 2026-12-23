@@ -17,6 +17,7 @@ use crate::{Endpoints, Kind, Launcher, Wanted};
 mod adding;
 mod bring_over;
 mod choosing;
+mod downloads;
 mod exporting;
 mod faster;
 mod history;

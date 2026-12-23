@@ -1,42 +1,54 @@
 import { useEffect, useState } from "react";
 import * as api from "./api";
 import "./findPacks.css";
+import type { ExpectPack } from "./App";
+import { downloads, useJobs } from "./downloads/downloads";
+import { isActive } from "./downloads/queue";
 import { Glyph } from "./icons";
 import * as packsApi from "./packsApi";
-import { Icon, RowProgress } from "./ui";
+import { JobProgress } from "./downloads/Downloads";
+import { Icon } from "./ui";
 
 const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
-/** Runs one thing at a time that ends in a new pack. */
-type Run = (label: string, key: string, work: Work) => void;
-type Busy = { label: string; key: string; step: api.Step | null } | null;
-type Work = (onStep: (step: api.Step) => void) => Promise<api.Pack>;
+/** Starts something that ends in a new pack. */
+type Run = (task: {
+  label: string;
+  key: string;
+  icon?: string | null;
+  work: (onStep: (step: api.Step) => void) => Promise<api.Pack>;
+}) => void;
+
+/** The unfinished install with this key. */
+function useInstalls() {
+  const jobs = useJobs().filter((job) => isActive(job) && !job.task.pack);
+  return (key: string) => jobs.find((job) => job.task.key === key);
+}
 
 export function FindPacks(props: {
   onBack: () => void;
-  onAdded: (pack: api.Pack, text: string) => Promise<void>;
+  expectPack: ExpectPack;
   onError: (error: unknown) => void;
 }) {
   const { onError } = props;
   const [tab, setTab] = useState<"modrinth" | "app">("modrinth");
   const [appPacks, setAppPacks] = useState<packsApi.AppPack[]>([]);
-  const [busy, setBusy] = useState<Busy>(null);
 
   useEffect(() => {
     packsApi.modrinthAppPacks().then(setAppPacks, onError);
   }, [onError]);
 
-  const run: Run = (label, key, work) => {
-    setBusy({ label, key, step: null });
-    work((step) => setBusy((now) => now && { ...now, step }))
-      .then((pack) => props.onAdded(pack, `${pack.name} was added to your packs`))
-      .catch(onError)
-      .finally(() => setBusy(null));
+  const run: Run = (task) => {
+    const arrived = props.expectPack();
+    downloads.run({
+      ...task,
+      done: (pack) => arrived(pack, { text: `${pack.name} was added to your packs` }),
+    });
   };
 
   return (
     <>
-      <button className="quiet back" onClick={props.onBack} disabled={busy !== null}>
+      <button className="quiet back" onClick={props.onBack}>
         <Glyph name="back" />
         Your packs
       </button>
@@ -53,18 +65,15 @@ export function FindPacks(props: {
       </div>
       {/* Kept while the other tab shows, so the search is still there after a look around. */}
       <div hidden={tab !== "modrinth"}>
-        <OnModrinth busy={busy} run={run} onError={onError} />
+        <OnModrinth run={run} onError={onError} />
       </div>
-      {tab === "app" && <FromApp packs={appPacks} busy={busy} run={run} />}
+      {tab === "app" && <FromApp packs={appPacks} run={run} />}
     </>
   );
 }
 
-function OnModrinth(props: {
-  busy: Busy;
-  run: Run;
-  onError: (error: unknown) => void;
-}) {
+function OnModrinth(props: { run: Run; onError: (error: unknown) => void }) {
+  const installing = useInstalls();
   const { onError } = props;
   const [text, setText] = useState("");
   const [versions, setVersions] = useState<string[]>([]);
@@ -137,34 +146,40 @@ function OnModrinth(props: {
       </div>
       {page?.hits.length === 0 && !searching && <p className="none">No modpacks found.</p>}
       <ul className="list" aria-busy={searching}>
-        {page?.hits.map((hit) => (
-          <li key={hit.project_id}>
-            <Icon url={hit.icon_url} title={hit.title} />
-            <div className="what">
-              <strong>{hit.title}</strong>
-              <span className="description">{hit.description}</span>
-              {props.busy?.key === hit.project_id ? (
-                <RowProgress label={props.busy.label} step={props.busy.step} />
-              ) : (
-                <span>
-                  {hit.author} · {count.format(hit.downloads)} downloads
-                </span>
-              )}
-            </div>
-            <button
-              className="primary"
-              aria-label={`Install ${hit.title}`}
-              disabled={props.busy !== null}
-              onClick={() =>
-                props.run(`Installing ${hit.title}`, hit.project_id, (onStep) =>
-                  packsApi.installModpack(hit.project_id, minecraft, onStep),
-                )
-              }
-            >
-              {props.busy?.key === hit.project_id ? "Installing…" : "Install"}
-            </button>
-          </li>
-        ))}
+        {page?.hits.map((hit) => {
+          const job = installing(hit.project_id);
+          return (
+            <li key={hit.project_id}>
+              <Icon url={hit.icon_url} title={hit.title} />
+              <div className="what">
+                <strong>{hit.title}</strong>
+                <span className="description">{hit.description}</span>
+                {job ? (
+                  <JobProgress job={job} />
+                ) : (
+                  <span>
+                    {hit.author} · {count.format(hit.downloads)} downloads
+                  </span>
+                )}
+              </div>
+              <button
+                className="primary"
+                aria-label={`Install ${hit.title}`}
+                disabled={job !== undefined}
+                onClick={() =>
+                  props.run({
+                    label: `Installing ${hit.title}`,
+                    key: hit.project_id,
+                    icon: hit.icon_url,
+                    work: (onStep) => packsApi.installModpack(hit.project_id, minecraft, onStep),
+                  })
+                }
+              >
+                {job ? "Installing…" : "Install"}
+              </button>
+            </li>
+          );
+        })}
       </ul>
       {page && page.hits.length < page.total_hits && (
         <button className="more" disabled={searching} onClick={() => void more()}>
@@ -175,7 +190,8 @@ function OnModrinth(props: {
   );
 }
 
-function FromApp(props: { packs: packsApi.AppPack[]; busy: Busy; run: Run }) {
+function FromApp(props: { packs: packsApi.AppPack[]; run: Run }) {
+  const copying = useInstalls();
   return (
     <>
       <p className="none">
@@ -183,39 +199,44 @@ function FromApp(props: { packs: packsApi.AppPack[]; busy: Busy; run: Run }) {
         is.
       </p>
       <ul className="list">
-        {props.packs.map((pack) => (
-          <li key={pack.folder}>
-            <Icon url={null} title={pack.name} />
-            <div className="what">
-              <strong>{pack.name}</strong>
-              {props.busy?.key === pack.folder ? (
-                <RowProgress label={props.busy.label} step={props.busy.step} />
+        {props.packs.map((pack) => {
+          const job = copying(pack.folder);
+          return (
+            <li key={pack.folder}>
+              <Icon url={null} title={pack.name} />
+              <div className="what">
+                <strong>{pack.name}</strong>
+                {job ? (
+                  <JobProgress job={job} />
+                ) : (
+                  <span>
+                    {pack.loader ? api.loaderNames[pack.loader] : "Minecraft"} {pack.minecraft}
+                    {/* Packs can share a name, but never a folder. */}
+                    {pack.folder !== pack.name && ` · folder ${pack.folder}`}
+                  </span>
+                )}
+              </div>
+              {pack.loader ? (
+                <button
+                  className="primary"
+                  aria-label={`Copy ${pack.name}`}
+                  disabled={job !== undefined}
+                  onClick={() =>
+                    props.run({
+                      label: `Copying ${pack.name}`,
+                      key: pack.folder,
+                      work: (onStep) => packsApi.bringOver(pack.folder, onStep),
+                    })
+                  }
+                >
+                  {job ? "Copying…" : "Copy"}
+                </button>
               ) : (
-                <span>
-                  {pack.loader ? api.loaderNames[pack.loader] : "Minecraft"} {pack.minecraft}
-                  {/* Packs can share a name, but never a folder. */}
-                  {pack.folder !== pack.name && ` · folder ${pack.folder}`}
-                </span>
+                <span className="no-loader">Unknown mod loader</span>
               )}
-            </div>
-            {pack.loader ? (
-              <button
-                className="primary"
-                aria-label={`Copy ${pack.name}`}
-                disabled={props.busy !== null}
-                onClick={() =>
-                  props.run(`Copying ${pack.name}`, pack.folder, (onStep) =>
-                    packsApi.bringOver(pack.folder, onStep),
-                  )
-                }
-              >
-                {props.busy?.key === pack.folder ? "Copying…" : "Copy"}
-              </button>
-            ) : (
-              <span className="no-loader">Unknown mod loader</span>
-            )}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </>
   );

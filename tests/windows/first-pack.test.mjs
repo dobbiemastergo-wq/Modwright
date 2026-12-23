@@ -779,6 +779,25 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByLabel("Search modpacks").fill("Fabulously Optimized");
     await button("Install Fabulously Optimized").waitFor();
     await page.screenshot({ path: join(screenshots, "find-packs.png") });
+
+    // Cancel it first, while the rest of the app keeps working.
+    const before = readdirSync(packs).filter((name) => name !== ".updates").sort();
+    await button("Install Fabulously Optimized").click();
+    await button("Skins").click();
+    await button("Packs").click();
+    await page.getByRole("button", { name: /^Downloads/ }).click();
+    const cancel = button("Cancel Installing Fabulously Optimized");
+    await cancel.waitFor();
+    await page.screenshot({ path: join(screenshots, "downloads.png") });
+    await cancel.click();
+    await cancel.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    const left = () => readdirSync(packs).filter((name) => name !== ".updates").sort().join();
+    await until("the cancelled install to be gone", () => left() === before.join());
+
+    await button("Find packs").click();
+    await page.getByLabel("Minecraft version").selectOption("1.21.1");
+    await page.getByLabel("Search modpacks").fill("Fabulously Optimized");
     await button("Install Fabulously Optimized").click();
     await page
       .getByText("Fabulously Optimized was added", { exact: false })

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Notice } from "../App";
-import { loaderNames, type Pack, type PackFile, type Step } from "../api";
+import { loaderNames, type Pack, type PackFile } from "../api";
 import { isOn, type Kind, kinds } from "../contentApi";
+import { downloads, useJob, waitingFor } from "../downloads/downloads";
 import { Glyph } from "../icons";
 import { Dialog, Icon, Progress, Status } from "../ui";
 import type { Update } from "../updateApi";
@@ -40,10 +41,18 @@ export function ModPage(props: {
   const [page, setPage] = useState<api.ProjectPage | null>(null);
   const [versions, setVersions] = useState<api.VersionChoice[] | null>(null);
   const [tab, setTab] = useState<Tab>("about");
-  const [busy, setBusy] = useState<{ label: string; step: Step | null } | null>(null);
+  const [saving, setSaving] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [asking, setAsking] = useState<{ update: Update; file: PackFile } | null>(null);
   const { adding, start, question } = useAddContent({ ...props, kind });
+  const { busy: isAdding, job: addJob } = adding(project);
+  const changeKey = `version ${project}`;
+  const changeJob = useJob(changeKey, pack.id);
+  const job = addJob ?? changeJob;
+
+  // Its answer is a question on this page.
+  const checking = useRef(0);
+  useEffect(() => () => downloads.cancel(checking.current), []);
 
   useEffect(() => {
     let current = true;
@@ -62,49 +71,58 @@ export function ModPage(props: {
 
   const title = page?.title ?? viewing.title;
   const file = pack.files.find((f) => f.project_id === project);
-  const working = busy !== null || adding !== null;
+  const working = saving || isAdding || changeJob !== null;
   const pictures = page?.gallery ?? [];
-
-  async function work(label: string, job: () => Promise<void>) {
-    setBusy({ label, step: null });
-    try {
-      await job();
-    } catch (error) {
-      onError(error);
-    } finally {
-      setBusy(null);
-    }
-  }
 
   function choose(version: api.VersionChoice) {
     setChosen(version.id);
-    if (!file) return void start({ project_id: project, title, version: version.id });
-    const label = `Checking ${title} ${version.version_number}`;
-    void work(label, async () => {
-      const onStep = (step: Step) => setBusy({ label, step });
-      const update = await api.checkVersion(pack.id, file.path, version.id, onStep);
-      if (update.risk === "safe") await apply(update, file);
-      else setAsking({ update, file });
+    const icon_url = viewing.icon_url;
+    if (!file) return void start({ project_id: project, title, icon_url, version: version.id });
+    checking.current = downloads.run({
+      label: `Checking ${title} ${version.version_number}`,
+      pack,
+      check: true,
+      hide: "after",
+      key: changeKey,
+      work: (onStep) => api.checkVersion(pack.id, file.path, version.id, onStep),
+      done: (update) => {
+        if (update.risk === "safe") apply(update, file);
+        else setAsking({ update, file });
+      },
     });
   }
 
-  async function apply(update: Update, file: PackFile) {
-    const { pack: changed } = await api.applyVersion(pack.id, file.path);
-    props.onChange(changed);
-    const isNewest = versions?.[0]?.version_number === update.to;
-    const stay =
-      isNewest || file.pinned ? "" : ` To stay on it, choose "Don't update this ${one(kind)}".`;
-    props.onNotice({
-      text: `${title} is now version ${update.to}. The pack was backed up first.${stay}`,
-      stay: stay !== "",
+  function apply(update: Update, file: PackFile) {
+    downloads.run({
+      label: `Changing ${title} to ${update.to}`,
+      pack,
+      icon: viewing.icon_url,
+      key: changeKey,
+      work: (onStep) => api.applyVersion(pack.id, file.path, onStep),
+      done: ({ pack: changed }) => {
+        props.onChange(changed);
+        const isNewest = versions?.[0]?.version_number === update.to;
+        const stay =
+          isNewest || file.pinned ? "" : ` To stay on it, choose "Don't update this ${one(kind)}".`;
+        props.onNotice({
+          text: `${title} is now version ${update.to}. The pack was backed up first.${stay}`,
+          stay: stay !== "",
+        });
+      },
     });
   }
 
-  const pin = (file: PackFile) =>
-    work("Saving", async () => {
-      setChosen(null);
+  async function pin(file: PackFile) {
+    setChosen(null);
+    setSaving(true);
+    try {
       props.onChange(await api.pinFile(pack.id, file.path, !file.pinned));
-    });
+    } catch (error) {
+      onError(error);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const links = (
     [
@@ -152,11 +170,11 @@ export function ModPage(props: {
               disabled={working || versions?.length === 0}
               onClick={() => {
                 setChosen(null);
-                void start({ project_id: project, title });
+                void start({ project_id: project, title, icon_url: viewing.icon_url });
               }}
             >
               <Glyph name="plus" />
-              {adding ? "Adding…" : "Add to pack"}
+              {isAdding ? "Adding…" : "Add to pack"}
             </button>
           )}
         </div>
@@ -182,11 +200,7 @@ export function ModPage(props: {
       </section>
 
       <div className="mod-progress">
-        {adding ? (
-          <Progress label={`Adding ${title}`} step={adding.step} />
-        ) : (
-          busy && busy.label !== "Saving" && <Progress {...busy} />
-        )}
+        {job && <Progress label={waitingFor(job) ?? job.task.label} step={job.step} />}
       </div>
 
       <div className="tabs">
@@ -240,7 +254,7 @@ export function ModPage(props: {
           onClose={() => setAsking(null)}
           onInstall={() => {
             setAsking(null);
-            void work(`Installing ${title}`, () => apply(asking.update, asking.file));
+            apply(asking.update, asking.file);
           }}
         />
       )}

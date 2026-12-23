@@ -29,11 +29,13 @@ pub async fn import_pack(
     let Some(file) = picker.blocking_pick_file() else {
         return Ok(None);
     };
-    let store = app.store.lock().await;
-    let imported = store
-        .import_any(&app.api, &local(file)?, &reporter(progress))
-        .await?;
-    Ok(Some(imported))
+    let file = local(file)?;
+    let report = reporter(progress.clone());
+    // Tells the window that there is something to show.
+    report(0, 0);
+    let store = app.store.lock().await.clone();
+    let work = store.import_any(&app.api, &file, &report);
+    app.downloads.run(&progress, work).await.map(Some)
 }
 
 /// What the player can choose to put in a pack file.
@@ -70,7 +72,8 @@ pub async fn export_pack(
         return Ok(None);
     };
     let file = local(file)?;
-    let store = app.store.lock().await;
+    // Nothing may change the pack while its files are read.
+    let store = app.store.lock().await.claim(&id)?;
     Ok(Some(match format {
         Format::Modrinth => {
             store.export_with(&app.api, &id, extras.as_deref(), &file)?;

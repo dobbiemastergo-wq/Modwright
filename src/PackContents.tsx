@@ -5,6 +5,7 @@ import "./content.css";
 import * as content from "./contentApi";
 import type { Viewing } from "./modPage/ModPage";
 import { OpenPage } from "./modPage/OpenPage";
+import { downloads, useJob } from "./downloads/downloads";
 import { Dialog, Icon } from "./ui";
 
 interface Props {
@@ -84,7 +85,7 @@ export function PackContents(props: Props) {
             <h2>
               {title} <span>{files.length}</span>
             </h2>
-            {kind === "shader" && <ShaderHelp {...props} busy={busy} work={work} />}
+            {kind === "shader" && <ShaderHelp {...props} />}
             <ul className="list">
               {files.map((file) => (
                 <li key={file.path} className={content.isOn(file) ? undefined : "off"}>
@@ -148,10 +149,9 @@ function FileTitle({ file, onOpen }: { file: PackFile; onOpen: (page: Viewing) =
 }
 
 /** Offers the mod that shaders need, when the pack has shaders but not that mod. */
-function ShaderHelp(
-  props: Props & { busy: boolean; work: (job: () => Promise<void>) => Promise<void> },
-) {
-  const { pack, busy, work } = props;
+function ShaderHelp(props: Props) {
+  const { pack } = props;
+  const job = useJob("shader mod", pack.id);
   const [found, setFound] = useState<content.ShaderMod | null>(null);
   useEffect(() => {
     let current = true;
@@ -171,23 +171,22 @@ function ShaderHelp(
         These need a mod such as {found.title} to work.
         <button
           className="primary"
-          disabled={busy}
+          disabled={job !== null}
           onClick={() =>
-            void work(async () => {
-              const added = await content.addContent(
-                pack.id,
-                "mod",
-                found.project,
-                null,
-                false,
-                () => {},
-              );
-              props.onChange(added.pack);
-              props.onNotice({ text: `Added ${found.title}` });
+            downloads.run({
+              label: `Adding ${found.title}`,
+              pack,
+              key: "shader mod",
+              work: (onStep) =>
+                content.addContent(pack.id, "mod", found.project, null, false, onStep),
+              done: (added) => {
+                props.onChange(added.pack);
+                props.onNotice({ text: `Added ${found.title}` });
+              },
             })
           }
         >
-          {busy ? "Adding…" : `Add ${found.title}`}
+          {job ? "Adding…" : `Add ${found.title}`}
         </button>
       </p>
     );
