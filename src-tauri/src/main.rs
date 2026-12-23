@@ -8,6 +8,7 @@ mod pack_files;
 mod share;
 mod skins;
 mod updates;
+mod whole;
 
 use modwright_core::{
     Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
@@ -156,6 +157,10 @@ fn main() {
             share::share_pack,
             share::read_code,
             share::install_shared,
+            whole::newer_versions,
+            whole::check_whole,
+            whole::compare_pack,
+            whole::apply_whole,
             app_update::find_app_update,
             app_update::install_app_update,
         ])

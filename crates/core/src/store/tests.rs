@@ -22,6 +22,7 @@ mod modpacks;
 mod origin;
 mod share;
 mod updates;
+mod whole;
 
 struct World {
     server: MockServer,

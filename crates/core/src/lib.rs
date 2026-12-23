@@ -37,9 +37,10 @@ pub use modrinth_app::{AppPack, ModrinthApp};
 pub use players::{Players, WornSkin};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, Origin, PackList, Risk,
-    RunState, ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store, Suspect, Switched,
-    Unchecked, Update, UpdateReport,
+    AddOutcome, Applied, Basics, Change, ChangeKind, Collected, Imported, LastRun, Missing,
+    NewPack, NewerVersions, Origin, PackChange, PackList, PackVersion, Risk, RunState, ShaderMod,
+    ShareCode, SharedPack, Snapshot, Source, Store, Suspect, Switched, Unchecked, Update,
+    UpdateReport, WholeApplied, WholeChoices, WholeReport,
 };
 
 /// Called with (files finished, files in total) while downloads run.

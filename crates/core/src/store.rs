@@ -14,21 +14,27 @@ mod backups;
 mod bring_over;
 mod importing;
 mod last_run;
+mod merge;
 mod modpacks;
 mod origin;
 mod share;
 mod switching;
 mod updates;
+mod whole;
 
 pub use adding::{AddOutcome, ShaderMod};
 pub use backups::{Change, Snapshot};
 pub(crate) use bring_over::LEFT_BEHIND;
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
+pub use merge::{ChangeKind, PackChange};
 pub use origin::{Origin, Source};
 pub use share::{ShareCode, SharedPack};
 pub use switching::Switched;
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
+pub use whole::{
+    Basics, NewPack, NewerVersions, PackVersion, WholeApplied, WholeChoices, WholeReport,
+};
 
 const PARALLEL_DOWNLOADS: usize = 6;
 /// Unfinished work lives in folders with this prefix, so that a crash never
