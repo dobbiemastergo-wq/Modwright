@@ -3,23 +3,20 @@
 use std::{
     collections::{BTreeMap, HashSet},
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, Write},
     path::Path,
 };
 
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
-use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{
-    Api, Error, Loader, Pack, PackFile, Progress, Result, api::hash_file, loaders::forge,
-    paths::safe_relative, store::download_all,
+    Api, Error, Loader, Pack, PackFile, Progress, Result, api::hash_file, archive::Archive,
+    content::list_rest, loaders::forge, paths::safe_relative, store::download_all,
 };
 
-const INDEX: &str = "modrinth.index.json";
-const MAX_INDEX_BYTES: u64 = 32 * 1024 * 1024;
-/// Stops a tiny zip from unpacking into something that fills the disk.
-const MAX_OVERRIDE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+pub(crate) const INDEX: &str = "modrinth.index.json";
 /// What to include when sharing a pack. Worlds, screenshots, logs and personal
 /// settings stay on the player's PC.
 pub(crate) const SHARED_FOLDERS: [&str; 8] = [
@@ -67,18 +64,16 @@ struct Env {
     server: String,
 }
 
-/// Builds the pack inside `folder`, which the caller throws away on failure.
+/// Fills the empty game folder. `root` is where the pack is in the zip.
 pub async fn import(
     api: &Api,
-    source: &Path,
-    folder: &Path,
+    zip: &mut Archive,
+    root: &str,
+    game: &Path,
     id: String,
     progress: Progress<'_>,
 ) -> Result<Pack> {
-    let game = folder.join("files");
-    fs::create_dir(&game)?;
-    let mut zip = ZipArchive::new(File::open(source)?)?;
-    let index = read_index(&mut zip)?;
+    let index = read_index(zip, root)?;
 
     let minecraft = index
         .dependencies
@@ -130,12 +125,13 @@ pub async fn import(
         return Err(Error::msg(format!("This pack lists {} twice", twice.path)));
     }
 
-    download_all(api, &files, &game, progress).await?;
+    download_all(api, &files, game, progress).await?;
     for layer in ["overrides/", "client-overrides/"] {
-        unpack(&mut zip, layer, &game)?;
+        zip.unpack_folder(&format!("{root}{layer}"), game)?;
     }
     // Names and icons are nice to have. The pack works without them.
     let _ = identify(api, &mut files).await;
+    list_rest(api, &mut files, game, loader).await?;
 
     Ok(Pack {
         id,
@@ -148,12 +144,9 @@ pub async fn import(
     })
 }
 
-fn read_index(zip: &mut ZipArchive<File>) -> Result<Index> {
-    let entry = zip
-        .by_name(INDEX)
-        .map_err(|_| Error::msg("This isn't a Modrinth pack (.mrpack) file"))?;
-    let mut text = Vec::new();
-    entry.take(MAX_INDEX_BYTES).read_to_end(&mut text)?;
+fn read_index(zip: &mut Archive, root: &str) -> Result<Index> {
+    let text = zip.read(&format!("{root}{INDEX}"))?;
+    let text = text.ok_or_else(|| Error::msg("This isn't a Modrinth pack (.mrpack) file"))?;
     let index: Index = serde_json::from_slice(&text)?;
     if index.format_version != 1 || index.game != "minecraft" {
         return Err(Error::msg(
@@ -161,27 +154,6 @@ fn read_index(zip: &mut ZipArchive<File>) -> Result<Index> {
         ));
     }
     Ok(index)
-}
-
-fn unpack(zip: &mut ZipArchive<File>, layer: &str, game: &Path) -> Result<()> {
-    let mut left = MAX_OVERRIDE_BYTES;
-    for i in 0..zip.len() {
-        let entry = zip.by_index(i)?;
-        let name = entry.name()?.replace('\\', "/");
-        let Some(inner) = name.strip_prefix(layer) else {
-            continue;
-        };
-        if inner.is_empty() || inner.ends_with('/') || entry.is_symlink() {
-            continue;
-        }
-        let target = game.join(safe_relative(inner)?);
-        fs::create_dir_all(target.parent().unwrap_or(game))?;
-        let written = io::copy(&mut entry.take(left + 1), &mut File::create(target)?)?;
-        left = left
-            .checked_sub(written)
-            .ok_or_else(|| Error::msg("This pack is too large to unpack"))?;
-    }
-    Ok(())
 }
 
 async fn identify(api: &Api, files: &mut [PackFile]) -> Result<()> {
@@ -243,27 +215,41 @@ pub fn export(api: &Api, pack: &Pack, game: &Path, to: &Path) -> Result<()> {
         ]),
     };
 
+    let texts = [(INDEX, serde_json::to_vec_pretty(&index)?)];
+    write_zip(&texts, game, |path| !linked.contains(path), to)
+}
+
+/// Writes a pack file with these texts, and the shared files that `keep` accepts
+/// in `overrides`.
+pub(crate) fn write_zip(
+    texts: &[(&str, Vec<u8>)],
+    game: &Path,
+    keep: impl Fn(&Path) -> bool,
+    to: &Path,
+) -> Result<()> {
     // Write next to the target first, so a failed export never replaces a good file.
     let mut temp_name = to.as_os_str().to_owned();
     temp_name.push(".part");
     let temp = Path::new(&temp_name);
-    let result = write_zip(&index, &linked, game, temp).and_then(|()| Ok(fs::rename(temp, to)?));
+    let result = fill_zip(texts, game, keep, temp).and_then(|()| Ok(fs::rename(temp, to)?));
     if result.is_err() {
         let _ = fs::remove_file(temp);
     }
     result
 }
 
-fn write_zip(
-    index: &Index,
-    linked: &HashSet<std::path::PathBuf>,
+fn fill_zip(
+    texts: &[(&str, Vec<u8>)],
     game: &Path,
+    keep: impl Fn(&Path) -> bool,
     to: &Path,
 ) -> Result<()> {
     let mut zip = ZipWriter::new(File::create(to)?);
     let options = SimpleFileOptions::default();
-    zip.start_file(INDEX, options)?;
-    zip.write_all(&serde_json::to_vec_pretty(index)?)?;
+    for (name, text) in texts {
+        zip.start_file(*name, options)?;
+        zip.write_all(text)?;
+    }
     for folder in SHARED_FOLDERS {
         let folder = game.join(folder);
         if !folder.is_dir() {
@@ -274,7 +260,7 @@ fn write_zip(
             let Ok(relative) = entry.path().strip_prefix(game) else {
                 continue;
             };
-            if !entry.file_type().is_file() || linked.contains(relative) {
+            if !entry.file_type().is_file() || !keep(relative) {
                 continue;
             }
             let name = relative.to_string_lossy().replace('\\', "/");
