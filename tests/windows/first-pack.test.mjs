@@ -143,6 +143,47 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.deepEqual(modsIn(id), before);
   });
 
+  await t.test("add a resource pack, and a shader with Iris", async () => {
+    const files = (folder) => readdirSync(join(packs, id, "files", folder));
+    await button("Resource packs").click();
+    await page.getByRole("searchbox").fill("Faithful 32x");
+    await button("Add Faithful 32x").click();
+    await button("Remove Faithful 32x").waitFor();
+    assert.equal(files("resourcepacks").length, 1);
+
+    await button("Shaders").click();
+    await page.getByRole("searchbox").fill("BSL Shaders");
+    await button("Add BSL Shaders").click();
+    await page.getByRole("heading", { name: /^Add Iris/ }).waitFor();
+    await page.screenshot({ path: join(screenshots, "shader-question.png") });
+    await button("Add both").click();
+    await button("Remove BSL Shaders").waitFor();
+    assert.equal(files("shaderpacks").length, 1);
+    assert.ok(modsIn(id).some((name) => name.startsWith("iris")), modsIn(id).join());
+  });
+
+  await t.test("switch a mod off with what needs it, and on again", async () => {
+    const before = modsIn(id);
+    const use = (name) => page.getByRole("switch", { name: `Use ${name}`, exact: true });
+    await page.getByRole("button", { name: /^In this pack/ }).click();
+    await use("Fabric API").click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Switch \d+ off$/ }).click();
+    await until("the mods to be off", () => modsIn(id).some((m) => /^modmenu.*disabled$/.test(m)));
+    assert.ok(modsIn(id).some((m) => /^fabric-api.*disabled$/.test(m)));
+    await page.screenshot({ path: join(screenshots, "switched-off.png"), fullPage: true });
+
+    await use("Mod Menu").click();
+    await page.getByText("was switched on too", { exact: false }).waitFor();
+    for (const name of ["BSL Shaders", "Iris Shaders", "Sodium"]) {
+      const it = use(name);
+      if ((await it.count()) && !(await it.isChecked())) {
+        await it.click();
+        await page.locator(`[role=switch][aria-label="Use ${name}"]:checked`).waitFor();
+      }
+    }
+    assert.deepEqual(modsIn(id), before);
+  });
+
   await t.test("export the pack, import it as a friend would, and delete that one", async () => {
     const file = join(shared, "First pack.mrpack");
     await button("Export").click();

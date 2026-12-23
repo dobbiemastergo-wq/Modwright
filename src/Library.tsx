@@ -1,5 +1,6 @@
 import type { Notice } from "./App";
 import { loaderNames, type Pack, type Step } from "./api";
+import { kindOf } from "./contentApi";
 import { Cover } from "./Cover";
 import { Glyph } from "./icons";
 import { lastPack } from "./lastPack";
@@ -7,7 +8,8 @@ import { PlayButton } from "./PlayButton";
 import { Progress } from "./ui";
 
 function describe(pack: Pack) {
-  const mods = pack.files.length === 1 ? "1 mod" : `${pack.files.length} mods`;
+  const count = pack.files.filter((f) => kindOf(f) === "mod").length;
+  const mods = count === 1 ? "1 mod" : `${count} mods`;
   return `${loaderNames[pack.loader]} ${pack.minecraft}, ${mods}`;
 }
 

@@ -784,3 +784,70 @@ async fn live_update_an_old_pack() {
         assert_eq!(back, pack);
     }
 }
+
+#[tokio::test]
+async fn updates_a_resource_pack_under_its_old_name() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let old = s.sell("a", 1, b"old look".to_vec(), json!([])).await;
+    s.sell("b", 1, fabric("b", "1.0", json!({})), json!([]))
+        .await;
+    let mut pack = s.pack_with(&["a", "b"]).await;
+    s.write(&pack, "resourcepacks/A 1.zip", "old look");
+    s.write(&pack, "resourcepacks/by hand.zip", "mine");
+    fs::remove_file(s.w.file(&pack, "mods/a-1.jar")).unwrap();
+    pack.files[0].path = "resourcepacks/A 1.zip".into();
+    write_pack(&s.folder(&pack), &pack).unwrap();
+    s.sell("a", 2, b"new look".to_vec(), json!([])).await;
+    s.sell("b", 2, fabric("b", "2.0", json!({})), json!([]))
+        .await;
+    for version in s.versions.values_mut().chain(s.newest.values_mut()) {
+        if version["project_id"] == old["project_id"] {
+            version["loaders"] = json!(["minecraft"]);
+        }
+    }
+    s.open().await;
+    let off = ["mods/b-1.jar".to_owned()];
+    let pack = s.w.store.switch(&pack.id, &off, false).unwrap().pack;
+
+    let report = s.check(&pack).await;
+    assert_eq!(risks(&report), [("A", Risk::Safe)]);
+    let unchecked = &report.unchecked[0];
+    assert_eq!(
+        (unchecked.title.as_str(), unchecked.reason.as_str()),
+        ("B", "It is switched off")
+    );
+
+    let applied = s.apply(&pack, &["resourcepacks/A 1.zip"]).unwrap();
+    let file = &applied.pack.files[0];
+    assert_eq!(file.path, "resourcepacks/A 1.zip");
+    assert_eq!(file.version_number.as_deref(), Some("2.0"));
+    let read = |at| s.read(&pack, at).unwrap();
+    assert_eq!(read("resourcepacks/A 1.zip"), "new look");
+    assert_eq!(read("resourcepacks/by hand.zip"), "mine");
+    assert_eq!(s.mods(&pack), ["b-1.jar.disabled"]);
+
+    s.w.store
+        .restore(&pack.id, &applied.backup.id, false)
+        .unwrap();
+    assert_eq!(read("resourcepacks/A 1.zip"), "old look");
+}
+
+/// A mod that is off can't break anything, and can't help anything either.
+#[tokio::test]
+async fn ignores_the_rules_of_mods_that_are_off() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let needs_b = json!({ "depends": { "b": "*" } });
+    s.sell("a", 1, fabric("a", "1.0", needs_b), json!([])).await;
+    s.sell("b", 1, fabric("b", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "b"]).await;
+    s.open().await;
+    let switch = |path: &str, on| {
+        let paths = [path.to_owned()];
+        s.w.store.switch(&pack.id, &paths, on).unwrap()
+    };
+    switch("mods/b-1.jar", false);
+    assert_eq!(s.check(&pack).await.already_broken.len(), 1);
+    switch("mods/a-1.jar", false);
+    assert!(s.check(&pack).await.already_broken.is_empty());
+}

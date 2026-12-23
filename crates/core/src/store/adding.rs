@@ -1,0 +1,190 @@
+//! Adding mods, resource packs and shaders from Modrinth to a pack.
+
+use std::{fs, path::Path};
+
+use serde::Serialize;
+
+use super::{
+    Store, download_all, read_pack,
+    switching::{Moves, needed_but_off, switched},
+    write_pack,
+};
+use crate::{
+    Api, Error, Kind, Loader, Pack, PackFile, Progress, Result, jar,
+    paths::safe_relative,
+    resolve::{self, Wanted},
+};
+
+/// Mods that make shaders work, by their id on Modrinth and in the game. Iris
+/// comes first because it is the original. Oculus is its version for Forge.
+const SHADER_MODS: [(&str, &str); 2] = [("YL57xq9U", "iris"), ("GchcoXML", "oculus")];
+
+#[derive(Debug, Serialize)]
+pub struct AddOutcome {
+    pub pack: Pack,
+    /// Titles of everything else that was added.
+    pub also_added: Vec<String>,
+    pub notes: Vec<String>,
+}
+
+/// Whether a pack has a mod that makes shaders work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ShaderMod {
+    Ready,
+    /// It is in the pack, but switched off.
+    Off {
+        title: String,
+        path: String,
+    },
+    /// This one can be added.
+    Missing {
+        title: String,
+        project: String,
+    },
+    /// There is none for this mod loader and Minecraft version.
+    Unavailable,
+}
+
+impl Store {
+    /// Adds a project from Modrinth and everything it needs. Either all of it is
+    /// added or nothing. `with_shader_mod` also makes sure that shaders work.
+    pub async fn add(
+        &self,
+        api: &Api,
+        id: &str,
+        kind: Kind,
+        project: &str,
+        with_shader_mod: bool,
+        progress: Progress<'_>,
+    ) -> Result<AddOutcome> {
+        let folder = self.folder(id)?;
+        let mut pack = read_pack(&folder)?;
+        if resolve::installed(&pack, project) {
+            return Err(Error::msg(format!(
+                "This {} is already in the pack",
+                kind.name()
+            )));
+        }
+        let mut wanted = vec![Wanted::new(kind, project)];
+        let mut switch_on = Vec::new();
+        if with_shader_mod {
+            match self.shader_mod(api, id).await? {
+                ShaderMod::Missing { project, .. } => {
+                    wanted.push(Wanted::new(Kind::Mod, &project));
+                }
+                ShaderMod::Off { path, .. } => {
+                    switch_on.extend(pack.files.iter().position(|f| f.path == path));
+                }
+                ShaderMod::Ready | ShaderMod::Unavailable => {}
+            }
+        }
+        let plan = resolve::plan_add(api, &pack, wanted).await?;
+        let mut start: Vec<&PackFile> = plan.files.iter().collect();
+        start.extend(switch_on.iter().map(|i| &pack.files[*i]));
+        for i in needed_but_off(&pack, &start) {
+            if !switch_on.contains(&i) {
+                switch_on.push(i);
+            }
+        }
+
+        let game = folder.join("files");
+        for file in &plan.files {
+            for path in [file.path.clone(), switched(&file.path, false)] {
+                if game.join(safe_relative(&path)?).exists() {
+                    return Err(Error::msg(format!(
+                        "There is already a file called {path} in this pack"
+                    )));
+                }
+            }
+        }
+        let temp = self.temp()?;
+        download_all(api, &plan.files, &temp.path, progress).await?;
+
+        let others = plan.files.iter();
+        let others = others.filter(|f| f.project_id.as_deref() != Some(project));
+        let also_added = others.map(|f| f.title.clone()).collect();
+        let mut notes = plan.notes;
+        let mut moves = Moves::default();
+        for file in &plan.files {
+            let path = safe_relative(&file.path)?;
+            moves.make(temp.path.join(&path), game.join(&path))?;
+        }
+        for i in switch_on {
+            let file = &mut pack.files[i];
+            let from = game.join(safe_relative(&file.path)?);
+            file.path = switched(&file.path, true);
+            moves.make(from, game.join(safe_relative(&file.path)?))?;
+            notes.push(format!(
+                "{} was switched on, because it is needed.",
+                file.title
+            ));
+        }
+        pack.files.extend(plan.files);
+        write_pack(&folder, &pack)?;
+        moves.keep();
+        Ok(AddOutcome {
+            pack,
+            also_added,
+            notes,
+        })
+    }
+
+    /// Finds out if shaders work in a pack, and what would make them work.
+    pub async fn shader_mod(&self, api: &Api, id: &str) -> Result<ShaderMod> {
+        let folder = self.folder(id)?;
+        let pack = read_pack(&folder)?;
+        let found: Vec<&PackFile> = pack.files.iter().filter(|f| is_shader_mod(f)).collect();
+        if found.iter().any(|f| f.is_on())
+            || has_shader_mod_by_hand(&folder.join("files").join(Kind::Mod.folder()), pack.loader)?
+        {
+            return Ok(ShaderMod::Ready);
+        }
+        if let Some(off) = found.first() {
+            return Ok(ShaderMod::Off {
+                title: off.title.clone(),
+                path: off.path.clone(),
+            });
+        }
+        for (project, _) in SHADER_MODS {
+            let tags = Kind::Mod.accepted_tags(pack.loader);
+            let version = api.best_version(project, &pack.minecraft, tags).await?;
+            if version.is_some() {
+                let projects = api.projects(&[project.to_owned()]).await?;
+                let title = projects.get(project).map(|p| p.title.clone());
+                return Ok(ShaderMod::Missing {
+                    title: title.unwrap_or_else(|| "a shader mod".into()),
+                    project: project.into(),
+                });
+            }
+        }
+        Ok(ShaderMod::Unavailable)
+    }
+}
+
+pub(super) fn is_shader_mod(file: &PackFile) -> bool {
+    let project = file.project_id.as_deref();
+    SHADER_MODS.iter().any(|(id, _)| project == Some(id))
+}
+
+/// Looks at the files themselves, because players also put mods in the folder.
+fn has_shader_mod_by_hand(mods: &Path, loader: Loader) -> Result<bool> {
+    if !mods.is_dir() {
+        return Ok(false);
+    }
+    for entry in fs::read_dir(mods)? {
+        let path = entry?.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let name = name.to_lowercase();
+        if !name.ends_with(".jar") {
+            continue;
+        }
+        // OptiFine doesn't say what it is in the way that mods do.
+        let own = |m: &jar::Mod| !m.nested && SHADER_MODS.iter().any(|(_, id)| m.id == *id);
+        let mods = jar::read(&path, loader).unwrap_or_default();
+        if name.contains("optifine") || mods.iter().any(own) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
