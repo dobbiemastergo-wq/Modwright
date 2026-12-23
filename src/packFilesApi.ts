@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Notice } from "./App";
 import { type Pack, reporting, type Step } from "./api";
 
 /** Something a pack should have, that only its CurseForge page offers. */
@@ -17,9 +18,20 @@ export interface Collected {
 
 export type Format = "modrinth" | "curseforge";
 
+export interface Imported {
+  pack: Pack;
+  missing: Missing[];
+  note: string | null;
+}
+
+export function importedNotice({ pack, note }: Imported): Notice {
+  const text = `${pack.name} was imported`;
+  return note ? { text: `${text}. ${note}`, stay: true } : { text };
+}
+
 /** Null when the player closes the file picker, here and below. */
 export const importPack = (onStep: (step: Step) => void) =>
-  invoke<{ pack: Pack; missing: Missing[]; note: string | null } | null>("import_pack", {
+  invoke<Imported | null>("import_pack", {
     progress: reporting(onStep),
   });
 /** A file or folder of a pack that isn't a mod or a mod's settings. */

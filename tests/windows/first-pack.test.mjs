@@ -7,7 +7,7 @@
 // on a build machine.
 
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -35,6 +35,12 @@ const minecraft = join(process.env.APPDATA, ".minecraft");
 const list = join(minecraft, "launcher_profiles.json");
 const packs = join(homedir(), "Packyard", "packs");
 const skins = join(homedir(), "Packyard", "skins");
+const desktop = execFileSync(
+  "powershell",
+  ["-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
+  { encoding: "utf8" },
+).trim();
+const shortcut = join(desktop, "First pack.lnk");
 const screenshots = "test-screenshots";
 const shared = mkdtempSync(join(tmpdir(), "packyard-"));
 
@@ -85,6 +91,10 @@ async function open() {
     ...["/d", `--remote-debugging-port=${PORT}`],
   ]);
   app = spawn(join(installed, "packyard.exe"));
+  await connect();
+}
+
+async function connect() {
   browser = await until("the app to open", () =>
     chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null),
   );
@@ -92,9 +102,10 @@ async function open() {
   page.setDefaultTimeout(60_000);
 }
 
+/** By name, because a shortcut can have opened it. */
 async function close() {
   await browser.close();
-  app.kill();
+  spawnSync("taskkill", ["/F", "/IM", "packyard.exe"]);
   await sleep(2000);
 }
 
@@ -110,7 +121,7 @@ after(async () => {
   game?.kill();
   launcher?.kill();
   await browser?.close();
-  app?.kill();
+  spawnSync("taskkill", ["/F", "/IM", "packyard.exe"]);
   execFileSync("reg", ["delete", POLICY, "/v", "packyard.exe", "/f"]);
 });
 
@@ -920,6 +931,68 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.equal(app.exitCode, null);
   });
 
+  /** What a double click does: Windows finds the app and opens the file or shortcut. */
+  const doubleClick = (path) =>
+    execFileSync("powershell", ["-NoProfile", "-Command", "Invoke-Item -LiteralPath $env:OPEN"], {
+      env: { ...process.env, OPEN: path },
+    });
+
+  await t.test("play a pack from its desktop shortcut", async () => {
+    await button("Packs").click();
+    await button("Open pack").click();
+    await button("Pack settings").click();
+    await button("Add to desktop").click();
+    await button("Remove from desktop").waitFor();
+    await page.screenshot({ path: join(screenshots, "shortcut.png") });
+    assert.ok(existsSync(shortcut), "the shortcut is on the desktop");
+
+    const before = entries()[`modwright-${id}`].lastUsed;
+    await button("Skins").click();
+    doubleClick(shortcut);
+    await page.getByText("The Minecraft Launcher is opening", { exact: false }).waitFor();
+    assert.notEqual(entries()[`modwright-${id}`].lastUsed, before);
+
+    // The same, when Packyard isn't open yet.
+    await close();
+    doubleClick(shortcut);
+    await connect();
+    await page.getByText("The Minecraft Launcher is opening", { exact: false }).waitFor();
+  });
+
+  await t.test("open a pack file that is double-clicked", async () => {
+    const file = join(shared, "Friend's pack.mrpack");
+    const zip = `
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      $zip = [IO.Compression.ZipFile]::Open($env:PACK, "Create")
+      $entry = New-Object IO.StreamWriter $zip.CreateEntry("modrinth.index.json").Open()
+      $entry.Write($env:INDEX)
+      $entry.Dispose()
+      $zip.Dispose()`;
+    const index = {
+      formatVersion: 1,
+      game: "minecraft",
+      versionId: "3.0",
+      name: "From a friend",
+      files: [],
+      dependencies: { minecraft: "1.21.1", "fabric-loader": "0.16.14" },
+    };
+    execFileSync("powershell", ["-NoProfile", "-Command", zip], {
+      env: { ...process.env, PACK: file, INDEX: JSON.stringify(index) },
+    });
+    const count = packIds().length;
+    doubleClick(file);
+    await page.getByRole("heading", { name: "From a friend 3.0" }).waitFor();
+    await page.screenshot({ path: join(screenshots, "opened-file.png") });
+    assert.equal(packIds().length, count, "nothing is imported yet");
+    await button("Import pack").click();
+    await page.getByText("From a friend was imported").waitFor();
+    assert.equal(packIds().length, count + 1);
+
+    await button("Settings").click();
+    await page.getByText("Packyard opens them", { exact: false }).waitFor();
+    await button("Packs").click();
+  });
+
   await t.test("install a modpack from Modrinth", async () => {
     await button("Packyard").click();
     await button("Find packs").click();
@@ -1153,6 +1226,10 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     execFileSync("reg", ["query", apps]);
     execFileSync(join(installed, "uninstall.exe"), ["/S"]);
     await until("the uninstall", () => !existsSync(join(installed, "packyard.exe")));
+    assert.ok(!existsSync(shortcut), "the shortcut is gone");
+    assert.throws(() =>
+      execFileSync("reg", ["query", "HKCU\\Software\\Classes\\Packyard.mrpack"], { stdio: "ignore" }),
+    );
     assert.ok(existsSync(join(packs, id, "pack.json")));
     assert.equal(readdirSync(skins).length, 2);
   });

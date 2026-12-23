@@ -9,6 +9,8 @@ mod crash;
 mod curseforge;
 mod error;
 mod extras;
+#[cfg(windows)]
+mod file_type;
 mod game;
 mod game_options;
 mod halt;
@@ -35,6 +37,7 @@ mod search;
 mod server_pack;
 mod settings;
 mod share_code;
+mod shortcut;
 mod skins;
 mod store;
 mod versions;
@@ -42,6 +45,8 @@ mod versions;
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
 pub use extras::Extra;
+#[cfg(windows)]
+pub use file_type::FileType;
 pub use game::{playing, stop};
 pub use halt::Stop;
 pub use handoff::{Launcher, UnusedVersion, can_close_launcher, close_launcher, open_launcher};
@@ -50,6 +55,7 @@ pub use join::Address;
 pub use kind::Kind;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
+pub use mrpack::{Preview, preview};
 pub use paths::data_folder;
 pub use players::{Players, WornSkin};
 pub use project_page::{Member, PageLicense, Picture, ProjectPage, VersionChoice};
@@ -57,6 +63,7 @@ pub use resolve::Wanted;
 pub use search::{Filter, Sort};
 pub use server_pack::ServerPack;
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
+pub use shortcut::{Desktop, PLAY};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, AddedFiles, Adding, Applied, Basics, ByHand, Change, ChangeKind, Claimed,

@@ -28,6 +28,9 @@ import { WholePack } from "./whole/WholePack";
 export function PackPage(props: {
   pack: api.Pack;
   trials: Trials;
+  /** Play it right away. */
+  play: boolean;
+  onPlay: () => void;
   onChange: (pack: api.Pack) => void;
   onBack: () => void;
   onDeleted: () => void;
@@ -115,7 +118,13 @@ export function PackPage(props: {
               Share
             </button>
             <ExportPack pack={pack} onNotice={props.onNotice} onError={props.onError} />
-            <PlayButton pack={pack} onNotice={props.onNotice} onError={props.onError} />
+            <PlayButton
+              pack={pack}
+              play={props.play}
+              onPlay={props.onPlay}
+              onNotice={props.onNotice}
+              onError={props.onError}
+            />
           </div>
         </div>
       </section>

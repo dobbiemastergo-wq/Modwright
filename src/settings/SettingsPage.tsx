@@ -1,6 +1,7 @@
 import * as api from "./api";
 import { Memory, Setting, TextSetting, WindowSize } from "./controls";
 import { NewPacks } from "./GameSettings";
+import { PackFilesSetting } from "./desktop";
 import "./settings.css";
 import { useSaved } from "./useSaved";
 
@@ -56,6 +57,7 @@ export function SettingsPage(props: {
             <button onClick={props.onStorage}>Open storage</button>
           </div>
         </Setting>
+        <PackFilesSetting onError={props.onError} />
       </div>
     </>
   );

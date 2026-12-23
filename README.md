@@ -20,6 +20,7 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 - **Settings:** RAM, window size and Java options for all packs or for one, with a suggestion that suits the pack and the PC. A pack can have its own name and Java, and one of 38 drawn landscapes or your own picture as its cover. New packs start with your own Minecraft options and keybinds, and you can copy those from one pack to others.
 - **Servers:** go straight back to a server you played on, with the pack you used.
 - **Your own server:** makes a zip that runs a Minecraft server for a pack, without the mods that only players need. It downloads the server from Mojang after you agree with Minecraft's EULA.
+- **On your desktop:** a pack can have a shortcut that plays it, and double-clicking an `.mrpack` file shows what is in it before you import it.
 - **Share codes:** a code holds the mod list itself, so sharing needs no server or account. Settings and mods that aren't on Modrinth are left out.
 - **Whole modpacks:** update a pack to a newer version from Modrinth or a friend while your worlds, settings and own mods stay. Compare your mods with a friend's and match them in one go.
 - **Storage:** see how much space each pack and backup takes, and delete old backups and loader versions that no pack uses.
