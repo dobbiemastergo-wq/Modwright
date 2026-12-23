@@ -37,8 +37,9 @@ pub use players::{Players, WornSkin};
 pub use server_pack::ServerPack;
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, PackList, Risk, RunState,
-    ShareCode, SharedPack, Snapshot, Store, Suspect, Unchecked, Update, UpdateReport,
+    AddOutcome, Applied, Change, Collected, Imported, LastRun, Missing, Origin, PackList, Risk,
+    RunState, ShareCode, SharedPack, Snapshot, Source, Store, Suspect, Unchecked, Update,
+    UpdateReport,
 };
 
 /// Called with (files finished, files in total) while downloads run.

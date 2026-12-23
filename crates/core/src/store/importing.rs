@@ -7,9 +7,10 @@ use std::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Store, read_pack, write_pack};
+use super::{Origin, Source, Store, read_pack, write_pack};
 use crate::{
     Api, Error, Pack, Progress, Result, ServerPack,
+    api::hash_file,
     archive::Archive,
     content::{list_rest, own_mod},
     curseforge::{self, same_name},
@@ -62,6 +63,21 @@ impl Store {
         file: &Path,
         progress: Progress<'_>,
     ) -> Result<Imported> {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let source = Source::File {
+            name: name.into_owned(),
+            sha512: hash_file(file)?.1,
+        };
+        self.import_as(api, file, source, progress).await
+    }
+
+    pub(super) async fn import_as(
+        &self,
+        api: &Api,
+        file: &Path,
+        source: Source,
+        progress: Progress<'_>,
+    ) -> Result<Imported> {
         let temp = self.temp()?;
         let game = temp.path.join("files");
         fs::create_dir(&game)?;
@@ -78,7 +94,7 @@ impl Store {
         if let Some(root) = zip.folder_with(curseforge::MANIFEST) {
             manifest = curseforge::read_manifest(&mut zip, &root)?.map(|m| (root, m));
         }
-        let imported = if let Some(root) = zip.folder_with(mrpack::INDEX) {
+        let mut imported = if let Some(root) = zip.folder_with(mrpack::INDEX) {
             whole(mrpack::import(api, &mut zip, &root, &game, id, progress).await?)
         } else if let Some((root, mut manifest)) = manifest {
             if manifest.name.trim().is_empty() {
@@ -91,6 +107,7 @@ impl Store {
             whole(other_packs::import_plain(api, &mut zip, &game, &name).await?)
         };
 
+        imported.pack.origin = Some(Origin::save(&temp.path, source).await?);
         write_missing(&temp.path, &imported.missing)?;
         write_pack(&temp.path, &imported.pack)?;
         temp.keep_as(&self.root.join(&imported.pack.id))?;
