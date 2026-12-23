@@ -6,10 +6,11 @@ use std::{
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::{Store, bring_over::hash_content, download_all, write_pack};
+use super::{Store, download_all, write_pack};
 use crate::{
     Api, Loader, Pack, PackFile, Progress, Result, Version,
     api::IDS_PER_REQUEST,
+    content::hash_content,
     paths::safe_file_name,
     share_code::{self, Contents, Entry},
 };
