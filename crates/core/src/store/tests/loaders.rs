@@ -3,7 +3,6 @@
 use super::*;
 
 const FULL: &str = "1.21.1-52.1.0";
-const ID: &str = "1.21.1-forge-52.1.0";
 
 fn sha1(body: &[u8]) -> String {
     hex::encode(sha1::Sha1::digest(body))
@@ -181,6 +180,7 @@ fn fake_java(at: &Path) {
 #[cfg(unix)]
 #[tokio::test]
 async fn installs_forge_by_running_its_tools() {
+    const ID: &str = "1.21.1-forge-52.1.0";
     let w = World::new().await;
     w.forge_builds("1.21.1", FULL).await;
     let pack = w.pack_for(Loader::Forge).await;
