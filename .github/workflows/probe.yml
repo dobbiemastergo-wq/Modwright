@@ -17,30 +17,10 @@ jobs:
           name: Modwright-installer
           run-id: 51421257487
           github-token: ${{ github.token }}
-          path: dl
-      - shell: pwsh
-        run: |
-          whoami /groups | Select-String "Mandatory"
-          Start-Process (Get-ChildItem dl/*.exe).FullName /S -Wait
-          Get-ChildItem "$env:LOCALAPPDATA\Modwright"
-          function Look($label) {
-            Write-Host "== $label"
-            $p = Start-Process "$env:LOCALAPPDATA\Modwright\modwright.exe" -PassThru
-            Start-Sleep 15
-            Write-Host "exited: $($p.HasExited) code: $($p.ExitCode) title: $((Get-Process -Id $p.Id -ErrorAction SilentlyContinue).MainWindowTitle)"
-            Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 1 | ForEach-Object { Write-Host $_.CommandLine }
-            Get-NetTCPConnection -LocalPort 9333 -ErrorAction SilentlyContinue | Out-String | Write-Host
-            try { (Invoke-WebRequest http://127.0.0.1:9333/json/version -TimeoutSec 5).Content | Write-Host } catch { Write-Host "no answer: $_" }
-            node -e "require('playwright-core').chromium.connectOverCDP('http://127.0.0.1:9333',{timeout:8000}).then(b=>{console.log('connected',b.contexts()[0].pages().map(p=>p.url()));process.exit()},e=>{console.log(String(e));process.exit()})"
-            Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-            $b = New-Object Drawing.Bitmap 1280,800; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save("$pwd\$label.png")
-            Stop-Process $p -Force -ErrorAction SilentlyContinue; Start-Sleep 3
-          }
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
-          Look env
-          Remove-Item env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
-          $key = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
-          New-Item $key -Force | Out-Null
-          New-ItemProperty $key -Name "modwright.exe" -Value "--remote-debugging-port=9333" | Out-Null
-          Look policy
-          Get-WinEvent -FilterHashtable @{LogName='Application';Level=2} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List Message
+          path: target/release/bundle/nsis
+      - run: node --test tests/windows/first-pack.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: test-screenshots
