@@ -1,6 +1,6 @@
 # Fills in the Windows file picker that Modwright has open, and presses its main
 # button. Playwright can't: the picker belongs to Windows and not to the page.
-param([Parameter(Mandatory)][string]$Path)
+param([Parameter(Mandatory)][string]$Path, [string]$App = "modwright")
 $ErrorActionPreference = "Stop"
 
 Add-Type @"
@@ -18,10 +18,10 @@ public static class Picker {
     [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr dialog, int id);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, string l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 
-    const uint WM_SETTEXT = 0x000C, BM_CLICK = 0x00F5;
+    const uint EM_SETSEL = 0x00B1, WM_CHAR = 0x0102, BM_CLICK = 0x00F5;
     const int IDOK = 1;
 
     static string ClassOf(IntPtr window) {
@@ -54,23 +54,27 @@ public static class Picker {
     }
 
     public static void Choose(IntPtr picker, string path) {
-        SendMessage(NameBox(picker), WM_SETTEXT, IntPtr.Zero, path);
+        // Typed over the suggestion letter by letter: the picker for saving
+        // ignores a name that is put in its box in one go.
+        var box = NameBox(picker);
+        SendMessage(box, EM_SETSEL, IntPtr.Zero, new IntPtr(-1));
+        foreach (var letter in path) SendMessage(box, WM_CHAR, new IntPtr(letter), IntPtr.Zero);
         PostMessage(GetDlgItem(picker, IDOK), BM_CLICK, IntPtr.Zero, IntPtr.Zero);
     }
 }
 "@
 
-$app = (Get-Process modwright).Id
+$process = (Get-Process $App).Id
 $picker = [IntPtr]::Zero
 for ($i = 0; $i -lt 60 -and $picker -eq [IntPtr]::Zero; $i++) {
     Start-Sleep -Milliseconds 500
-    $picker = [Picker]::Find($app)
+    $picker = [Picker]::Find($process)
 }
 if ($picker -eq [IntPtr]::Zero) { throw "The file picker didn't open" }
 Start-Sleep -Seconds 1 # It fills in its own suggestion just after it opens.
 [Picker]::Choose($picker, $Path)
 for ($i = 0; $i -lt 20; $i++) {
     Start-Sleep -Milliseconds 500
-    if ([Picker]::Find($app) -eq [IntPtr]::Zero) { exit 0 }
+    if ([Picker]::Find($process) -eq [IntPtr]::Zero) { exit 0 }
 }
 throw "The file picker didn't accept $Path"
