@@ -6,7 +6,7 @@ on:
     paths:
       - .github/workflows/app-update.yml
       - .github/workflows/release.yml
-      - scripts/latest-json.mjs
+      - scripts/*
       - Cargo.lock
       - package-lock.json
       - src-tauri/*
@@ -32,6 +32,8 @@ jobs:
         shell: bash
     env:
       NEW: 99.0.0
+      # Two builds, so skip the slow step that only makes the program smaller.
+      CARGO_PROFILE_RELEASE_LTO: "off"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,11 +50,13 @@ jobs:
             update-${{ runner.os }}-
             cargo-${{ runner.os }}-
       - run: npm ci
-      - name: Make a key for this run only
+      - name: Make a key for this run only, the way RELEASING.md does
+        shell: pwsh
         run: |
-          npx tauri signer generate --ci --write-keys "$RUNNER_TEMP/key"
-          echo "PUBLIC_KEY=$(cat "$RUNNER_TEMP/key.pub")" >> "$GITHUB_ENV"
-          echo "TAURI_SIGNING_PRIVATE_KEY=$(cat "$RUNNER_TEMP/key")" >> "$GITHUB_ENV"
+          $key = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Modwright signing key\modwright-update.key'
+          Get-Content scripts/make-signing-key.ps1 -Raw | Invoke-Expression
+          "PUBLIC_KEY=$(Get-Content "$key.pub" -Raw)" >> $env:GITHUB_ENV
+          "TAURI_SIGNING_PRIVATE_KEY=$(Get-Content $key -Raw)" >> $env:GITHUB_ENV
       - name: Build an old and a new version
         run: |
           rm -rf target/release/bundle old
