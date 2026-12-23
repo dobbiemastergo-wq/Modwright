@@ -15,7 +15,7 @@ use uuid::Uuid;
 use walkdir::WalkDir;
 
 use super::{Store, TEMP_PREFIX, read_pack, write_pack};
-use crate::{Error, Pack, Result, game::playing, mrpack::SHARED_FOLDERS};
+use crate::{Error, Pack, Result, game::playing, halt, mrpack::SHARED_FOLDERS};
 
 pub(super) const BACKUPS: &str = "backups";
 pub(super) const INFO: &str = "backup.json";
@@ -83,39 +83,54 @@ impl Store {
         };
         let more = extra_folders(&source.join("files"))?;
         let reason = "Before going back to a backup";
-        create_with(&folder, reason, false, Vec::new(), &more)?;
-
-        let mut swap = Swap::begin(&folder)?;
-        let more = more.iter().map(String::as_str);
-        for name in SHARED_FOLDERS.into_iter().chain(more) {
-            let target = swap.stage(name)?;
-            copy(&source.join("files").join(name), &target)?;
+        let backup = create_with(&folder, reason, false, Vec::new(), &more)?;
+        let put_back = put_back(&folder, chosen, &pack, &more, worlds);
+        if put_back.is_err() {
+            discard_snapshot(&folder, &backup);
         }
-        if worlds {
-            // Worlds that are newer than the backup stay.
-            let target = swap.stage(WORLDS)?;
-            let current = folder.join("files").join(WORLDS);
-            for world in folders_in(&current)? {
-                if !chosen.worlds.contains(&world) {
-                    link(&current.join(&world), &target.join(&world))?;
-                }
-            }
-            copy(&source.join("files").join(WORLDS), &target)?;
-        }
-        swap.finish(&pack)?;
+        put_back?;
         clean_up(&folder);
         Ok(pack)
     }
 
     /// The pack's folder, once it is certain that it can be changed.
     pub(super) fn ready(&self, id: &str) -> Result<PathBuf> {
-        let folder = self.folder(id)?;
+        let folder = self.free(id)?;
         if playing().iter().any(|p| p == id) {
             return Err(Error::msg("Close Minecraft first. It is using this pack."));
         }
         recover(&folder)?;
         Ok(folder)
     }
+}
+
+/// Swaps the folders of a pack for those in a backup.
+fn put_back(
+    folder: &Path,
+    backup: &Snapshot,
+    pack: &Pack,
+    more: &[String],
+    worlds: bool,
+) -> Result<()> {
+    let source = folder.join(BACKUPS).join(&backup.id);
+    let mut swap = Swap::begin(folder)?;
+    let more = more.iter().map(String::as_str);
+    for name in SHARED_FOLDERS.into_iter().chain(more) {
+        let target = swap.stage(name)?;
+        copy(&source.join("files").join(name), &target)?;
+    }
+    if worlds {
+        // Worlds that are newer than the backup stay.
+        let target = swap.stage(WORLDS)?;
+        let current = folder.join("files").join(WORLDS);
+        for world in folders_in(&current)? {
+            if !backup.worlds.contains(&world) {
+                link(&current.join(&world), &target.join(&world))?;
+            }
+        }
+        copy(&source.join("files").join(WORLDS), &target)?;
+    }
+    swap.finish(pack)
 }
 
 fn list(folder: &Path) -> Result<Vec<Snapshot>> {
@@ -174,7 +189,10 @@ pub(super) fn create_with(
     if result.is_err() {
         let _ = fs::remove_dir_all(&temp);
     }
-    result.map_err(|error: Error| Error::msg(format!("The backup couldn't be made. {error}")))
+    result.map_err(|error: Error| match error {
+        Error::Stopped => error,
+        error => Error::msg(format!("The backup couldn't be made. {error}")),
+    })
 }
 
 pub(super) fn discard_snapshot(folder: &Path, snapshot: &Snapshot) {
@@ -317,6 +335,7 @@ fn each_file(from: &Path, to: &Path, each: impl Fn(&Path, &Path) -> io::Result<(
         return Ok(());
     }
     for entry in WalkDir::new(from) {
+        halt::check()?;
         let entry = entry.map_err(io::Error::from)?;
         let Ok(relative) = entry.path().strip_prefix(from) else {
             continue;

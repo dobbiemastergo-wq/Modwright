@@ -1,9 +1,9 @@
-use modwright_core::{Applied, Loader, MoveReport, Pack, Result};
+use modwright_core::{Applied, Loader, MoveReport, Pack, Result, Store};
 use tauri::ipc::Channel;
 
 use crate::{App, Step, reporter};
 
-/// Only reads the pack, so it doesn't keep the store locked while it downloads.
+/// Changes nothing in the pack.
 /// Moving fails if the pack was changed in the meantime.
 #[tauri::command]
 pub async fn check_move(
@@ -14,9 +14,9 @@ pub async fn check_move(
     progress: Channel<Step>,
 ) -> Result<MoveReport> {
     let store = app.store.lock().await.clone();
-    store
-        .check_move(&app.api, &id, &minecraft, loader, &reporter(progress))
-        .await
+    let report = reporter(progress.clone());
+    let work = store.check_move(&app.api, &id, &minecraft, loader, &report);
+    app.downloads.run(&progress, work).await
 }
 
 #[tauri::command]
@@ -25,9 +25,11 @@ pub async fn move_pack(
     id: String,
     minecraft: String,
     loader: Loader,
+    progress: Channel<Step>,
 ) -> Result<Applied> {
-    let store = app.store.lock().await;
-    store.move_pack(&id, &minecraft, loader)
+    let store = app.store.lock().await.claim(&id)?;
+    let work = move |store: &Store| store.move_pack(&id, &minecraft, loader);
+    app.downloads.change(&progress, store, work).await
 }
 
 #[tauri::command]
@@ -40,9 +42,9 @@ pub async fn move_copy(
     worlds: bool,
     progress: Channel<Step>,
 ) -> Result<Pack> {
-    let store = app.store.lock().await;
+    let store = app.store.lock().await.claim(&id)?;
     let target = (minecraft.as_str(), loader);
-    store
-        .move_copy(&id, target, &name, worlds, &reporter(progress))
-        .await
+    let report = reporter(progress.clone());
+    let work = store.move_copy(&id, target, &name, worlds, &report);
+    app.downloads.run(&progress, work).await
 }

@@ -14,6 +14,7 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 - **Another version:** change a pack's Minecraft version or mod loader. Packyard first shows which mods have a version for it, then makes a changed copy, or changes the pack after a backup.
 - **Mod pages:** read a mod's description, pictures and changelogs, choose which version to install, and keep a mod on the version it has.
 - **Import and export:** Modrinth packs (`.mrpack`) both ways, CurseForge packs (`.zip`) as far as that goes without access to CurseForge's API, and packs from Prism Launcher, MultiMC or a zip with mods. Mods that are only on CurseForge are downloaded by you, and Packyard adds them.
+- **Downloads:** every install and update is in one list, with its progress and a cancel button, while you keep using the app. Cancelling one leaves the pack as it was.
 - **Settings:** RAM, window size and Java options for all packs or for one, with a suggestion that suits the pack and the PC. A pack can have its own name and Java, and one of 38 drawn landscapes or your own picture as its cover.
 - **Servers:** go straight back to a server you played on, with the pack you used.
 - **Your own server:** makes a zip that runs a Minecraft server for a pack, without the mods that only players need. It downloads the server from Mojang after you agree with Minecraft's EULA.

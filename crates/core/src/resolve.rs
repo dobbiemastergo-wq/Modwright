@@ -10,6 +10,7 @@ pub struct Plan {
     pub notes: Vec<String>,
 }
 
+#[derive(Clone)]
 pub struct Wanted {
     /// Nothing if it has to be looked up.
     pub kind: Option<Kind>,

@@ -16,12 +16,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
-use uuid::Uuid;
 use zip::ZipArchive;
 
 use crate::{
     Api, Error, Loader, Pack, Result,
     api::hash_file,
+    halt::WorkFolder,
     paths::{safe_file_name, safe_relative},
 };
 
@@ -254,9 +254,9 @@ pub async fn install(
         ),
         _ => api.forge_full_version(&pack.minecraft, build).await?,
     };
-    let temp = std::env::temp_dir().join(format!("packyard-{}", Uuid::new_v4()));
-    fs::create_dir(&temp)?;
-    let result = async {
+    let work = WorkFolder::in_temp()?;
+    let temp = work.path.as_path();
+    async {
         let jar = temp.join("forge-installer.jar");
         api.forge_installer(pack.loader, safe_file_name(&full)?, &jar)
             .await?;
@@ -264,14 +264,12 @@ pub async fn install(
             api,
             pack,
             folder,
-            temp: &temp,
+            temp,
             java,
         };
         installer.run(&jar).await
     }
-    .await;
-    let _ = fs::remove_dir_all(temp);
-    result
+    .await
 }
 
 fn marker_text(pack: &Pack) -> String {

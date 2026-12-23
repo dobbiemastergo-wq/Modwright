@@ -15,7 +15,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
     Address, Api, Error, Java, LaunchOptions, Loader, Pack, Result, api::FIRST_NEOFORGE, game,
-    java, join, loaders::forge, paths::safe_file_name, settings::is_automatic,
+    halt::WorkFolder, java, join, loaders::forge, paths::safe_file_name, settings::is_automatic,
 };
 
 /// The website and Microsoft Store editions each keep their own list.
@@ -258,10 +258,9 @@ impl Launcher {
             ))
         })?;
 
-        let temp = std::env::temp_dir().join(format!("packyard-{}", uuid::Uuid::new_v4()));
-        fs::create_dir(&temp)?;
-        let result = async {
-            let jar = temp.join("neoforge-installer.jar");
+        let temp = WorkFolder::in_temp()?;
+        async {
+            let jar = temp.path.join("neoforge-installer.jar");
             api.neoforge_installer(&pack.loader_version, &jar).await?;
             let mut command = tokio::process::Command::new(java);
             command
@@ -269,7 +268,7 @@ impl Launcher {
                 .arg(&jar)
                 .arg("--install-client")
                 .arg(&self.folder)
-                .current_dir(&temp)
+                .current_dir(&temp.path)
                 .kill_on_drop(true);
             #[cfg(windows)]
             command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
@@ -285,9 +284,7 @@ impl Launcher {
             fs::write(&marker, "")?;
             Ok(id)
         }
-        .await;
-        let _ = fs::remove_dir_all(temp);
-        result
+        .await
     }
 
     /// The newest Java the launcher (or the player) has installed.

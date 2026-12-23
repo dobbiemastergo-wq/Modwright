@@ -22,7 +22,7 @@ pub async fn find_by_hand(app: App<'_>, id: String) -> Result<Option<Listed>> {
 
 #[tauri::command]
 pub async fn add_files(app: App<'_>, id: String, files: Vec<PathBuf>) -> Result<AddedFiles> {
-    let store = app.store.lock().await;
+    let store = app.store.lock().await.claim(&id)?;
     store.add_files(&app.api, &id, &files).await
 }
 
@@ -41,6 +41,6 @@ pub async fn choose_files(
         return Ok(None);
     };
     let files: Result<Vec<PathBuf>> = files.into_iter().map(local).collect();
-    let store = app.store.lock().await;
+    let store = app.store.lock().await.claim(&id)?;
     Ok(Some(store.add_files(&app.api, &id, &files?).await?))
 }

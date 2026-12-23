@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Notice } from "./App";
-import { loaderNames, type Pack, type Step } from "./api";
+import { loaderNames, type Pack } from "./api";
+import { downloads, useJob, waitingFor } from "./downloads/downloads";
 import "./faster.css";
 import { addFasterMods, type Faster, fasterMods } from "./fasterApi";
 import { Glyph } from "./icons";
 import { Dialog, Icon, Progress } from "./ui";
+
+const KEY = "faster";
 
 interface Props {
   pack: Pack;
@@ -33,23 +36,24 @@ export function MakeFaster(props: Props) {
 function FasterMods({ pack, onChange, onBackup, onNotice, onClose }: Props & { onClose: () => void }) {
   const [found, setFound] = useState<Faster | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const [step, setStep] = useState<Step | null>(null);
-  const [adding, setAdding] = useState(false);
+  const job = useJob(KEY, pack.id);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    let current = true;
-    fasterMods(pack.id, (s) => current && setStep(s)).then(
-      (result) => {
-        if (!current) return;
+    const check = downloads.run({
+      label: "Finding mods that fit",
+      pack,
+      check: true,
+      hide: "after",
+      key: KEY,
+      work: (onStep) => fasterMods(pack.id, onStep),
+      done: (result) => {
         setFound(result);
         setChosen(new Set(result.suggestions.map((s) => s.key)));
       },
-      (e) => current && setError(String(e)),
-    );
-    return () => {
-      current = false;
-    };
+      failed: (e) => setError(String(e)),
+    });
+    return () => downloads.cancel(check);
   }, [pack.id]);
 
   function toggle(key: string) {
@@ -58,28 +62,27 @@ function FasterMods({ pack, onChange, onBackup, onNotice, onClose }: Props & { o
     setChosen(next);
   }
 
-  async function add() {
-    setAdding(true);
-    setError("");
-    try {
-      const { pack: faster } = await addFasterMods(pack.id, [...chosen]);
-      onChange(faster);
-      onBackup();
-      onNotice({
-        text: `Added ${chosen.size === 1 ? "1 mod" : `${chosen.size} mods`}. You can undo it under Updates.`,
-      });
-      onClose();
-    } catch (e) {
-      setError(String(e));
-      setAdding(false);
-    }
+  function add() {
+    downloads.run({
+      label: `Making ${pack.name} faster`,
+      pack,
+      work: (onStep) => addFasterMods(pack.id, [...chosen], onStep),
+      done: ({ pack: faster }) => {
+        onChange(faster);
+        onBackup();
+        onNotice({
+          text: `Added ${chosen.size === 1 ? "1 mod" : `${chosen.size} mods`}. You can undo it under Updates.`,
+        });
+      },
+    });
+    onClose();
   }
 
   const some = found !== null && found.suggestions.length > 0;
   return (
-    <Dialog title="Make it faster" onClose={() => !adding && onClose()}>
+    <Dialog title="Make it faster" onClose={onClose}>
       <div className="faster">
-        {!found && !error && <Progress label="Finding mods that fit" step={step} />}
+        {!found && !error && <Progress label={waitingFor(job) ?? "Finding mods that fit"} step={job?.step ?? null} />}
         {some && (
           <ul className="list">
             {found.suggestions.map((s) => (
@@ -89,7 +92,6 @@ function FasterMods({ pack, onChange, onBackup, onNotice, onClose }: Props & { o
                     type="checkbox"
                     aria-label={s.title}
                     checked={chosen.has(s.key)}
-                    disabled={adding}
                     onChange={() => toggle(s.key)}
                   />
                   <Icon url={s.icon_url} title={s.title} />
@@ -135,16 +137,16 @@ function FasterMods({ pack, onChange, onBackup, onNotice, onClose }: Props & { o
         )}
       </div>
       <div className="buttons">
-        <button disabled={adding} onClick={onClose}>
+        <button onClick={onClose}>
           {some ? "Cancel" : "Close"}
         </button>
         {some && (
           <button
             className="primary"
-            disabled={adding || chosen.size === 0}
-            onClick={() => void add()}
+            disabled={chosen.size === 0}
+            onClick={add}
           >
-            {adding ? "Adding…" : `Add ${chosen.size} selected`}
+            Add {chosen.size} selected
           </button>
         )}
       </div>

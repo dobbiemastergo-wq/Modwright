@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Notice } from "./App";
+import type { ExpectPack, Notice } from "./App";
 import * as api from "./api";
 import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
 import { neededBy } from "./contentApi";
+import { downloads } from "./downloads/downloads";
 import { ExportPack } from "./ExportPack";
 import { DropFiles } from "./files/DropFiles";
 import { useAddFiles, useByHand } from "./files/useFiles";
@@ -28,8 +29,7 @@ export function PackPage(props: {
   onChange: (pack: api.Pack) => void;
   onBack: () => void;
   onDeleted: () => void;
-  /** There is a new pack that should be opened. */
-  onAdded: (pack: api.Pack, text: string) => void;
+  expectPack: ExpectPack;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -71,6 +71,7 @@ export function PackPage(props: {
   async function deletePack() {
     setDeleting(false);
     try {
+      await downloads.cancelAll(pack.id);
       await api.deletePack(pack.id);
       props.onDeleted();
     } catch (error) {
@@ -110,7 +111,7 @@ export function PackPage(props: {
               <ChangeVersion
                 pack={pack}
                 onChange={props.onChange}
-                onAdded={props.onAdded}
+                expectPack={props.expectPack}
                 onNotice={props.onNotice}
               />
             </div>
@@ -168,7 +169,7 @@ export function PackPage(props: {
         <>
           <WholePack
             pack={pack}
-            disabled={updates.busy !== null}
+            disabled={updates.busy !== undefined}
             onChange={(changed) => {
               props.onChange(changed);
               void updates.refresh();

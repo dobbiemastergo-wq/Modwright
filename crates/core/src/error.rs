@@ -8,6 +8,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[error("{0}")]
     Message(String),
+    #[error("This was cancelled")]
+    Stopped,
     #[error("Couldn't read or write a file: {0}")]
     Io(#[from] std::io::Error),
     #[error("{} ({})", explain(.0), .0)]

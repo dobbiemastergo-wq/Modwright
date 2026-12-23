@@ -23,10 +23,11 @@ pub async fn copy_pack(
     worlds: bool,
     progress: Channel<Step>,
 ) -> Result<Pack> {
-    let store = app.store.lock().await;
-    store
-        .copy_pack(&id, &name, worlds, &reporter(progress))
-        .await
+    // Held, so that the pack can't change halfway.
+    let store = app.store.lock().await.claim(&id)?;
+    let report = reporter(progress.clone());
+    let work = store.copy_pack(&id, &name, worlds, &report);
+    app.downloads.run(&progress, work).await
 }
 
 /// Only reads the pack, so it doesn't keep the store locked while it waits.

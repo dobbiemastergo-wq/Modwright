@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import * as api from "./api";
+import { useJobs } from "./downloads/downloads";
+import { isActive } from "./downloads/queue";
 import { Glyph } from "./icons";
 import { Dialog } from "./ui";
 
@@ -8,6 +10,7 @@ const CHECK_EVERY = 6 * 60 * 60 * 1000;
 /** A button that appears once a newer Packyard is downloaded and ready to install. */
 export function AppUpdate({ onError }: { onError: (error: unknown) => void }) {
   const [found, setFound] = useState<Awaited<ReturnType<typeof api.findAppUpdate>>>(null);
+  const busy = useJobs().some(isActive);
   const [asking, setAsking] = useState(false);
   const [installing, setInstalling] = useState(false);
 
@@ -48,6 +51,7 @@ export function AppUpdate({ onError }: { onError: (error: unknown) => void }) {
         >
           {found.notes && <p className="release-notes">{found.notes}</p>}
           <p>Packyard closes for a moment and opens again. Your packs stay as they are.</p>
+          {busy && <p>What is under Downloads isn't finished yet, and stops if you update now.</p>}
           <div className="buttons">
             <button disabled={installing} onClick={() => setAsking(false)}>
               Later

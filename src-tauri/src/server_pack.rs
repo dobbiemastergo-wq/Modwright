@@ -32,7 +32,8 @@ pub async fn make_server(
         return Ok(None);
     };
     let file = local(file)?;
-    let store = app.store.lock().await;
+    // Nothing may change the pack while its files are read.
+    let store = app.store.lock().await.claim(&id)?;
     let made = store.make_server(&app.api, &id, &file).await?;
     *last.0.lock().await = Some(file);
     Ok(Some(made))

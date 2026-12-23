@@ -4,6 +4,7 @@
 mod app_update;
 mod by_hand;
 mod content;
+mod downloads;
 mod faster;
 mod history;
 mod library;
@@ -18,6 +19,7 @@ mod skins;
 mod updates;
 mod whole;
 
+use downloads::Downloads;
 use modwright_core::{
     Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
 };
@@ -29,8 +31,14 @@ use tokio::sync::Mutex;
 
 struct Packyard {
     api: Api,
-    /// Locked for the whole of any change, so two changes can't overlap.
+    /// Locked for the whole of any quick change, so two changes can't overlap.
+    /// Nothing that takes long may keep it locked, because then the whole app waits.
+    /// Such work uses a copy of the store: as it is to make a new pack or only read
+    /// one, or a claimed one to change a pack.
     store: Mutex<Store>,
+    /// Locked while the official launcher's files change.
+    launcher: Mutex<()>,
+    downloads: Downloads,
 }
 
 type App<'a> = State<'a, Packyard>;
@@ -68,13 +76,14 @@ async fn create_pack(
     minecraft: String,
     loader: Loader,
 ) -> Result<Pack> {
-    let store = app.store.lock().await;
+    let store = app.store.lock().await.clone();
     store.create(&app.api, &name, &minecraft, loader).await
 }
 
 #[tauri::command]
 async fn delete_pack(app: App<'_>, id: String) -> Result<()> {
     app.store.lock().await.delete(&id)?;
+    let _turn = app.launcher.lock().await;
     // The pack is gone either way. A leftover entry in the official launcher is
     // harmless, and the player can delete it there.
     let _ = Launcher::find().and_then(|launcher| launcher.remove(&id));
@@ -83,18 +92,23 @@ async fn delete_pack(app: App<'_>, id: String) -> Result<()> {
 
 /// Adds the pack to the official Minecraft Launcher and opens it.
 #[tauri::command]
-async fn play(app: App<'_>, id: String) -> Result<()> {
-    let store = app.store.lock().await;
-    let launcher = Launcher::find()?;
-    launcher
-        .add(
-            &app.api,
-            &store.get(&id)?,
-            &store.game_folder(&id)?,
-            &store.launch_options(&id)?,
-        )
-        .await?;
-    open_launcher()
+async fn play(app: App<'_>, id: String, progress: Channel<Step>) -> Result<()> {
+    let work = async {
+        let _turn = app.launcher.lock().await;
+        let store = app.store.lock().await.clone();
+        store.check_free(&id)?;
+        let launcher = Launcher::find()?;
+        launcher
+            .add(
+                &app.api,
+                &store.get(&id)?,
+                &store.game_folder(&id)?,
+                &store.launch_options(&id)?,
+            )
+            .await?;
+        open_launcher()
+    };
+    app.downloads.run(&progress, work).await
 }
 
 #[tauri::command]
@@ -152,6 +166,8 @@ fn main() {
             app.manage(Packyard {
                 api: Api::new(Endpoints::default())?,
                 store: Mutex::new(Store::open(data.join("packs"))?),
+                launcher: Mutex::default(),
+                downloads: Downloads::default(),
             });
             Ok(())
         })
@@ -167,6 +183,7 @@ fn main() {
             playing,
             stop,
             remove_file,
+            downloads::stop_download,
             content::search_content,
             content::add_content,
             content::shader_mod,

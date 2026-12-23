@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { reporting, type Step } from "../api";
 
 export interface Server {
   name: string;
@@ -16,5 +17,5 @@ export interface RecentServer extends Server {
 export const listServers = (id: string) => invoke<Server[]>("list_servers", { id });
 export const recentServers = () => invoke<RecentServer[]>("recent_servers");
 /** Returns the name of the installation to pick in the official launcher. */
-export const joinServer = (id: string, { name, address }: Server) =>
-  invoke<string>("join_server", { id, name, address });
+export const joinServer = (id: string, { name, address }: Server, onStep: (step: Step) => void) =>
+  invoke<string>("join_server", { id, name, address, progress: reporting(onStep) });

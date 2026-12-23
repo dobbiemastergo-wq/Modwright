@@ -4,11 +4,12 @@ import * as api from "./api";
 import "./content.css";
 import * as content from "./contentApi";
 import { Glyph } from "./icons";
+import { JobProgress } from "./downloads/Downloads";
 import type { Viewing } from "./modPage/ModPage";
 import { OpenPage } from "./modPage/OpenPage";
 import { FilterChoices, SearchTools } from "./search/FilterTools";
 import { useFilter } from "./search/filters";
-import { Icon, RowProgress } from "./ui";
+import { Icon } from "./ui";
 import { useAddContent } from "./useAddContent";
 
 const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -113,7 +114,7 @@ function Results(props: Props & { kind: content.Kind }) {
       <ul className="list" aria-busy={searching}>
         {page?.hits.map((hit) => {
           const file = have.get(hit.project_id);
-          const busy = adding?.id === hit.project_id;
+          const { busy, job } = adding(hit.project_id);
           return (
             <li key={hit.project_id}>
               <Icon url={hit.icon_url} title={hit.title} />
@@ -130,8 +131,8 @@ function Results(props: Props & { kind: content.Kind }) {
                   }
                 />
                 <span className="description">{hit.description}</span>
-                {busy ? (
-                  <RowProgress label={`Adding ${hit.title}`} step={adding.step} />
+                {job ? (
+                  <JobProgress job={job} />
                 ) : (
                   <span>
                     {file && (
@@ -150,7 +151,6 @@ function Results(props: Props & { kind: content.Kind }) {
               {file ? (
                 <button
                   aria-label={`Remove ${hit.title}`}
-                  disabled={adding !== null}
                   onClick={() => props.onRemove(file)}
                 >
                   Remove
@@ -159,7 +159,7 @@ function Results(props: Props & { kind: content.Kind }) {
                 <button
                   className="primary"
                   aria-label={`Add ${hit.title}`}
-                  disabled={adding !== null}
+                  disabled={busy}
                   onClick={() => void start(hit)}
                 >
                   {busy ? "Adding…" : "Add"}

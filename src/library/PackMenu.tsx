@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
-import type { Pack, Step } from "../api";
+import type { Pack } from "../api";
+import { downloads } from "../downloads/downloads";
 import { Glyph } from "../icons";
-import { Dialog, Progress } from "../ui";
+import { Dialog } from "../ui";
 import * as api from "./api";
 
 interface Props {
@@ -48,30 +49,24 @@ export function PackMenu(props: Props) {
 function CopyPack({ pack, info, onCopied, onClose }: Props & { onClose: () => void }) {
   const [name, setName] = useState(`${pack.name} copy`);
   const [worlds, setWorlds] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<Step | null>(null);
-  const [error, setError] = useState("");
   const count = info?.worlds ?? 0;
 
-  async function copy() {
-    setBusy(true);
-    setError("");
-    try {
-      const made = await api.copyPack(pack.id, name, worlds, setStep);
-      onClose();
-      onCopied(made);
-    } catch (e) {
-      setError(String(e));
-      setBusy(false);
-    }
+  function copy() {
+    onClose();
+    downloads.run({
+      label: `Copying ${pack.name}`,
+      pack,
+      work: (onStep) => api.copyPack(pack.id, name, worlds, onStep),
+      done: onCopied,
+    });
   }
 
   return (
-    <Dialog title={`Copy ${pack.name}`} onClose={() => !busy && onClose()}>
+    <Dialog title={`Copy ${pack.name}`} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void copy();
+          copy();
         }}
       >
         <label>
@@ -79,7 +74,6 @@ function CopyPack({ pack, info, onCopied, onClose }: Props & { onClose: () => vo
           <input
             value={name}
             maxLength={80}
-            disabled={busy}
             onChange={(e) => setName(e.target.value)}
             autoFocus
           />
@@ -89,24 +83,17 @@ function CopyPack({ pack, info, onCopied, onClose }: Props & { onClose: () => vo
             <input
               type="checkbox"
               checked={worlds}
-              disabled={busy}
-              onChange={(e) => setWorlds(e.target.checked)}
+                onChange={(e) => setWorlds(e.target.checked)}
             />
             Also copy {count === 1 ? "its world" : `its ${count} worlds`}
           </label>
         )}
-        {busy && <Progress label="Copying" step={step} />}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         <div className="buttons">
-          <button type="button" disabled={busy} onClick={onClose}>
+          <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="primary" disabled={busy || !name.trim()}>
-            {busy ? "Copying…" : "Make the copy"}
+          <button className="primary" disabled={!name.trim()}>
+            Make the copy
           </button>
         </div>
       </form>

@@ -1,9 +1,9 @@
-use modwright_core::{Applied, LastRun, Pack, Result, Snapshot, UpdateReport};
+use modwright_core::{Applied, LastRun, Pack, Result, Snapshot, Store, UpdateReport};
 use tauri::ipc::Channel;
 
 use crate::{App, Step, reporter};
 
-/// Only reads the pack, so it doesn't keep the store locked while it downloads.
+/// Changes nothing in the pack.
 /// Applying the updates fails if the pack was changed in the meantime.
 #[tauri::command]
 pub async fn check_updates(
@@ -12,14 +12,21 @@ pub async fn check_updates(
     progress: Channel<Step>,
 ) -> Result<UpdateReport> {
     let store = app.store.lock().await.clone();
-    store
-        .check_updates(&app.api, &id, &reporter(progress))
-        .await
+    let report = reporter(progress.clone());
+    let work = store.check_updates(&app.api, &id, &report);
+    app.downloads.run(&progress, work).await
 }
 
 #[tauri::command]
-pub async fn apply_updates(app: App<'_>, id: String, keys: Vec<String>) -> Result<Applied> {
-    app.store.lock().await.apply_updates(&id, &keys)
+pub async fn apply_updates(
+    app: App<'_>,
+    id: String,
+    keys: Vec<String>,
+    progress: Channel<Step>,
+) -> Result<Applied> {
+    let store = app.store.lock().await.claim(&id)?;
+    let work = move |store: &Store| store.apply_updates(&id, &keys);
+    app.downloads.change(&progress, store, work).await
 }
 
 /// Nothing if the pack wasn't updated, or something else changed since.
@@ -34,8 +41,10 @@ pub async fn list_backups(app: App<'_>, id: String) -> Result<Vec<Snapshot>> {
 }
 
 #[tauri::command]
-pub async fn back_up(app: App<'_>, id: String) -> Result<Snapshot> {
-    app.store.lock().await.back_up(&id)
+pub async fn back_up(app: App<'_>, id: String, progress: Channel<Step>) -> Result<Snapshot> {
+    let store = app.store.lock().await.claim(&id)?;
+    let work = move |store: &Store| store.back_up(&id);
+    app.downloads.change(&progress, store, work).await
 }
 
 #[tauri::command]
@@ -44,6 +53,9 @@ pub async fn restore_backup(
     id: String,
     backup: String,
     worlds: bool,
+    progress: Channel<Step>,
 ) -> Result<Pack> {
-    app.store.lock().await.restore(&id, &backup, worlds)
+    let store = app.store.lock().await.claim(&id)?;
+    let work = move |store: &Store| store.restore(&id, &backup, worlds);
+    app.downloads.change(&progress, store, work).await
 }

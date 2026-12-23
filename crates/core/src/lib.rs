@@ -10,6 +10,7 @@ mod curseforge;
 mod error;
 mod extras;
 mod game;
+mod halt;
 mod handoff;
 mod jar;
 mod java;
@@ -41,6 +42,7 @@ pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
 pub use extras::Extra;
 pub use game::{playing, stop};
+pub use halt::Stop;
 pub use handoff::{Launcher, can_close_launcher, close_launcher, open_launcher};
 pub use java::Java;
 pub use join::Address;
@@ -56,12 +58,13 @@ pub use server_pack::ServerPack;
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, AddedFiles, Applied, Basics, ByHand, Change, ChangeKind, Collected, Cover, Faster,
-    Fate, Imported, LastRun, LeftOut, Listed, LogFile, LogKind, LogText, Missing, MoveReport,
-    MovedMod, NewPack, NewerVersions, Origin, PackChange, PackInfo, PackList, PackSettingsPage,
-    PackVersion, PlayTime, RecentServer, Risk, RunState, Screenshot, Server, ShaderMod, ShareCode,
-    SharedPack, Snapshot, Source, Store, Suggestion, Suspect, Switched, Unchecked, Update,
-    UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldInfo,
+    AddOutcome, AddedFiles, Adding, Applied, Basics, ByHand, Change, ChangeKind, Claimed,
+    Collected, Cover, Faster, Fate, Imported, LastRun, LeftOut, Listed, LogFile, LogKind, LogText,
+    Missing, MoveReport, MovedMod, NewPack, NewerVersions, Origin, PackChange, PackInfo, PackList,
+    PackSettingsPage, PackVersion, PlayTime, RecentServer, Risk, RunState, Screenshot, Server,
+    ShaderMod, ShareCode, SharedPack, Snapshot, Source, Store, Suggestion, Suspect, Switched,
+    Unchecked, Update, UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup,
+    WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.

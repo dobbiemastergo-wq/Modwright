@@ -40,10 +40,19 @@ export interface LastRun {
 
 export const checkUpdates = (id: string, onStep: (step: Step) => void) =>
   invoke<UpdateReport>("check_updates", { id, progress: reporting(onStep) });
-export const applyUpdates = (id: string, keys: string[]) =>
-  invoke<{ pack: Pack; backup: Backup }>("apply_updates", { id, keys });
+export const applyUpdates = (id: string, keys: string[], onStep: (step: Step) => void) =>
+  invoke<{ pack: Pack; backup: Backup }>("apply_updates", {
+    id,
+    keys,
+    progress: reporting(onStep),
+  });
 export const lastRun = (id: string) => invoke<LastRun | null>("last_run", { id });
 export const listBackups = (id: string) => invoke<Backup[]>("list_backups", { id });
-export const backUp = (id: string) => invoke<Backup>("back_up", { id });
-export const restoreBackup = (id: string, backup: string, worlds: boolean) =>
-  invoke<Pack>("restore_backup", { id, backup, worlds });
+export const backUp = (id: string, onStep: (step: Step) => void) =>
+  invoke<Backup>("back_up", { id, progress: reporting(onStep) });
+export const restoreBackup = (
+  id: string,
+  backup: string,
+  worlds: boolean,
+  onStep: (step: Step) => void,
+) => invoke<Pack>("restore_backup", { id, backup, worlds, progress: reporting(onStep) });

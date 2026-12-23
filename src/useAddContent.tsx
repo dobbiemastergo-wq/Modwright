@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { Notice } from "./App";
-import type { Pack, Step } from "./api";
+import type { Pack } from "./api";
 import * as content from "./contentApi";
+import { downloads, useJobs } from "./downloads/downloads";
+import { isActive } from "./downloads/queue";
 import { ShaderQuestion } from "./ShaderQuestion";
 
 /** Where to switch something on in the game, which only the player can do. */
@@ -14,6 +16,7 @@ const inGame: Record<content.Kind, string | null> = {
 interface Wanted {
   project_id: string;
   title: string;
+  icon_url: string | null;
   /** Without one, Packyard picks the best version. */
   version?: string;
 }
@@ -28,7 +31,9 @@ export function useAddContent(props: {
 }) {
   const { pack, kind, onError } = props;
   const { id } = pack;
-  const [adding, setAdding] = useState<{ id: string; step: Step | null } | null>(null);
+  const jobs = useJobs();
+  /** What Packyard looks up for a shader, before it can ask or add anything. */
+  const [checking, setChecking] = useState<string | null>(null);
   const [asking, setAsking] = useState<{
     wanted: Wanted;
     shaderMod: content.ShaderMod;
@@ -36,40 +41,43 @@ export function useAddContent(props: {
 
   async function start(wanted: Wanted) {
     if (kind !== "shader") return add(wanted, false);
-    setAdding({ id: wanted.project_id, step: null });
+    setChecking(wanted.project_id);
     try {
       const shaderMod = await content.shaderMod(id);
-      if (shaderMod.state === "ready") return await add(wanted, false);
-      setAsking({ wanted, shaderMod });
+      if (shaderMod.state === "ready") add(wanted, false);
+      else setAsking({ wanted, shaderMod });
     } catch (error) {
       onError(error);
     } finally {
-      setAdding(null);
+      setChecking(null);
     }
   }
 
-  async function add(wanted: Wanted, withShaderMod: boolean) {
-    const { project_id, title, version } = wanted;
+  function add(wanted: Wanted, withShaderMod: boolean) {
+    const { project_id, title, version, icon_url } = wanted;
     setAsking(null);
-    setAdding({ id: project_id, step: null });
-    try {
-      const result = await content.addContent(
-        id,
-        kind,
-        project_id,
-        version ?? null,
-        withShaderMod,
-        (step) => setAdding((now) => now && { ...now, step }),
-      );
-      props.onChange(result.pack);
-      const also = result.also_added.length ? `, with ${result.also_added.join(" and ")}` : "";
-      const text = [`Added ${title}${also}.`, ...result.notes, inGame[kind]];
-      props.onNotice({ text: text.filter(Boolean).join(" ") });
-    } catch (error) {
-      onError(error);
-    } finally {
-      setAdding(null);
-    }
+    downloads.run({
+      label: `Adding ${title}`,
+      pack,
+      icon: icon_url,
+      key: `add ${project_id}`,
+      work: (onStep) =>
+        content.addContent(id, kind, project_id, version ?? null, withShaderMod, onStep),
+      done: (result) => {
+        props.onChange(result.pack);
+        const also = result.also_added.length ? `, with ${result.also_added.join(" and ")}` : "";
+        const text = [`Added ${title}${also}.`, ...result.notes, inGame[kind]];
+        props.onNotice({ text: text.filter(Boolean).join(" ") });
+      },
+    });
+  }
+
+  /** Whether a project is being added, and the job that does it once there is one. */
+  function adding(project: string) {
+    const is = (job: (typeof jobs)[number]) =>
+      isActive(job) && job.task.pack?.id === id && job.task.key === `add ${project}`;
+    const job = jobs.find(is);
+    return { busy: job !== undefined || checking === project, job };
   }
 
   const question = asking && (
@@ -77,7 +85,7 @@ export function useAddContent(props: {
       pack={pack}
       shader={asking.wanted.title}
       shaderMod={asking.shaderMod}
-      onAdd={(withShaderMod) => void add(asking.wanted, withShaderMod)}
+      onAdd={(withShaderMod) => add(asking.wanted, withShaderMod)}
       onClose={() => setAsking(null)}
     />
   );

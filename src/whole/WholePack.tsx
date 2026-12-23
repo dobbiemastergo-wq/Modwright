@@ -91,7 +91,6 @@ export function WholePack(props: {
           task={task}
           onClose={() => setTask(null)}
           onDone={(updated, notice) => {
-            setTask(null);
             props.onChange(updated);
             props.onNotice(notice);
           }}

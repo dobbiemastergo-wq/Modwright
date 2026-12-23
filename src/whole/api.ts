@@ -71,4 +71,9 @@ export const comparePack = (id: string, code: string, onStep: (step: Step) => vo
 export const applyWhole = (
   id: string,
   choices: { keep_extra: boolean; pack_settings: boolean },
-) => invoke<{ pack: Pack; backup: Backup; left_out: LeftOut[] }>("apply_whole", { id, choices });
+  onStep: (step: Step) => void,
+) => invoke<{ pack: Pack; backup: Backup; left_out: LeftOut[] }>("apply_whole", {
+    id,
+    choices,
+    progress: reporting(onStep),
+  });
