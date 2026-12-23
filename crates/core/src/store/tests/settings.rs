@@ -43,6 +43,16 @@ async fn settings_reach_the_official_launcher() {
     assert_eq!(entry["javaDir"], "mine");
     assert_eq!(entry["icon"], "Grass");
 
+    // What Modwright chose itself is chosen again, because the pack may have grown.
+    let mut earlier = theirs.clone();
+    earlier["javaArgs"] = json!("-Xmx1G -XX:+UseG1GC");
+    fs::write(&list, json!({ "profiles": { &key: earlier } }).to_string()).unwrap();
+    let entry = play().await.unwrap();
+    let suggested = w.store.settings(&pack.id).unwrap().suggested;
+    let automatic = format!("-Xmx{suggested}G -XX:+UseG1GC");
+    assert_eq!(entry["javaArgs"], automatic);
+    assert_eq!(entry["icon"], "Grass");
+
     let defaults = Defaults {
         memory: Some(5),
         window: Some(Window {
