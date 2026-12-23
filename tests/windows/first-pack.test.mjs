@@ -1,6 +1,7 @@
-// Does what a new player does, in the real app with the real mod sites: install,
-// make a pack, add a mod, play, stop, uninstall. Only the official launcher and
-// the game itself are stand-ins, because those need a Minecraft account.
+// Does what a new player does, in the real app with the real services: install,
+// make a pack, add a mod, play, stop, copy and paint a skin, uninstall. Only the
+// official launcher and the game itself are stand-ins, because those need a
+// Minecraft account.
 //
 // It installs and uninstalls Modwright and writes to .minecraft, so it only runs
 // on a build machine.
@@ -21,6 +22,7 @@ const installed = join(process.env.LOCALAPPDATA, "Modwright");
 const minecraft = join(process.env.APPDATA, ".minecraft");
 const list = join(minecraft, "launcher_profiles.json");
 const packs = join(homedir(), "Modwright", "packs");
+const skins = join(homedir(), "Modwright", "skins");
 const screenshots = "test-screenshots";
 
 let app, browser, page, game;
@@ -158,12 +160,31 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(!existsSync(join(mods, newest)));
   });
 
-  await t.test("uninstall, and keep the packs", async () => {
+  await t.test("copy a player's skin and paint on it", async () => {
+    await button("Skins").click();
+    await button("Copy a player").first().click();
+    await page.getByLabel("Player name").fill("jeb_");
+    await button("Copy skin").click();
+    await button("Paint").waitFor();
+    await page.screenshot({ path: join(screenshots, "skins.png") });
+    const [skin] = readdirSync(skins);
+    const image = join(skins, skin, "skin.png");
+    const before = readFileSync(image);
+    await button("Paint").click();
+    const player = await page.locator(".model canvas").boundingBox();
+    await page.mouse.click(player.x + player.width / 2, player.y + player.height / 2);
+    await page.getByText("Saved", { exact: true }).waitFor();
+    assert.notDeepEqual(readFileSync(image), before);
+    await page.screenshot({ path: join(screenshots, "skin-editor.png") });
+  });
+
+  await t.test("uninstall, and keep the packs and skins", async () => {
     await browser.close();
     app.kill();
     await sleep(2000);
     execFileSync(join(installed, "uninstall.exe"), ["/S"]);
     await until("the uninstall", () => !existsSync(join(installed, "modwright.exe")));
     assert.ok(existsSync(join(packs, id, "pack.json")));
+    assert.equal(readdirSync(skins).length, 1);
   });
 });
