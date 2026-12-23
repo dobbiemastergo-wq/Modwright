@@ -293,6 +293,11 @@ impl Launcher {
         java::programs(&self.java).max_by_key(|path| java::version(path))
     }
 
+    /// The `.minecraft` folder, which may not exist.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     /// Every Java on this PC that a pack could use, the newest first.
     pub fn javas(&self) -> Vec<Java> {
         java::list(&self.java)

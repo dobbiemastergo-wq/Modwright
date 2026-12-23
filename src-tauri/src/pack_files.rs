@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{App, Step, local, reporter};
+use crate::{App, Step, game_settings, local, reporter};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -35,7 +35,9 @@ pub async fn import_pack(
     report(0, 0);
     let store = app.store.lock().await.clone();
     let work = store.import_any(&app.api, &file, &report);
-    app.downloads.run(&progress, work).await.map(Some)
+    let imported = app.downloads.run(&progress, work).await?;
+    game_settings::start(&*app.store.lock().await, &imported.pack);
+    Ok(Some(imported))
 }
 
 /// What the player can choose to put in a pack file.

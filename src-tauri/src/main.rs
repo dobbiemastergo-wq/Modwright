@@ -6,6 +6,7 @@ mod by_hand;
 mod content;
 mod downloads;
 mod faster;
+mod game_settings;
 mod history;
 mod library;
 mod modpacks;
@@ -78,7 +79,9 @@ async fn create_pack(
     loader: Loader,
 ) -> Result<Pack> {
     let store = app.store.lock().await.clone();
-    store.create(&app.api, &name, &minecraft, loader).await
+    let pack = store.create(&app.api, &name, &minecraft, loader).await?;
+    game_settings::start(&*app.store.lock().await, &pack);
+    Ok(pack)
 }
 
 #[tauri::command]
@@ -256,6 +259,11 @@ fn main() {
             settings::remove_pack_picture,
             settings::list_javas,
             settings::choose_java,
+            game_settings::new_pack_settings,
+            game_settings::save_new_pack_settings,
+            game_settings::copy_game_settings,
+            game_settings::can_undo_game_settings,
+            game_settings::undo_game_settings,
             share::share_pack,
             share::read_code,
             share::install_shared,

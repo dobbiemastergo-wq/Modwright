@@ -1,7 +1,7 @@
 use modwright_core::{AppPack, Filter, ModrinthApp, Pack, Result, SearchPage};
 use tauri::{AppHandle, Manager, ipc::Channel};
 
-use crate::{App, Step, reporter};
+use crate::{App, Step, game_settings, reporter};
 
 #[tauri::command]
 pub async fn search_modpacks(
@@ -26,7 +26,9 @@ pub async fn install_modpack(
     let store = app.store.lock().await.clone();
     let report = reporter(progress.clone());
     let work = store.install_modpack(&app.api, &project, minecraft.as_deref(), &report);
-    app.downloads.run(&progress, work).await
+    let pack = app.downloads.run(&progress, work).await?;
+    game_settings::start(&*app.store.lock().await, &pack);
+    Ok(pack)
 }
 
 /// The packs in the Modrinth App, if it is on this PC.

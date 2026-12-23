@@ -191,14 +191,14 @@ fn image(base64: &str, start: &[u8]) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn remove(file: &Path) -> Result<()> {
+pub(super) fn remove(file: &Path) -> Result<()> {
     match fs::remove_file(file) {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
         _ => Ok(()),
     }
 }
 
-fn read_bytes(file: &Path) -> Result<Option<Vec<u8>>> {
+pub(super) fn read_bytes(file: &Path) -> Result<Option<Vec<u8>>> {
     match fs::read(file) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),

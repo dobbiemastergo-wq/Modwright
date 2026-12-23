@@ -21,6 +21,7 @@ mod choosing;
 mod downloads;
 mod exporting;
 mod faster;
+mod game_settings;
 mod history;
 mod importing;
 mod library;

@@ -1,5 +1,6 @@
 import * as api from "./api";
 import { Memory, Setting, TextSetting, WindowSize } from "./controls";
+import { NewPacks } from "./GameSettings";
 import "./settings.css";
 import { useSaved } from "./useSaved";
 
@@ -46,6 +47,7 @@ export function SettingsPage({ onError }: { onError: (error: unknown) => void })
             onChange={(java_args) => set({ java_args })}
           />
         </Setting>
+        <NewPacks onError={onError} />
       </div>
     </>
   );
