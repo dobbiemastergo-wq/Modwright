@@ -15,21 +15,33 @@ mod bring_over;
 mod choosing;
 mod importing;
 mod last_run;
+mod logs;
 mod modpacks;
 mod origin;
+mod play_time;
+mod screenshots;
+mod servers;
+mod settings;
 mod share;
 mod switching;
 mod updates;
+mod worlds;
 
 pub use adding::{AddOutcome, ShaderMod};
 pub use backups::{Change, Snapshot};
 pub(crate) use bring_over::LEFT_BEHIND;
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
+pub use logs::{LogFile, LogKind, LogText};
 pub use origin::{Origin, Source};
+pub use play_time::PlayTime;
+pub use screenshots::Screenshot;
+pub use servers::{RecentServer, Server};
+pub use settings::{Cover, PackSettingsPage};
 pub use share::{ShareCode, SharedPack};
 pub use switching::Switched;
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
+pub use worlds::{WorldBackup, WorldInfo};
 
 const PARALLEL_DOWNLOADS: usize = 6;
 /// Unfinished work lives in folders with this prefix, so that a crash never
@@ -128,12 +140,12 @@ impl Store {
 
     /// Moves a pack to the Recycle Bin.
     pub fn delete(&self, id: &str) -> Result<()> {
-        discard(&self.folder(id)?)
+        discard(&self.ready(id)?)
     }
 
     /// Takes a file out of the pack and moves it to the Recycle Bin.
     pub fn remove_file(&self, id: &str, path: &str) -> Result<Pack> {
-        let folder = self.folder(id)?;
+        let folder = self.ready(id)?;
         let mut pack = read_pack(&folder)?;
         let index = pack
             .files

@@ -106,5 +106,5 @@ it("tells websites and pictures from other addresses", () => {
 it("has the same picture sites as the security policy", () => {
   const policy = config.app.security.csp.match(/img-src ([^;]+)/)![1];
   const hosts = [...pictureHosts, service].map((host) => `https://${host}`);
-  expect(policy.split(" ")).toEqual(["'self'", ...hosts]);
+  expect(policy.split(" ")).toEqual(["'self'", "data:", ...hosts]);
 });

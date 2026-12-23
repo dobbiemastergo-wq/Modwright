@@ -70,6 +70,9 @@ export const createPack = (name: string, minecraft: string, loader: Loader) =>
   invoke<Pack>("create_pack", { name, minecraft, loader });
 export const deletePack = (id: string) => invoke<void>("delete_pack", { id });
 export const play = (id: string) => invoke<void>("play", { id });
+/** Whether the official launcher is in the way of playing, and may be closed. */
+export const canCloseLauncher = () => invoke<boolean>("can_close_launcher");
+export const closeLauncher = () => invoke<void>("close_launcher");
 /** Ids of the packs whose game is running. */
 export const playing = () => invoke<string[]>("playing");
 export const stop = (id: string) => invoke<void>("stop", { id });

@@ -1,0 +1,219 @@
+//! Keeps settings next to the packs they belong to. They aren't in `pack.json`,
+//! so sharing a pack or going back to a backup leaves them alone.
+
+use std::{
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
+
+use base64::{Engine, prelude::BASE64_STANDARD};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+use super::{Store, read_pack, write_pack};
+use crate::{
+    Defaults, Error, LaunchOptions, MemoryAdvice, Pack, PackSettings, Result, java,
+    settings::{java_args, needed_memory},
+};
+
+/// Both for every pack, next to the folder of all packs, and in a pack's own folder.
+const SETTINGS: &str = "settings.json";
+const PICTURE: &str = "picture.jpg";
+/// A small square version of the picture, for the official launcher.
+const ICON: &str = "icon.png";
+/// The landscape the player chose instead of a picture.
+const COVER: &str = "cover.json";
+const MAX_PICTURE_BYTES: usize = 8 * 1024 * 1024;
+const MAX_NAME: usize = 80;
+
+/// One of the landscapes that Modwright draws. The interface knows them by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cover {
+    pub look: String,
+    /// Another number gives other hills.
+    pub seed: u32,
+}
+
+/// Everything the settings page of a pack shows.
+#[derive(Debug, Serialize)]
+pub struct PackSettingsPage {
+    pub own: PackSettings,
+    pub defaults: Defaults,
+    pub memory: MemoryAdvice,
+    pub mods: usize,
+    /// What Modwright chooses for this pack, in GB.
+    pub suggested: u32,
+    /// What a pack this size usually needs, in GB, whatever is in the PC.
+    pub needed: u32,
+    /// The oldest Java that works, or 0 if that isn't known.
+    pub java_needed: u32,
+}
+
+impl Store {
+    /// Not in the folder of all packs, because everything in there is a pack.
+    fn defaults_file(&self) -> PathBuf {
+        self.root.with_file_name(SETTINGS)
+    }
+
+    pub fn defaults(&self) -> Result<Defaults> {
+        Ok(read(&self.defaults_file())?.unwrap_or_default())
+    }
+
+    pub fn save_defaults(&self, defaults: &Defaults) -> Result<()> {
+        defaults.check()?;
+        write(&self.defaults_file(), &serde_json::to_vec(defaults)?)
+    }
+
+    pub fn settings(&self, id: &str) -> Result<PackSettingsPage> {
+        let folder = self.folder(id)?;
+        let memory = MemoryAdvice::for_this_pc();
+        let mods = count_mods(&folder);
+        Ok(PackSettingsPage {
+            own: read(&folder.join(SETTINGS))?.unwrap_or_default(),
+            defaults: self.defaults()?,
+            memory,
+            mods,
+            suggested: memory.suggest(mods),
+            needed: needed_memory(mods),
+            java_needed: java::needed(&read_pack(&folder)?.minecraft),
+        })
+    }
+
+    pub fn save_settings(&self, id: &str, own: &PackSettings) -> Result<()> {
+        own.check()?;
+        write(&self.folder(id)?.join(SETTINGS), &serde_json::to_vec(own)?)
+    }
+
+    /// How to start this pack, from its own settings and those for every pack.
+    pub fn launch_options(&self, id: &str) -> Result<LaunchOptions> {
+        let folder = self.folder(id)?;
+        let defaults: Option<Defaults> = read(&self.defaults_file())?;
+        let own: Option<PackSettings> = read(&folder.join(SETTINGS))?;
+        let chosen = defaults.is_some() || own.is_some();
+        let own = own.unwrap_or_default();
+        let all = defaults.unwrap_or_default().with(&own);
+        let memory = all
+            .memory
+            .unwrap_or_else(|| MemoryAdvice::for_this_pc().suggest(count_mods(&folder)));
+        Ok(LaunchOptions {
+            chosen,
+            java_args: java_args(memory, &all.java_args),
+            java: own.java,
+            window: all.window,
+            icon: read_bytes(&folder.join(ICON))?,
+        })
+    }
+
+    pub fn rename(&self, id: &str, name: &str) -> Result<Pack> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::msg("Give the pack a name"));
+        }
+        if name.chars().count() > MAX_NAME {
+            return Err(Error::msg("That name is too long"));
+        }
+        let folder = self.folder(id)?;
+        let mut pack = read_pack(&folder)?;
+        pack.name = name.to_owned();
+        write_pack(&folder, &pack)?;
+        Ok(pack)
+    }
+
+    /// The pack's picture as base64, if it has one.
+    pub fn picture(&self, id: &str) -> Result<Option<String>> {
+        let picture = read_bytes(&self.folder(id)?.join(PICTURE))?;
+        Ok(picture.map(|bytes| BASE64_STANDARD.encode(bytes)))
+    }
+
+    /// Both are base64: the picture a JPEG, and the icon a PNG.
+    pub fn set_picture(&self, id: &str, picture: &str, icon: &str) -> Result<()> {
+        let folder = self.folder(id)?;
+        let picture = image(picture, b"\xff\xd8\xff")?;
+        let icon = image(icon, b"\x89PNG\r\n\x1a\n")?;
+        write(&folder.join(ICON), &icon)?;
+        write(&folder.join(PICTURE), &picture)?;
+        remove(&folder.join(COVER))?;
+        choose(&folder)
+    }
+
+    /// The landscape the player chose, if they did.
+    pub fn cover(&self, id: &str) -> Result<Option<Cover>> {
+        read(&self.folder(id)?.join(COVER))
+    }
+
+    /// Replaces the picture, if there is one. The icon is a PNG, as base64.
+    pub fn set_cover(&self, id: &str, cover: &Cover, icon: &str) -> Result<()> {
+        let folder = self.folder(id)?;
+        let icon = image(icon, b"\x89PNG\r\n\x1a\n")?;
+        write(&folder.join(ICON), &icon)?;
+        write(&folder.join(COVER), &serde_json::to_vec(cover)?)?;
+        remove(&folder.join(PICTURE))?;
+        choose(&folder)
+    }
+
+    /// Also forgets a chosen landscape, so the pack gets its automatic one.
+    pub fn remove_picture(&self, id: &str) -> Result<()> {
+        let folder = self.folder(id)?;
+        for name in [PICTURE, COVER, ICON] {
+            remove(&folder.join(name))?;
+        }
+        choose(&folder)
+    }
+}
+
+/// Records that the player set something, so that it reaches the launcher.
+fn choose(folder: &Path) -> Result<()> {
+    let file = folder.join(SETTINGS);
+    if file.is_file() {
+        return Ok(());
+    }
+    write(&file, b"{}")
+}
+
+/// Counts the files themselves, because packs can bring mods that aren't listed.
+fn count_mods(folder: &Path) -> usize {
+    let mods = fs::read_dir(folder.join("files").join("mods"));
+    mods.into_iter()
+        .flatten()
+        .flatten()
+        .filter(|file| file.path().extension().is_some_and(|e| e == "jar"))
+        .count()
+}
+
+fn image(base64: &str, start: &[u8]) -> Result<Vec<u8>> {
+    let bytes = BASE64_STANDARD.decode(base64).unwrap_or_default();
+    if !bytes.starts_with(start) {
+        return Err(Error::msg("That picture can't be used. Try another one."));
+    }
+    if bytes.len() > MAX_PICTURE_BYTES {
+        return Err(Error::msg("That picture is too large"));
+    }
+    Ok(bytes)
+}
+
+fn remove(file: &Path) -> Result<()> {
+    match fs::remove_file(file) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
+    }
+}
+
+fn read_bytes(file: &Path) -> Result<Option<Vec<u8>>> {
+    match fs::read(file) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn read<T: DeserializeOwned>(file: &Path) -> Result<Option<T>> {
+    let bytes = read_bytes(file)?;
+    Ok(bytes.map(|b| serde_json::from_slice(&b)).transpose()?)
+}
+
+/// Writes to a second file first, so a crash can't leave half a file.
+fn write(file: &Path, bytes: &[u8]) -> Result<()> {
+    let temp = file.with_extension("tmp");
+    fs::write(&temp, bytes)?;
+    Ok(fs::rename(temp, file)?)
+}
