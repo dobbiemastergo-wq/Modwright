@@ -47,13 +47,14 @@ export function useUpdates(props: {
     }
   }, [pack.id, onError]);
 
-  // The game runs outside Packyard, so look again when the player comes back.
+  // Other parts of the page make backups too, when they change the pack. And the
+  // game runs outside the app, so look again when the player comes back.
   useEffect(() => {
     void refresh();
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
+  }, [refresh, pack]);
 
   async function work(label: string, job: () => Promise<void>) {
     setBusy({ label, step: null });

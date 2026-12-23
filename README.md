@@ -35,6 +35,8 @@ cargo test             # run the other tests
 npm run tauri build    # make a Windows installer
 ```
 
+Every pull request gets the fast checks. Before one is merged, give it the `full tests` label, so that the app is also installed, used and updated on Windows.
+
 Installed copies update themselves from this repository's releases. [RELEASING.md](RELEASING.md) explains how to make one.
 
 ## Accounts and game files
