@@ -79,6 +79,19 @@ pub struct Project {
     pub id: String,
     pub title: String,
     pub icon_url: Option<String>,
+    #[serde(default)]
+    pub slug: Option<String>,
+    /// `mod`, `resourcepack`, `shader` or `datapack`.
+    #[serde(default)]
+    pub project_type: String,
+    #[serde(default)]
+    pub license: Option<License>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct License {
+    /// An SPDX name such as `MIT`, or one that starts with `LicenseRef-`.
+    pub id: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
