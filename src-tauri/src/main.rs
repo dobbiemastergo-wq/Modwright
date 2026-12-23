@@ -3,6 +3,7 @@
 
 mod app_update;
 mod modpacks;
+mod pack_files;
 mod skins;
 mod updates;
 
@@ -12,8 +13,8 @@ use modwright_core::{
 };
 use serde::Serialize;
 use skins::Skins;
-use tauri::{AppHandle, Manager, State, ipc::Channel};
-use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri::{Manager, State, ipc::Channel};
+use tauri_plugin_dialog::FilePath;
 use tokio::sync::Mutex;
 
 struct Modwright {
@@ -116,50 +117,6 @@ async fn stop(id: String) -> Result<()> {
     modwright_core::stop(&id).await
 }
 
-/// Returns nothing when the player closes the file picker.
-#[tauri::command]
-async fn import_pack(
-    handle: AppHandle,
-    app: App<'_>,
-    progress: Channel<Step>,
-) -> Result<Option<Pack>> {
-    let picker = handle
-        .dialog()
-        .file()
-        .add_filter("Modrinth pack", &["mrpack"]);
-    let Some(file) = picker.blocking_pick_file() else {
-        return Ok(None);
-    };
-    let store = app.store.lock().await;
-    let pack = store
-        .import(&app.api, &local(file)?, &reporter(progress))
-        .await?;
-    Ok(Some(pack))
-}
-
-/// Returns false when the player closes the file picker.
-#[tauri::command]
-async fn export_pack(handle: AppHandle, app: App<'_>, id: String) -> Result<bool> {
-    let name = app.store.lock().await.get(&id)?.name;
-    let legal: String = name
-        .chars()
-        .map(|c| if r#"<>:"/\|?*"#.contains(c) { '-' } else { c })
-        .collect();
-    let picker = handle
-        .dialog()
-        .file()
-        .add_filter("Modrinth pack", &["mrpack"])
-        .set_file_name(format!("{legal}.mrpack"));
-    let Some(file) = picker.blocking_save_file() else {
-        return Ok(false);
-    };
-    app.store
-        .lock()
-        .await
-        .export(&app.api, &id, &local(file)?)?;
-    Ok(true)
-}
-
 pub(crate) fn local(file: FilePath) -> Result<std::path::PathBuf> {
     file.into_path()
         .map_err(|_| Error::msg("Choose a file on this PC"))
@@ -193,8 +150,13 @@ fn main() {
             search_mods,
             add_mod,
             remove_file,
-            import_pack,
-            export_pack,
+            pack_files::import_pack,
+            pack_files::export_pack,
+            pack_files::missing_files,
+            pack_files::skip_missing,
+            pack_files::open_missing,
+            pack_files::collect_downloads,
+            pack_files::choose_download,
             updates::check_updates,
             updates::apply_updates,
             updates::last_run,

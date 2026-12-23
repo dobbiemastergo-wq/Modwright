@@ -15,6 +15,7 @@ use super::*;
 use crate::{Endpoints, Launcher};
 
 mod bring_over;
+mod importing;
 mod loaders;
 mod modpacks;
 mod updates;
@@ -140,16 +141,19 @@ impl World {
     }
 
     fn zip(&self, index: &Value, extra: &[(&str, &str)]) -> PathBuf {
-        let at = self.dir.path().join("in.mrpack");
+        let index = index.to_string();
+        let mut all = vec![("modrinth.index.json", index.as_bytes())];
+        all.extend(extra.iter().map(|(name, body)| (*name, body.as_bytes())));
+        self.zip_of("in.mrpack", &all)
+    }
+
+    fn zip_of(&self, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
+        let at = self.dir.path().join(name);
         let mut zip = zip::ZipWriter::new(fs::File::create(&at).unwrap());
         let options = zip::write::SimpleFileOptions::default();
-        let index = index.to_string();
-        for (name, body) in [("modrinth.index.json", index.as_str())]
-            .iter()
-            .chain(extra)
-        {
+        for (name, body) in files {
             zip.start_file(*name, options).unwrap();
-            zip.write_all(body.as_bytes()).unwrap();
+            zip.write_all(body).unwrap();
         }
         zip.finish().unwrap();
         at
@@ -371,8 +375,8 @@ async fn survives_an_export_and_import() {
         (copy.name.as_str(), copy.loader),
         ("My pack", Loader::Fabric)
     );
-    assert_eq!(copy.files.len(), 1);
-    assert_eq!(copy.files[0].title, "A");
+    let titles: Vec<_> = copy.files.iter().map(|f| f.title.as_str()).collect();
+    assert_eq!(titles, ["A", "b.jar"]);
     let read = |at| fs::read_to_string(w.file(&copy, at)).ok();
     assert_eq!(read("mods/a.jar").as_deref(), Some("jar of a"));
     assert_eq!(read("mods/b.jar").as_deref(), Some("patched"));
