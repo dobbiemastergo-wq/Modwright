@@ -32,7 +32,7 @@ struct App {
 
 impl App {
     fn new(w: &World, schema: &str) -> Self {
-        let folder = w.dir.path().join("Modrinth 100% App?");
+        let folder = w.dir.path().join("Modrinth 100% #App");
         fs::create_dir(&folder).unwrap();
         let db = Connection::open(folder.join("app.db")).unwrap();
         db.pragma_update(None, "journal_mode", "wal").unwrap();
