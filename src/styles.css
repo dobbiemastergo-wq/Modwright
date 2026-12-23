@@ -12,6 +12,8 @@
   --safe: #86ddf0;
   --careful: #ffa566;
   --danger: #ff8791;
+  /* The page grows with the window, so a maximized window isn't mostly empty. */
+  --page: clamp(1216px, 72vw, 1840px);
   font: 15px/1.45 "Rubik Variable", "Segoe UI", system-ui, sans-serif;
   color: var(--text);
   background: var(--back);
@@ -20,7 +22,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 h1, h2, p, ul { margin: 0; padding: 0; }
-h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+h1 { font-size: clamp(40px, 2vw, 52px); line-height: 1.1; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 h2 { font-size: 22px; }
 
 button, input, select { font: inherit; color: inherit; }
@@ -74,14 +76,14 @@ input::placeholder { color: var(--muted); opacity: 1; }
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 0 max(24px, 50vw - 584px);
+  padding: 0 max(24px, 50% - var(--page) / 2 + 24px);
   background: var(--back);
 }
 .bar .tabs { gap: 4px; margin: 0; }
 .brand { gap: 12px; margin-block: 14px; padding: 0 8px; background: none; font-size: 20px; font-weight: 700; }
 .logo { width: 36px; stroke-width: 7; stroke-linejoin: round; fill: var(--accent); stroke: var(--accent); }
 .logo .piece { fill: var(--text); stroke: var(--text); }
-main { max-width: 1216px; margin: 0 auto; padding: 4px 32px 96px; }
+main { max-width: var(--page); margin: 0 auto; padding: 4px 32px 96px; }
 
 .heading, .buttons, .tabs { display: flex; align-items: center; gap: 10px; }
 .heading { flex-wrap: wrap; justify-content: space-between; margin: 28px 0 18px; }
@@ -92,8 +94,8 @@ main { max-width: 1216px; margin: 0 auto; padding: 4px 32px 96px; }
 .cover .front { fill: var(--surface); stroke: var(--surface); }
 
 .feature { overflow: hidden; border-radius: 32px; background: var(--surface); }
-.feature .cover { height: clamp(200px, 40vh, 330px); }
-.feature.compact .cover { height: clamp(180px, 33vh, 260px); }
+.feature .cover { height: clamp(200px, 40vh, 28vw); }
+.feature.compact .cover { height: clamp(180px, 33vh, 20vw); }
 .feature-body {
   display: flex;
   flex-wrap: wrap;
@@ -105,7 +107,7 @@ main { max-width: 1216px; margin: 0 auto; padding: 4px 32px 96px; }
 .feature-body > div:first-child { flex: 1 1 240px; min-width: 0; }
 .feature-body p { margin-top: 8px; color: var(--muted); font-size: 16px; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 20px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(230px, 11vw), 1fr)); gap: 20px; }
 .card {
   display: flex;
   flex-direction: column;
@@ -119,7 +121,7 @@ main { max-width: 1216px; margin: 0 auto; padding: 4px 32px 96px; }
   font-weight: 400;
   text-align: left;
 }
-.card .cover { height: 150px; flex: none; }
+.card .cover { height: max(150px, 8vw); flex: none; }
 .card strong { margin-top: 6px; font-size: 17px; font-weight: 600; }
 .card strong, .card span { padding: 0 20px; overflow: hidden; text-overflow: ellipsis; }
 .card span { color: var(--muted); font-size: 14px; }
@@ -153,7 +155,7 @@ main { max-width: 1216px; margin: 0 auto; padding: 4px 32px 96px; }
 }
 .search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search input { min-height: 54px; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; color: var(--text); font-size: 16px; }
-.list { display: grid; gap: 10px; list-style: none; }
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr)); gap: 10px; list-style: none; }
 .list li {
   display: flex;
   align-items: center;
