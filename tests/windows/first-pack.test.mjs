@@ -17,6 +17,7 @@ import { chromium } from "playwright-core";
 assert.ok(process.env.CI, "This test changes the PC it runs on. Run it on a build machine.");
 
 const PORT = 9333;
+const POLICY = "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
 const installed = join(process.env.LOCALAPPDATA, "Modwright");
 const minecraft = join(process.env.APPDATA, ".minecraft");
 const list = join(minecraft, "launcher_profiles.json");
@@ -42,12 +43,13 @@ before(async () => {
   const folder = "target/release/bundle/nsis";
   const setup = readdirSync(folder).find((name) => name.endsWith("-setup.exe"));
   execFileSync(join(folder, setup), ["/S"]);
-  app = spawn(join(installed, "modwright.exe"), {
-    env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
-    },
-  });
+  // Lets the test control the window. Build machines run everything as an
+  // administrator, and then WebView2 ignores the environment variable for this.
+  execFileSync("reg", [
+    ...["add", POLICY, "/v", "modwright.exe", "/f"],
+    ...["/d", `--remote-debugging-port=${PORT}`],
+  ]);
+  app = spawn(join(installed, "modwright.exe"));
   browser = await until("the app to open", () =>
     chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null),
   );
@@ -60,6 +62,7 @@ after(async () => {
   game?.kill();
   await browser?.close();
   app?.kill();
+  execFileSync("reg", ["delete", POLICY, "/v", "modwright.exe", "/f"]);
 });
 
 test("a new player can make, play, stop and keep a pack", async (t) => {

@@ -28,3 +28,6 @@ zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 tempfile = "3.27.0"
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread"] }
 wiremock = "0.6.5"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
