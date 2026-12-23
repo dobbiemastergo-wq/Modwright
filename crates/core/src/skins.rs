@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::{Error, Result, store::discard};
 
 /// Far more than a 64×64 PNG needs, but low enough to stop a wrong file.
-const LARGEST_PNG: usize = 256 * 1024;
+pub(crate) const LARGEST_PNG: usize = 256 * 1024;
 
 /// The width of a skin's arms. Minecraft calls these "Classic" and "Slim".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

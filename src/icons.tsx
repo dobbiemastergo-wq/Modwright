@@ -7,6 +7,7 @@ const shapes = {
   search: <path d="M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM20 20l-4.5-4.5" />,
   check: <path d="M5 12.5 9.5 17 19 7.5" />,
   warning: <path d="M12 6v7.5M12 17.5v.1" />,
+  player: <path d="M8 4h8v8H8zM5 20v-1a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v1" />,
   undo: <path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9" />,
   redo: <path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h5" />,
   draw: <path d="m5 19 1-4L16.5 4.5l3 3L9 18z" />,

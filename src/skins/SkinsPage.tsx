@@ -8,12 +8,13 @@ import { ArmChoice } from "./ArmChoice";
 import { Editor } from "./Editor";
 import { NewSkin } from "./NewSkin";
 import { withArms } from "./pixels";
+import { PlayerSkin } from "./PlayerSkin";
 import { decode, encode, importImage } from "./png";
 import { SkinPicture, SkinView, usePixels } from "./SkinView";
 import { UseSkin } from "./UseSkin";
 import "./skins.css";
 
-type Open = "new" | "use" | "delete" | null;
+type Open = "new" | "player" | "use" | "delete" | null;
 
 const byName = (a: api.Skin, b: api.Skin) => a.name.localeCompare(b.name);
 
@@ -114,6 +115,10 @@ export default function SkinsPage(props: {
         <Glyph name="import" />
         Import a skin
       </button>
+      <button onClick={() => setOpen("player")}>
+        <Glyph name="player" />
+        Copy a player
+      </button>
       <button className="primary" onClick={() => setOpen("new")}>
         <Glyph name="plus" />
         New skin
@@ -171,7 +176,7 @@ export default function SkinsPage(props: {
       ) : (
         <div className="empty">
           <h2>No skins yet</h2>
-          <p>Make your own, or import a skin file (.png) you already have.</p>
+          <p>Make your own, copy the one a player wears, or import a skin file (.png).</p>
           {buttons}
         </div>
       )}
@@ -181,6 +186,16 @@ export default function SkinsPage(props: {
           onCreate={async (name, arms, pixels) => {
             if (await save(null, name, arms, encode(pixels))) setEditing(true);
             setOpen(null);
+          }}
+        />
+      )}
+      {open === "player" && (
+        <PlayerSkin
+          onClose={() => setOpen(null)}
+          onFound={async (worn) => {
+            const pixels = await decode(worn);
+            if (await save(null, worn.name, worn.arms, encode(pixels))) setOpen(null);
+            else throw new Error("The skin couldn't be saved");
           }}
         />
       )}

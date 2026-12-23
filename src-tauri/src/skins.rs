@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use modwright_core::{Arms, Error, Result, Skin, SkinList, SkinStore};
+use modwright_core::{Arms, Error, Players, Result, Skin, SkinList, SkinStore, WornSkin};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -13,6 +13,7 @@ const SKIN_SITE: &str = "https://www.minecraft.net/en-us/login";
 
 pub struct Skins {
     store: Mutex<SkinStore>,
+    players: Players,
     /// The last file a skin was saved to, for "Show file".
     exported: Mutex<Option<PathBuf>>,
 }
@@ -21,6 +22,7 @@ impl Skins {
     pub fn open(root: PathBuf) -> Result<Self> {
         Ok(Self {
             store: Mutex::new(SkinStore::open(root)?),
+            players: Players::new()?,
             exported: Mutex::new(None),
         })
     }
@@ -46,6 +48,11 @@ pub async fn save_skin(
 #[tauri::command]
 pub async fn delete_skin(skins: State<'_, Skins>, id: String) -> Result<()> {
     skins.store.lock().await.delete(&id)
+}
+
+#[tauri::command]
+pub async fn player_skin(skins: State<'_, Skins>, name: String) -> Result<WornSkin> {
+    skins.players.skin(&name).await
 }
 
 /// Returns the file's name, or nothing when the player closes the file picker.

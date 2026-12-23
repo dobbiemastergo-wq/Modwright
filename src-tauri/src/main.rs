@@ -180,6 +180,7 @@ fn main() {
             skins::list_skins,
             skins::save_skin,
             skins::delete_skin,
+            skins::player_skin,
             skins::export_skin,
             skins::show_exported_skin,
             skins::open_skin_site,
