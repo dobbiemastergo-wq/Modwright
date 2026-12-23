@@ -1,15 +1,23 @@
 // Does what a new player does, in the real app with the real services: install,
-// make a pack, add a mod, play, stop, copy and paint a skin, uninstall. Only the
-// official launcher and the game itself are stand-ins, because those need a
-// Minecraft account.
+// make and share a pack, play, stop, update, undo, make skins, install a newer
+// setup over it, uninstall. Only the official launcher and the game itself are
+// stand-ins, because those need a Minecraft account.
 //
 // It installs and uninstalls Modwright and writes to .minecraft, so it only runs
 // on a build machine.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -24,6 +32,7 @@ const list = join(minecraft, "launcher_profiles.json");
 const packs = join(homedir(), "Modwright", "packs");
 const skins = join(homedir(), "Modwright", "skins");
 const screenshots = "test-screenshots";
+const shared = mkdtempSync(join(tmpdir(), "modwright-"));
 
 let app, browser, page, game;
 
@@ -38,12 +47,24 @@ async function until(what, check, seconds = 60) {
 
 const button = (name) => page.getByRole("button", { name, exact: true });
 
-before(async () => {
-  assert.ok(!existsSync(minecraft), "expected a PC without the official launcher");
-  mkdirSync(screenshots, { recursive: true });
+const modsIn = (pack) => readdirSync(join(packs, pack, "files", "mods")).sort();
+const entries = () => JSON.parse(readFileSync(list, "utf8")).profiles;
+
+/** Answers the Windows file picker that the last click opened. */
+function chooseFile(path) {
+  const script = join("tests", "windows", "choose-file.ps1");
+  execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, path], {
+    stdio: "inherit",
+  });
+}
+
+function install() {
   const folder = "target/release/bundle/nsis";
   const setup = readdirSync(folder).find((name) => name.endsWith("-setup.exe"));
   execFileSync(join(folder, setup), ["/S"]);
+}
+
+async function open() {
   app = spawn(join(installed, "modwright.exe"), {
     env: {
       ...process.env,
@@ -55,6 +76,19 @@ before(async () => {
   );
   page = await until("the window", () => browser.contexts()[0]?.pages()[0]);
   page.setDefaultTimeout(60_000);
+}
+
+async function close() {
+  await browser.close();
+  app.kill();
+  await sleep(2000);
+}
+
+before(async () => {
+  assert.ok(!existsSync(minecraft), "expected a PC without the official launcher");
+  mkdirSync(screenshots, { recursive: true });
+  install();
+  await open();
 });
 
 after(async () => {
@@ -82,6 +116,29 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.screenshot({ path: join(screenshots, "pack.png") });
   });
 
+  await t.test("export the pack, import it as a friend would, and delete that one", async () => {
+    const file = join(shared, "First pack.mrpack");
+    await button("Export").click();
+    chooseFile(file);
+    await page.getByText("First pack was exported").waitFor();
+    assert.ok(existsSync(file));
+
+    await button("Your packs").click();
+    await button("Import a pack").click();
+    chooseFile(file);
+    await page.getByText("First pack was imported").waitFor();
+    const copy = readdirSync(packs).find((name) => name !== id);
+    assert.deepEqual(modsIn(copy), modsIn(id));
+    await page.screenshot({ path: join(screenshots, "imported.png") });
+
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await button("Import a pack").waitFor();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
+    assert.ok(existsSync(join(packs, id, "pack.json")));
+    await button("Open pack").click();
+  });
+
   await t.test("explain that the official launcher is missing", async () => {
     await button("Play").click();
     await page.getByText("The Minecraft Launcher isn't installed", { exact: false }).waitFor();
@@ -92,19 +149,33 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     writeFileSync(list, JSON.stringify({ profiles: {} }));
     await button("Play").click();
     await page.getByText("The Minecraft Launcher is opening", { exact: false }).waitFor();
-    const entry = JSON.parse(readFileSync(list, "utf8")).profiles[`modwright-${id}`];
+    const entry = entries()[`modwright-${id}`];
     assert.equal(entry.gameDir.toLowerCase(), join(packs, id, "files").toLowerCase());
     const version = entry.lastVersionId;
     assert.ok(existsSync(join(minecraft, "versions", version, `${version}.json`)));
   });
 
   await t.test("show Playing, and stop the game", async () => {
-    const { gameDir } = JSON.parse(readFileSync(list, "utf8")).profiles[`modwright-${id}`];
+    const { gameDir } = entries()[`modwright-${id}`];
     game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir]);
     const closed = new Promise((resolve) => game.once("exit", resolve));
     await page.getByText("Playing", { exact: true }).waitFor();
     await sleep(3000); // Its window opens a moment after the program starts.
     await page.screenshot({ path: join(screenshots, "playing.png") });
+
+    // The game still counts as running on every other page.
+    await button("Skins").click();
+    await page.getByRole("heading", { name: "Your skins" }).waitFor();
+    await button("Packs").click();
+    await page.getByText("Playing", { exact: true }).waitFor();
+    await page.screenshot({ path: join(screenshots, "playing-library.png") });
+    await button("Open pack").click();
+
+    // Its files are in use, so nothing may change them now.
+    await button("Updates").click();
+    await button("Back up now").click();
+    await page.getByText("Close Minecraft first", { exact: false }).waitFor();
+
     await button("Stop").click();
     await button("Play").waitFor();
     assert.equal(await closed, 0, "the game closed by itself and wasn't killed");
@@ -178,13 +249,53 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.screenshot({ path: join(screenshots, "skin-editor.png") });
   });
 
+  await t.test("make a skin, paint it, undo that, and save it for Minecraft", async () => {
+    await button("Your skins").click();
+    const old = readdirSync(skins);
+    await button("New skin").click();
+    await page.getByRole("dialog").getByLabel("Name").fill("Test skin");
+    await button("Start painting").click();
+    await page.getByRole("heading", { name: "Test skin" }).waitFor();
+    const mine = readdirSync(skins).find((name) => !old.includes(name));
+    const image = join(skins, mine, "skin.png");
+    const before = readFileSync(image);
+    const player = await page.locator(".model canvas").boundingBox();
+    await page.mouse.click(player.x + player.width / 2, player.y + player.height / 2);
+    await until("the paint to be saved", () => !readFileSync(image).equals(before));
+    await button("Undo").click();
+    await until("the undo to be saved", () => readFileSync(image).equals(before));
+
+    await button("Your skins").click();
+    await button("Use in Minecraft").click();
+    await button("Save skin file").click();
+    const file = join(shared, "Test skin.png");
+    chooseFile(file);
+    await page.getByText("Saved as Test skin.png").waitFor();
+    assert.deepEqual(readFileSync(file), before);
+    await button("Done").click();
+  });
+
+  await t.test("install over the old version, and keep everything", async () => {
+    const mods = modsIn(id);
+    await close();
+    install();
+    await open();
+    await page.getByRole("heading", { name: "First pack" }).waitFor();
+    assert.deepEqual(modsIn(id), mods);
+    await page.screenshot({ path: join(screenshots, "library.png") });
+    await button("Skins").click();
+    await button("Test skin").waitFor();
+    assert.ok(entries()[`modwright-${id}`]);
+  });
+
   await t.test("uninstall, and keep the packs and skins", async () => {
-    await browser.close();
-    app.kill();
-    await sleep(2000);
+    await close();
+    // This is what puts Modwright in the list of apps in the Windows settings.
+    const apps = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Modwright";
+    execFileSync("reg", ["query", apps]);
     execFileSync(join(installed, "uninstall.exe"), ["/S"]);
     await until("the uninstall", () => !existsSync(join(installed, "modwright.exe")));
     assert.ok(existsSync(join(packs, id, "pack.json")));
-    assert.equal(readdirSync(skins).length, 1);
+    assert.equal(readdirSync(skins).length, 2);
   });
 });
