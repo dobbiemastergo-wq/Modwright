@@ -62,6 +62,7 @@ async fn settings_reach_the_official_launcher() {
         java_args: "-Da=b".into(),
     };
     w.store.save_defaults(&defaults).unwrap();
+    assert_eq!(fs::read_dir(w.dir.path().join("packs")).unwrap().count(), 1);
     let entry = play().await.unwrap();
     assert_eq!(entry["javaArgs"], "-Xmx5G -XX:+UseG1GC -Da=b");
     assert_eq!(entry["resolution"], json!({ "width": 1600, "height": 900 }));

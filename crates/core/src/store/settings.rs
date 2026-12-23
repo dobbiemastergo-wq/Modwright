@@ -1,7 +1,11 @@
 //! Keeps settings next to the packs they belong to. They aren't in `pack.json`,
 //! so sharing a pack or going back to a backup leaves them alone.
 
-use std::{fs, io::ErrorKind, path::Path};
+use std::{
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -12,7 +16,7 @@ use crate::{
     settings::{java_args, needed_memory},
 };
 
-/// Both for every pack, in the folder of all packs, and in a pack's own folder.
+/// Both for every pack, next to the folder of all packs, and in a pack's own folder.
 const SETTINGS: &str = "settings.json";
 const PICTURE: &str = "picture.jpg";
 /// A small square version of the picture, for the official launcher.
@@ -46,13 +50,18 @@ pub struct PackSettingsPage {
 }
 
 impl Store {
+    /// Not in the folder of all packs, because everything in there is a pack.
+    fn defaults_file(&self) -> PathBuf {
+        self.root.with_file_name(SETTINGS)
+    }
+
     pub fn defaults(&self) -> Result<Defaults> {
-        Ok(read(&self.root.join(SETTINGS))?.unwrap_or_default())
+        Ok(read(&self.defaults_file())?.unwrap_or_default())
     }
 
     pub fn save_defaults(&self, defaults: &Defaults) -> Result<()> {
         defaults.check()?;
-        write(&self.root.join(SETTINGS), &serde_json::to_vec(defaults)?)
+        write(&self.defaults_file(), &serde_json::to_vec(defaults)?)
     }
 
     pub fn settings(&self, id: &str) -> Result<PackSettingsPage> {
@@ -78,7 +87,7 @@ impl Store {
     /// How to start this pack, from its own settings and those for every pack.
     pub fn launch_options(&self, id: &str) -> Result<LaunchOptions> {
         let folder = self.folder(id)?;
-        let defaults: Option<Defaults> = read(&self.root.join(SETTINGS))?;
+        let defaults: Option<Defaults> = read(&self.defaults_file())?;
         let own: Option<PackSettings> = read(&folder.join(SETTINGS))?;
         let chosen = defaults.is_some() || own.is_some();
         let own = own.unwrap_or_default();
