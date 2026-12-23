@@ -9,11 +9,11 @@
 .mod-about .facts { min-height: 1.45em; color: var(--muted); font-size: 14px; }
 .mod-in-pack { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-top: 16px; border-top: 1px solid var(--line); }
 .mod-in-pack label { display: flex; align-items: center; gap: 12px; font-weight: 600; cursor: pointer; }
-.current { display: inline-flex; align-items: center; gap: 7px; color: var(--safe); font-weight: 600; overflow-wrap: anywhere; }
-.current .glyph { width: 17px; stroke-width: 3.5; }
+.in-pack { display: inline-flex; align-items: center; gap: 7px; color: var(--safe); font-weight: 600; overflow-wrap: anywhere; }
+.in-pack .glyph { width: 17px; stroke-width: 3.5; }
 .mod-progress:not(:empty) { margin-top: 14px; }
 
-.panel { min-width: 0; padding: 24px 30px; border-radius: 26px; background: var(--surface); }
+.mod-panel { min-width: 0; padding: 24px 30px; border-radius: 26px; background: var(--surface); }
 .mod-text { display: grid; grid-template-columns: minmax(0, 1fr) 270px; align-items: start; gap: 18px; }
 .mod-text aside { display: grid; justify-items: start; gap: 6px; padding: 22px 24px; border-radius: 26px; background: var(--surface); overflow-wrap: anywhere; }
 .mod-text aside h2 { margin: 16px 0 2px; font-size: 17px; }
