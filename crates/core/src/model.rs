@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::Origin;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Loader {
@@ -98,4 +100,8 @@ pub struct Pack {
     pub loader: Loader,
     pub loader_version: String,
     pub files: Vec<PackFile>,
+    /// Where it was installed from. Nothing if the player made it, or if that
+    /// wasn't remembered yet when it was installed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }

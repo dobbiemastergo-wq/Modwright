@@ -244,6 +244,9 @@ impl Store {
                 fs::copy(folder.join(name), temp.path.join(name))?;
             }
         }
+        if let Some(origin) = &pack.origin {
+            origin.copy(&folder, &temp.path)?;
+        }
         write_pack(&temp.path, &pack)?;
         temp.keep_as(&self.root.join(&pack.id))?;
         let _ = fs::remove_dir_all(cache);

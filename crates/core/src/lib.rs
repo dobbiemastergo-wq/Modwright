@@ -36,8 +36,8 @@ pub use players::{Players, WornSkin};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, Applied, Change, Collected, Fate, Imported, LastRun, Missing, MoveReport, MovedMod,
-    PackList, Risk, RunState, ShareCode, SharedPack, Snapshot, Store, Suspect, Unchecked, Update,
-    UpdateReport,
+    Origin, PackList, Risk, RunState, ShareCode, SharedPack, Snapshot, Source, Store, Suspect,
+    Unchecked, Update, UpdateReport,
 };
 
 /// Called with (files finished, files in total) while downloads run.

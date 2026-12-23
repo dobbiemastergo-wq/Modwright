@@ -437,6 +437,10 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       .getByText("Fabulously Optimized was added", { exact: false })
       .waitFor({ timeout: 180_000 });
     await page.screenshot({ path: join(screenshots, "modpack.png") });
+    const saved = readdirSync(packs).map((pack) =>
+      JSON.parse(readFileSync(join(packs, pack, "pack.json"), "utf8")),
+    );
+    assert.ok(saved.some((pack) => pack.origin?.source.kind === "modrinth"));
   });
 
   await t.test("copy a pack from the Modrinth App", async () => {

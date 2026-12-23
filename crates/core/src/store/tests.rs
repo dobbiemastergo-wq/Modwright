@@ -19,6 +19,7 @@ mod importing;
 mod loaders;
 mod modpacks;
 mod moving;
+mod origin;
 mod share;
 mod updates;
 

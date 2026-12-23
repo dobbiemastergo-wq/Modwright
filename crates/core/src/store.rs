@@ -17,6 +17,7 @@ mod importing;
 mod last_run;
 mod modpacks;
 mod moving;
+mod origin;
 mod share;
 mod updates;
 
@@ -25,6 +26,7 @@ pub(crate) use bring_over::LEFT_BEHIND;
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
 pub use moving::{Fate, MoveReport, MovedMod};
+pub use origin::{Origin, Source};
 pub use share::{ShareCode, SharedPack};
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
 
@@ -117,6 +119,7 @@ impl Store {
             loader,
             loader_version: api.loader_version(loader, minecraft).await?,
             files: Vec::new(),
+            origin: None,
         };
         let temp = self.temp()?;
         fs::create_dir(temp.path.join("files"))?;
