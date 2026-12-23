@@ -105,7 +105,7 @@ pub async fn plan_all(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Pla
     Ok(Plan { files, notes })
 }
 
-fn installed(pack: &Pack, project: &str) -> bool {
+pub fn installed(pack: &Pack, project: &str) -> bool {
     pack.files
         .iter()
         .filter_map(|f| f.project_id.as_deref())

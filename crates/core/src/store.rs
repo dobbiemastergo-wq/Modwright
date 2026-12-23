@@ -16,6 +16,7 @@ mod bring_over;
 mod importing;
 mod last_run;
 mod modpacks;
+mod moving;
 mod share;
 mod updates;
 
@@ -23,6 +24,7 @@ pub use backups::{Change, Snapshot};
 pub(crate) use bring_over::LEFT_BEHIND;
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
+pub use moving::{Fate, MoveReport, MovedMod};
 pub use share::{ShareCode, SharedPack};
 pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
 

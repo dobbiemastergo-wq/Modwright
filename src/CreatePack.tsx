@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import * as api from "./api";
 import { Dialog } from "./ui";
 
-const choices: { loader: api.Loader; hint: string }[] = [
+export const loaderChoices: { loader: api.Loader; hint: string }[] = [
   { loader: "fabric", hint: "Light and quick to update" },
   { loader: "neoforge", hint: "Many big content mods" },
   { loader: "forge", hint: "Best for older versions" },
@@ -57,7 +57,7 @@ export function CreatePack(props: { onClose: () => void; onCreated: (pack: api.P
         <fieldset>
           <legend>Mod loader</legend>
           <div className="choices">
-            {choices.map((c) => (
+            {loaderChoices.map((c) => (
               <label key={c.loader} className="choice">
                 <input
                   type="radio"

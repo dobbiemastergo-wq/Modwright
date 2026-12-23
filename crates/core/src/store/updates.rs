@@ -201,7 +201,7 @@ fn inside(mods: &Path, file: &PackFile) -> Result<PathBuf> {
     Ok(mods.join(path))
 }
 
-fn cached(file: &PackFile) -> String {
+pub(super) fn cached(file: &PackFile) -> String {
     format!("{}.jar", file.sha512.to_lowercase())
 }
 
@@ -292,7 +292,7 @@ async fn find_candidates(
     Ok(candidates)
 }
 
-fn is_release(version: &Version) -> bool {
+pub(super) fn is_release(version: &Version) -> bool {
     version.version_type == "release"
 }
 
@@ -662,7 +662,7 @@ impl<'a> Check<'a> {
     }
 }
 
-fn installed(key: &str, file: &PackFile, mods: Option<Arc<Vec<Mod>>>) -> Installed {
+pub(super) fn installed(key: &str, file: &PackFile, mods: Option<Arc<Vec<Mod>>>) -> Installed {
     Installed {
         key: key.to_owned(),
         title: file.title.clone(),

@@ -334,6 +334,40 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(!existsSync(join(mods, newest)));
   });
 
+  await t.test("make a copy for another Minecraft version, and change that one back", async () => {
+    const move = async (version) => {
+      await button("Change version").click();
+      await page.getByLabel("Minecraft version").selectOption(version);
+      await button("Check mods").click();
+      await button("Make a copy").waitFor();
+      await page.screenshot({ path: join(screenshots, `change-to-${version}.png`) });
+    };
+    const saved = (pack) => JSON.parse(readFileSync(join(packs, pack, "pack.json"), "utf8"));
+    const before = modsIn(id);
+    await move("1.21.4");
+    await button("Make a copy").click();
+    await button("Make the copy").click();
+    await page.getByText("First pack 1.21.4 was made", { exact: false }).waitFor();
+    const copy = readdirSync(packs).find((name) => name !== id && !name.startsWith("."));
+    assert.equal(saved(copy).minecraft, "1.21.4");
+    assert.ok(modsIn(copy).some((name) => name.startsWith("modmenu")), modsIn(copy).join());
+    assert.equal(saved(id).minecraft, "1.21.1");
+    assert.deepEqual(modsIn(id), before);
+
+    await move("1.21.1");
+    await button("Change this pack").click();
+    await button("Change First pack 1.21.4").click();
+    await page.getByText("is now on Fabric 1.21.1", { exact: false }).waitFor();
+    assert.equal(saved(copy).minecraft, "1.21.1");
+    await button("Updates").click();
+    await page.getByText("Before changing to Fabric 1.21.1").waitFor();
+
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
+    await button("Open pack").click();
+  });
+
   await t.test("copy a player's skin and paint on it", async () => {
     await button("Skins").click();
     await button("Copy a player").first().click();

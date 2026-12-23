@@ -19,7 +19,7 @@ use crate::{Error, Pack, Result, game::playing, mrpack::SHARED_FOLDERS};
 
 const BACKUPS: &str = "backups";
 const INFO: &str = "backup.json";
-const WORLDS: &str = "saves";
+pub(super) const WORLDS: &str = "saves";
 /// Worlds can be large, so only this many automatic backups are kept.
 const KEEP: usize = 5;
 
@@ -47,6 +47,9 @@ pub struct Snapshot {
     /// Made by the player, so it is never cleaned up automatically.
     pub by_hand: bool,
     pub worlds: Vec<String>,
+    /// The Minecraft version the pack had. Older backups don't say.
+    #[serde(default)]
+    pub minecraft: Option<String>,
     /// What the update that came right after this backup changed.
     pub changes: Vec<Change>,
 }
@@ -138,6 +141,7 @@ pub(super) fn create(
         reason: reason.to_owned(),
         by_hand,
         worlds: folders_in(&game.join(WORLDS))?,
+        minecraft: read_pack(folder).ok().map(|p| p.minecraft),
         changes,
     };
     let temp = folder
@@ -259,7 +263,7 @@ pub(super) fn recover(folder: &Path) -> Result<()> {
 }
 
 /// Names of the folders in a folder, which doesn't have to exist.
-fn folders_in(folder: &Path) -> Result<Vec<String>> {
+pub(super) fn folders_in(folder: &Path) -> Result<Vec<String>> {
     let mut names = Vec::new();
     if folder.is_dir() {
         for entry in fs::read_dir(folder)? {

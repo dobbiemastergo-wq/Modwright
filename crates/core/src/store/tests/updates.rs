@@ -16,7 +16,7 @@ fn jar(files: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 /// A Fabric mod. `rules` is merged into its `fabric.mod.json`.
-fn fabric(id: &str, version: &str, rules: Value) -> Vec<u8> {
+pub(super) fn fabric(id: &str, version: &str, rules: Value) -> Vec<u8> {
     let mut info = json!({ "schemaVersion": 1, "id": id, "version": version });
     let info_map = info.as_object_mut().unwrap();
     info_map.extend(rules.as_object().unwrap().clone());
@@ -27,7 +27,7 @@ fn fabric(id: &str, version: &str, rules: Value) -> Vec<u8> {
     ])
 }
 
-fn sha(body: &[u8]) -> String {
+pub(super) fn sha(body: &[u8]) -> String {
     hex::encode(Sha512::digest(body))
 }
 

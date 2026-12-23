@@ -120,6 +120,11 @@ export function App() {
               setOpenId(null);
               void reload();
             }}
+            onAdded={async (pack, text) => {
+              await reload();
+              setOpenId(pack.id);
+              setNotice({ text });
+            }}
             onNotice={setNotice}
             onError={fail}
           />

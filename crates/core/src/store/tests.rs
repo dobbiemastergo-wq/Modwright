@@ -18,6 +18,7 @@ mod bring_over;
 mod importing;
 mod loaders;
 mod modpacks;
+mod moving;
 mod share;
 mod updates;
 

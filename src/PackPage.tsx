@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
+import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
 import { ExportPack } from "./ExportPack";
 import { FindMods } from "./FindMods";
@@ -26,6 +27,8 @@ export function PackPage(props: {
   onChange: (pack: api.Pack) => void;
   onBack: () => void;
   onDeleted: () => void;
+  /** There is a new pack that should be opened. */
+  onAdded: (pack: api.Pack, text: string) => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -72,9 +75,17 @@ export function PackPage(props: {
         <div className="feature-body">
           <div>
             <h1>{pack.name}</h1>
-            <p>
-              Minecraft {pack.minecraft} · {api.loaderNames[pack.loader]} {pack.loader_version}
-            </p>
+            <div className="pack-version">
+              <p>
+                Minecraft {pack.minecraft} · {api.loaderNames[pack.loader]} {pack.loader_version}
+              </p>
+              <ChangeVersion
+                pack={pack}
+                onChange={props.onChange}
+                onAdded={props.onAdded}
+                onNotice={props.onNotice}
+              />
+            </div>
           </div>
           <div className="buttons">
             <button className="quiet big" onClick={() => setDeleting(true)}>
@@ -147,7 +158,7 @@ export function PackPage(props: {
         </ul>
       )}
 
-      <GoBack updates={updates} />
+      <GoBack pack={pack} updates={updates} />
       {sharing && <SharePack pack={pack} onClose={() => setSharing(false)} />}
       {removing && (
         <Confirm
