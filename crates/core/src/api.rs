@@ -94,6 +94,9 @@ pub struct Project {
     pub project_type: String,
     #[serde(default)]
     pub license: Option<License>,
+    /// `required`, `optional`, `unsupported` or `unknown`.
+    #[serde(default)]
+    pub server_side: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

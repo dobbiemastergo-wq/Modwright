@@ -24,6 +24,7 @@ mod loaders;
 mod modpacks;
 mod moving;
 mod origin;
+mod server_pack;
 mod servers;
 mod settings;
 mod share;

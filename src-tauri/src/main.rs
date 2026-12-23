@@ -8,6 +8,7 @@ mod history;
 mod modpacks;
 mod moving;
 mod pack_files;
+mod server_pack;
 mod servers;
 mod settings;
 mod share;
@@ -140,6 +141,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(app_update::AppUpdate::default())
+        .manage(server_pack::LastServer::default())
         .setup(|app| {
             // Not in AppData: Windows can redirect what Microsoft Store apps, such
             // as the official launcher, write there.
@@ -175,6 +177,8 @@ fn main() {
             pack_files::open_missing,
             pack_files::collect_downloads,
             pack_files::choose_download,
+            server_pack::make_server,
+            server_pack::show_server,
             updates::check_updates,
             updates::apply_updates,
             updates::last_run,

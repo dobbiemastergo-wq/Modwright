@@ -47,7 +47,7 @@ impl Api {
 
     /// Packs only name the build, such as 47.4.0. Downloads are named after the
     /// Minecraft version too, and for some old versions have it at both ends.
-    async fn forge_full_version(&self, minecraft: &str, build: &str) -> Result<String> {
+    pub(crate) async fn forge_full_version(&self, minecraft: &str, build: &str) -> Result<String> {
         let url = format!("{}/maven-metadata.json", self.endpoints.forge);
         let mut all: HashMap<String, Vec<String>> = self.get(url, &[]).await?;
         let exact = format!("{minecraft}-{}", build_number(minecraft, build));
@@ -64,12 +64,23 @@ impl Api {
     }
 
     /// Downloads Forge's installer and checks it against the published hash.
-    async fn forge_installer(&self, loader: Loader, version: &str, to: &Path) -> Result<()> {
+    pub(crate) async fn forge_installer(
+        &self,
+        loader: Loader,
+        version: &str,
+        to: &Path,
+    ) -> Result<()> {
         let folder = match loader {
             Loader::NeoForge => format!("{}/net/neoforged", self.endpoints.neoforge_files),
             _ => format!("{}/net/minecraftforge", self.endpoints.forge_files),
         };
         let url = format!("{folder}/forge/{version}/forge-{version}-installer.jar");
+        self.checked_jar(&url, &format!("Forge {version}"), to)
+            .await
+    }
+
+    /// Downloads an installer and checks it against the hash published next to it.
+    pub(crate) async fn checked_jar(&self, url: &str, name: &str, to: &Path) -> Result<()> {
         // Older builds don't have the stronger hashes.
         let mut published = None;
         for kind in ["sha512", "sha256", "sha1"] {
@@ -82,16 +93,18 @@ impl Api {
                 Err(error) => return Err(error),
             }
         }
-        let (kind, expected) = published
-            .ok_or_else(|| Error::msg(format!("Forge {version} has no installer to download")))?;
-        let jar = self.fetch(self.http.get(&url)).await?;
+        let (kind, expected) =
+            published.ok_or_else(|| Error::msg(format!("{name} has no installer to download")))?;
+        let jar = self.fetch(self.http.get(url)).await?;
         let actual = match kind {
             "sha512" => hex::encode(Sha512::digest(&jar)),
             "sha256" => hex::encode(Sha256::digest(&jar)),
             _ => hex::encode(Sha1::digest(&jar)),
         };
         if !actual.eq_ignore_ascii_case(expected.trim()) {
-            return Err(Error::msg("The Forge download was damaged. Try again."));
+            return Err(Error::msg(format!(
+                "The download of {name} was damaged. Try again."
+            )));
         }
         Ok(tokio::fs::write(to, jar).await?)
     }
@@ -116,8 +129,8 @@ impl Api {
         write_whole(to, &body)
     }
 
-    /// Puts the unmodified game where the official launcher keeps it too.
-    async fn minecraft_jar(&self, minecraft: &str, to: &Path) -> Result<()> {
+    /// Mojang's file about one Minecraft version.
+    pub(crate) async fn minecraft_details(&self, minecraft: &str) -> Result<Value> {
         #[derive(Deserialize)]
         struct Manifest {
             versions: Vec<Entry>,
@@ -132,7 +145,12 @@ impl Api {
         let entry = versions.find(|v| v.id == minecraft);
         let entry =
             entry.ok_or_else(|| Error::msg(format!("Minecraft {minecraft} doesn't exist")))?;
-        let details: Value = self.get(entry.url, &[]).await?;
+        self.get(entry.url, &[]).await
+    }
+
+    /// Puts the unmodified game where the official launcher keeps it too.
+    async fn minecraft_jar(&self, minecraft: &str, to: &Path) -> Result<()> {
+        let details = self.minecraft_details(minecraft).await?;
         let client: Download = serde_json::from_value(details["downloads"]["client"].clone())?;
         self.forge_part(&client.url, &client.sha1, to).await
     }

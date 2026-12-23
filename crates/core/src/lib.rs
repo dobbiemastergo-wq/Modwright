@@ -28,6 +28,7 @@ mod players;
 mod privacy;
 mod resolve;
 mod rules;
+mod server_pack;
 mod settings;
 mod share_code;
 mod skins;
@@ -45,6 +46,7 @@ pub use kind::Kind;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
 pub use players::{Players, WornSkin};
+pub use server_pack::ServerPack;
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
