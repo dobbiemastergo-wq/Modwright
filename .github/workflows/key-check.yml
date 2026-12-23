@@ -1,0 +1,32 @@
+# Temporary: checks once that the signing secret belongs to the public key.
+name: Key check
+on:
+  push:
+    branches: [claude/project-thread-e8u3gz]
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Look at the secret's shape, without printing it
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::The secret is missing or empty"; exit 1; }
+          base64 -d <<< "$KEY" 2>/dev/null | head -1 | grep -q "secret key" || { echo "::error::The secret isn't a private key"; exit 1; }
+      - name: Sign a file and check it against the public key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          mkdir -p target/release/bundle/nsis
+          file=target/release/bundle/nsis/Modwright_0.0.0_x64-setup.exe
+          echo test > "$file"
+          npx tauri signer sign --app-version 0.0.0 "$file" > /dev/null
+          node scripts/latest-json.mjs 0.0.0 "$(jq -r .plugins.updater.pubkey src-tauri/tauri.conf.json)" https://example.com
