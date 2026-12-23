@@ -3,6 +3,7 @@
 
 mod app_update;
 mod content;
+mod faster;
 mod history;
 mod modpacks;
 mod pack_files;
@@ -216,6 +217,8 @@ fn main() {
             share::share_pack,
             share::read_code,
             share::install_shared,
+            faster::faster_mods,
+            faster::add_faster_mods,
             whole::newer_versions,
             whole::check_whole,
             whole::compare_pack,

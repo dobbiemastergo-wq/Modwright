@@ -8,6 +8,7 @@ import { FindMods } from "./FindMods";
 import { HistoryPage } from "./history/HistoryPage";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
+import { MakeFaster } from "./MakeFaster";
 import { MissingFiles } from "./MissingFiles";
 import { PackContents } from "./PackContents";
 import { PlayButton } from "./PlayButton";
@@ -116,6 +117,12 @@ export function PackPage(props: {
         <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>
           Pack settings
         </button>
+        <MakeFaster
+          pack={pack}
+          onChange={props.onChange}
+          onBackup={() => void updates.refresh()}
+          onNotice={props.onNotice}
+        />
       </div>
 
       {tab === "settings" ? (

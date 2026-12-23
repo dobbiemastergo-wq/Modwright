@@ -42,7 +42,7 @@ pub use servers::{RecentServer, Server};
 pub use settings::{Cover, PackSettingsPage};
 pub use share::{ShareCode, SharedPack};
 pub use switching::Switched;
-pub use updates::{Applied, Risk, Unchecked, Update, UpdateReport};
+pub use updates::{Applied, Faster, LeftOut, Risk, Suggestion, Unchecked, Update, UpdateReport};
 pub use whole::{
     Basics, NewPack, NewerVersions, PackVersion, WholeApplied, WholeChoices, WholeReport,
 };
