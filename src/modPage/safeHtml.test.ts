@@ -82,7 +82,9 @@ describe("a description", () => {
 
   it("links to videos", () => {
     const box = show('<iframe src="https://www.youtube.com/embed/abc-123?x=1"></iframe>');
-    expect(box.querySelector("a")?.dataset.link).toBe("https://www.youtube.com/watch?v=abc-123");
+    const a = box.querySelector("a.video");
+    expect(a?.getAttribute("data-link")).toBe("https://www.youtube.com/watch?v=abc-123");
+    expect(a?.querySelector("img")?.dataset.source).toContain("/vi/abc-123/");
   });
 });
 

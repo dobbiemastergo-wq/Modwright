@@ -11,7 +11,7 @@ const tags = [
 ];
 const attributes = "href src alt title width height align start colspan rowspan open".split(" ");
 
-/** Turns videos, which can't be played here, into links to them. */
+/** Turns videos, which can't be played here, into their picture with a link. */
 function linkVideos(page: Document) {
   for (const frame of page.querySelectorAll("iframe")) {
     const link = webLink(frame.getAttribute("src"));
@@ -19,7 +19,10 @@ function linkVideos(page: Document) {
     if (!id) continue;
     const a = page.createElement("a");
     a.setAttribute("href", `https://www.youtube.com/watch?v=${id}`);
-    a.textContent = "Watch the video";
+    const img = page.createElement("img");
+    img.setAttribute("src", `https://i.ytimg.com/vi/${id}/hqdefault.jpg`);
+    img.setAttribute("alt", "Watch the video");
+    a.append(img);
     frame.replaceWith(a);
   }
 }
@@ -63,5 +66,8 @@ export function safeHtml(markdown: string): DocumentFragment {
   if (!safe) return document.createDocumentFragment();
   for (const img of safe.querySelectorAll("img")) placePicture(img);
   for (const a of safe.querySelectorAll("a")) disarm(a);
+  for (const img of safe.querySelectorAll('img[data-source^="https://i.ytimg.com/vi/"]')) {
+    img.closest("a")?.classList.add("video");
+  }
   return safe;
 }

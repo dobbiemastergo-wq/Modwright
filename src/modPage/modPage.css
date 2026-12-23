@@ -44,6 +44,11 @@
 .rich-text :is(ul, ol) { padding-left: 26px; }
 .rich-text img { max-width: 100%; max-height: 80vh; object-fit: contain; vertical-align: middle; }
 .rich-text a[data-link] { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rich-text [data-broken] { display: inline-block; margin-right: 12px; }
+.rich-text .video { position: relative; display: inline-block; max-width: 100%; }
+.rich-text .video img { display: block; width: 560px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 18px; }
+.rich-text .video:has(img)::after { content: ""; position: absolute; inset: 0; margin: auto; width: 76px; height: 76px; border-radius: 50%; background: var(--accent); }
+.rich-text .video:has(img)::before { content: ""; position: absolute; z-index: 1; inset: 0; margin: auto; width: 26px; height: 30px; translate: 4px; background: var(--on-accent); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .rich-text :is(code, pre) { border-radius: 8px; background: var(--back); font: 13.5px/1.5 Consolas, monospace; }
 .rich-text code { padding: 2px 6px; }
 .rich-text pre { padding: 14px 16px; overflow-x: auto; }
