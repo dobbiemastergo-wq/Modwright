@@ -3,6 +3,7 @@ import * as api from "./api";
 import { Check, Memory, Setting, TextSetting, WindowSize } from "./controls";
 import { NewPacks } from "./GameSettings";
 import { PackFilesSetting } from "./desktop";
+import { LookSettings } from "./LookSettings";
 import "./settings.css";
 import { useSaved } from "./useSaved";
 
@@ -54,6 +55,7 @@ export function SettingsPage(props: {
           />
         </Setting>
         <NewPacks onError={props.onError} />
+        <LookSettings />
         <Setting title="Crashes" text="After a crash, see what went wrong and how to fix it.">
           {explains !== null && (
             <Check label="Explain crashes" checked={explains} onChange={setExplains} />

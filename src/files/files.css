@@ -4,10 +4,10 @@
   inset: 12px;
   display: grid;
   place-items: center;
-  border: 3px dashed var(--accent);
+  border: 3px dashed var(--mark);
   border-radius: 28px;
-  background: rgb(14 29 32 / 0.86);
+  background: color-mix(in srgb, var(--back) 86%, transparent);
   pointer-events: none;
 }
 .drop-files p { display: flex; align-items: center; gap: 14px; padding: 24px; font-size: 24px; font-weight: 600; }
-.drop-files .glyph { width: 32px; color: var(--accent); }
+.drop-files .glyph { width: 32px; color: var(--mark); }

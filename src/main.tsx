@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "@fontsource-variable/rubik";
 import "./styles.css";
+import { startLook } from "./theme";
+
+startLook();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

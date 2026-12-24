@@ -19,4 +19,4 @@ dialog:has(.looks) { width: min(1100px, 92vw); }
 }
 .looks .cover { height: 104px; }
 .looks .cover .front { fill: var(--back); stroke: var(--back); }
-.looks button[aria-pressed="true"] { outline: 3px solid var(--accent); }
+.looks button[aria-pressed="true"] { outline: 3px solid var(--mark); }

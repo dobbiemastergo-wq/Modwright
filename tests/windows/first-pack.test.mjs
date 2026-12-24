@@ -580,6 +580,27 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByLabel("Height").press("Enter");
     await page.screenshot({ path: join(screenshots, "settings.png") });
 
+    // The window has to follow too, which the page notices as what the system prefers.
+    const shows = (theme) =>
+      page.waitForFunction(
+        (theme) =>
+          document.documentElement.dataset.theme === theme &&
+          matchMedia(`(prefers-color-scheme: ${theme})`).matches,
+        theme,
+      );
+    await shows("dark");
+    await button("Light").click();
+    await button("Blue").click();
+    await shows("light");
+    await page.reload();
+    await shows("light");
+    await button("Settings").click();
+    assert.equal(await button("Blue").getAttribute("aria-pressed"), "true");
+    await page.screenshot({ path: join(screenshots, "light.png"), fullPage: true });
+    await button("Yellow").click();
+    await button("Dark").click();
+    await shows("dark");
+
     await button("Packs").click();
     await button("Open pack").click();
     await button("Pack settings").click();

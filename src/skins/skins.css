@@ -3,7 +3,7 @@
 .skins { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 24vw, 560px); gap: 20px; align-items: start; }
 .skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(150px, 9vw), 1fr)); gap: 14px; }
 .skin-grid .card { align-items: center; padding: 14px 8px 16px; border: 3px solid transparent; }
-.skin-grid .card[aria-pressed="true"] { border-color: var(--accent); }
+.skin-grid .card[aria-pressed="true"] { border-color: var(--mark); }
 .skin-grid .card strong { max-width: 100%; margin-top: 0; white-space: nowrap; }
 .skin-picture { width: max(120px, 7vw); aspect-ratio: 3 / 4; }
 
@@ -34,11 +34,6 @@ input.skin-name:hover, input.skin-name:focus { border-color: var(--line); backgr
 .switch { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--back); }
 .switch button { min-height: 36px; padding: 0 16px; background: none; color: var(--muted); }
 .switch button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
-
-.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
-.swatch { width: 32px; min-height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 10px; }
-.swatch[aria-pressed="true"] { outline: 3px solid var(--text); outline-offset: 1px; }
-input[type="color"]:not([type="radio"]) { width: 44px; height: 32px; padding: 3px; border-radius: 10px; cursor: pointer; }
 
 dialog:has(.new-skin) { width: min(760px, 94vw); }
 .new-skin { grid-template-columns: 240px minmax(0, 1fr); }
@@ -81,7 +76,7 @@ dialog:has(.new-skin) { width: min(760px, 94vw); }
   gap: 4px;
 }
 .figure button { min-height: 0; padding: 0; border-radius: 7px; background: var(--back); border: 2px solid var(--line); }
-.figure button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.figure button[aria-pressed="true"] { background: var(--accent); border-color: var(--mark); }
 .figure .head { grid-area: h; }
 .figure .body { grid-area: b; }
 .figure .rightArm { grid-area: ra; margin: 36px 0 50px; }

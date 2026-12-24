@@ -4,7 +4,7 @@
 
 /* The whole card opens the pack, except for the button on top of it. */
 .pack-card { position: relative; display: grid; }
-.pack-card .pack-more { position: absolute; top: 10px; right: 10px; background: rgb(14 29 32 / 0.72); }
+.pack-card .pack-more { position: absolute; top: 10px; right: 10px; background: color-mix(in srgb, var(--back) 72%, transparent); }
 .pack-more { flex: none; width: 40px; min-height: 40px; padding: 0; }
 .buttons .pack-more { width: 54px; min-height: 54px; }
 .card .has-updates {
@@ -32,7 +32,7 @@
   border: 1px solid var(--line);
   border-radius: 20px;
   background: var(--raised);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+  box-shadow: var(--shadow);
 }
 .pack-menu:popover-open { display: grid; }
 .pack-menu button { justify-content: start; padding: 0 18px 0 12px; border-radius: 14px; }

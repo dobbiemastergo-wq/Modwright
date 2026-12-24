@@ -345,6 +345,8 @@ const pictures = {
       return tab.getByRole("dialog");
     },
   },
+  // The only one that doesn't have the usual look.
+  light: { height: 945, look: { theme: "light", colour: "#7fb9ff" } },
   editor: {
     go: async (tab) => {
       await button(tab, "Skins").click();
@@ -354,8 +356,9 @@ const pictures = {
 };
 
 /** Stands in for the app, in the page. */
-function pretend({ answers, looks, waiting }) {
+function pretend({ answers, looks, waiting, look }) {
   let count = 0;
+  if (look) localStorage.setItem("look", JSON.stringify(look));
   localStorage.setItem("last-pack", "valley");
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
   window.__TAURI_INTERNALS__ = {
@@ -401,7 +404,7 @@ const browser = await chromium.launch(path ? { executablePath: path } : { channe
 let failed = false;
 
 async function take(name) {
-  const { width = 1180, height = 760, go, answers: more } = pictures[name];
+  const { width = 1180, height = 760, go, look, answers: more } = pictures[name];
   const tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
   tab.setDefaultTimeout(8000);
   const complain = (text) => {
@@ -412,7 +415,7 @@ async function take(name) {
   tab.on("console", (message) => {
     if (message.text().startsWith("no answer")) complain(message.text());
   });
-  await tab.addInitScript(pretend, { answers: { ...answers, ...more }, looks, waiting });
+  await tab.addInitScript(pretend, { answers: { ...answers, ...more }, looks, waiting, look });
   await tab.goto("http://localhost:1430");
   const part = await go?.(tab);
   await tab.waitForLoadState("networkidle");
