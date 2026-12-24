@@ -172,8 +172,13 @@ export function PackPage(props: {
             </div>
           </div>
           <div className="buttons">
-            <button className="quiet big" onClick={() => setDeleting(true)}>
-              Delete
+            <button
+              className="quiet big pack-more"
+              aria-label="Delete"
+              title="Delete this pack"
+              onClick={() => setDeleting(true)}
+            >
+              <Glyph name="bin" />
             </button>
             <button className="big" onClick={() => setSharing(true)}>
               <Glyph name="share" />
@@ -216,7 +221,7 @@ export function PackPage(props: {
         onError={props.onError}
       />
 
-      <div className="tabs pack-tabs">
+      <div className="tabs page-tabs">
         <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>
           In this pack ({pack.files.length})
         </button>

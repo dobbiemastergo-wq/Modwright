@@ -125,10 +125,12 @@ export function DataPacks(props: {
                   </span>
                 </div>
                 <button
+                  className="remove"
                   aria-label={`Remove ${dataPack.title}`}
+                  title="Remove"
                   onClick={() => props.onRemove(dataPack)}
                 >
-                  Remove
+                  <Glyph name="bin" />
                 </button>
               </li>
             ))}

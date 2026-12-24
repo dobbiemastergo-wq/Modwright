@@ -218,11 +218,13 @@ export function PackContents(props: Props) {
           onChange={() => flip([file], file.title)}
         />
         <button
+          className="remove"
           aria-label={`Remove ${file.title}`}
+          title="Remove"
           disabled={busy}
           onClick={() => props.onRemove(file)}
         >
-          Remove
+          <Glyph name="bin" />
         </button>
       </li>
     );

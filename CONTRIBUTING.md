@@ -18,6 +18,14 @@ cargo test --workspace
 
 Colours come from [src/styles.css](src/styles.css), never from a page itself, so that everything follows the light theme and the colour someone picked. Fill with `--accent`, and use `--mark` for lines, icons and text in that colour.
 
+Sizes come from there too, so that every page looks like the same app:
+
+- Text is `--small`, `--body`, `--strong`, `--title` or `--large`.
+- Corners are `--round-s` for marks, `--round` for controls, `--round-m` for rows and cards, and `--round-l` for panels and dialogs.
+- Panels, cards and rows have a thin `--edge` around them. Fields and choices have a `--line`.
+- One button on a page is `primary`: what someone most likely came to do. Others are plain, or `quiet` when they are rarely needed.
+- Parts of a page are `page-tabs`. A choice between two or three things sits in one box, as in Settings.
+
 Texts in the app are short and plain, and say what happens instead of how it works.
 
 ## Keep the website and README current

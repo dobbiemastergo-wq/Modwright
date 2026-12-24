@@ -1,6 +1,6 @@
-.filters { display: grid; gap: 14px; margin-bottom: 14px; padding: 18px 20px; border-radius: 22px; background: var(--surface); }
-.filters h3 { margin: 0 0 8px; color: var(--muted); font-size: 14px; font-weight: 600; }
-.filters > .quiet { justify-self: start; min-height: 32px; margin-left: -14px; padding: 0 14px; font-size: 14px; }
+.filters { display: grid; gap: 14px; margin-bottom: 14px; padding: 18px 20px; border: 1px solid var(--edge); border-radius: var(--round-m); background: var(--surface); }
+.filters h3 { margin: 0 0 8px; color: var(--muted); font-size: var(--small); font-weight: 600; }
+.filters > .quiet { justify-self: start; min-height: 32px; margin-left: -14px; padding: 0 14px; font-size: var(--small); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chips button { min-height: 34px; padding: 0 14px; font-size: 14px; font-weight: 500; }
+.chips button { min-height: 34px; padding: 0 14px; font-size: var(--small); font-weight: 500; }
 .chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }

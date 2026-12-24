@@ -4,12 +4,12 @@
   inset: 12px;
   display: grid;
   place-items: center;
-  border: 3px dashed var(--mark);
-  border-radius: 28px;
+  border: 2px dashed var(--mark);
+  border-radius: var(--round-l);
   background: color-mix(in srgb, var(--back) 86%, transparent);
   pointer-events: none;
 }
 .drop-files.on-pack { inset: auto; }
-.drop-files.on-pack p { padding: 12px; font-size: 18px; }
-.drop-files p { display: flex; align-items: center; gap: 14px; padding: 24px; font-size: 24px; font-weight: 600; }
+.drop-files.on-pack p { padding: 12px; font-size: var(--title); }
+.drop-files p { display: flex; align-items: center; gap: 14px; padding: 24px; font-size: var(--large); font-weight: 600; }
 .drop-files .glyph { width: 32px; color: var(--mark); }

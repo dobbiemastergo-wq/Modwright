@@ -541,7 +541,9 @@ impl Api {
             )));
         }
         if let Some(parent) = to.parent() {
-            tokio::fs::create_dir_all(parent).await?;
+            // Not in the background: that would go on after a stop, and make the work
+            // folder again after it was deleted.
+            std::fs::create_dir_all(parent)?;
         }
         if self.copy_local(file, to).await {
             return Ok(());
@@ -666,6 +668,47 @@ mod tests {
         assert_eq!(pick("26.1").as_deref(), Some("26.1.0.19-beta"));
         assert_eq!(pick("26.1.2").as_deref(), Some("26.1.2.5-beta"));
         assert_eq!(pick("1.12.2"), None);
+    }
+
+    /// The disk may still be busy with something else when the player cancels, and
+    /// then a folder that is made later would stay in the packs folder.
+    #[test]
+    fn a_stopped_download_makes_no_folder_afterwards() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .max_blocking_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let dir = tempfile::TempDir::new().unwrap();
+        let work = dir.path().join("work");
+        let file: PackFile = serde_json::from_value(serde_json::json!({
+            "path": "mods/a.jar",
+            "url": "https://cdn.modrinth.com/a.jar",
+            "sha1": "",
+            "sha512": "",
+            "automatic": false,
+            "size": 1,
+            "title": "A",
+        }))
+        .unwrap();
+        runtime.block_on(async {
+            let api = Api::new(Endpoints::default()).unwrap();
+            let (free, busy) = std::sync::mpsc::channel::<()>();
+            tokio::task::spawn_blocking(move || busy.recv());
+            let to = work.join("mods/a.jar");
+            let download = api.download(&file, &to);
+            assert!(
+                tokio::time::timeout(Duration::from_millis(20), download)
+                    .await
+                    .is_err()
+            );
+            let _ = std::fs::remove_dir_all(&work);
+            free.send(()).unwrap();
+            // Runs after everything that was still waiting for the disk.
+            tokio::task::spawn_blocking(|| ()).await.unwrap();
+        });
+        assert!(!work.exists());
     }
 
     #[test]
