@@ -149,6 +149,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.screenshot({ path: join(screenshots, "pack.png") });
   });
 
+  assert.ok(id, "Every other step needs that pack");
+
   await t.test("remove a mod in the search results, and add it again", async () => {
     const before = modsIn(id);
     await button("Remove Mod Menu").click();

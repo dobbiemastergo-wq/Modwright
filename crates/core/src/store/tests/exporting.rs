@@ -218,6 +218,11 @@ async fn still_offers_a_loader_whose_server_is_down() {
         w.api.available_loaders("1.21.1").await,
         [Loader::Fabric, Loader::NeoForge]
     );
+    // It was never made for these.
+    for minecraft in ["1.12.2", "1.20"] {
+        let found = w.api.available_loaders(minecraft).await;
+        assert!(!found.contains(&Loader::NeoForge), "{minecraft}");
+    }
 }
 
 #[tokio::test]
