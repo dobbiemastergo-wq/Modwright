@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Notice } from "../App";
 import type { Pack } from "../api";
 import { isOn, type Kind } from "../contentApi";
@@ -6,7 +6,8 @@ import { Glyph } from "../icons";
 import { Icon } from "../ui";
 import { useAddContent } from "../useAddContent";
 import * as api from "./api";
-import { arrange, card, isDrawn, missingFrom, neededFor, optionalFor } from "./layout";
+import { fold, type Group } from "./fold";
+import { arrange, bringsAlong, card, isDrawn, missingFrom, neededFor, optionalFor } from "./layout";
 
 interface Props {
   pack: Pack;
@@ -89,9 +90,8 @@ export function Dependencies(props: Props) {
 
 function Map(props: Props & { map: api.DependencyMap }) {
   const { map, pack } = props;
-  const { places, lines, width, height } = useMemo(() => arrange(map), [map]);
   const needed = useMemo(() => neededFor(map), [map]);
-  const [lit, setLit] = useState<string | null>(null);
+  const [pointed, setLit] = useState<string | null>(null);
   const start = map.projects[0].id;
   const optional = useMemo(() => optionalFor(map), [map]);
   const fileOf = (id: string) => pack.files.find((f) => f.project_id === id);
@@ -99,6 +99,17 @@ function Map(props: Props & { map: api.DependencyMap }) {
     const file = fileOf(id);
     return file !== undefined && isOn(file);
   });
+  const missingIds = [...missing.keys()].join(" ");
+  const { groups, places, lines, width, height } = useMemo(() => {
+    const kept = missingIds.split(" ");
+    const { map: smaller, groups } = fold(map, (id) => kept.includes(id));
+    return { groups, ...arrange(smaller) };
+  }, [map, missingIds]);
+  // One that is only in the list below has nothing to light up on the map.
+  const lit = pointed && places.has(pointed) ? pointed : null;
+  const [open, setOpen] = useState<string | null>(null);
+  const opened = groups.find((g) => g.id === open);
+  const { scroll, zoom } = useZoom(width);
   const titleOf = (id?: string) => map.projects.find((p) => p.id === id)?.title;
   // What an optional one needs is only added together with that one.
   const comesAlong = (l: api.Link) => l.kind === "required" && needed.has(l.from);
@@ -110,7 +121,7 @@ function Map(props: Props & { map: api.DependencyMap }) {
   const near = new Set(lines.filter(touches).flatMap((l) => [l.from, l.to]));
 
   const isChoice = (p: api.Related) =>
-    lines.some((l) => l.from === start && l.to === p.id && l.kind === "optional");
+    map.links.some((l) => l.from === start && l.to === p.id && l.kind === "optional");
 
   function state(p: api.Related): [string, keyof typeof glyphs | null] {
     const file = fileOf(p.id);
@@ -122,66 +133,144 @@ function Map(props: Props & { map: api.DependencyMap }) {
     if (owner) return ["Missing", "bad"];
     if (needed.has(p.id)) return ["Comes along", null];
     if (isChoice(p)) return ["Optional", null];
-    const holder = map.links.find((l) => l.to === p.id && l.kind === "embedded");
+    const holder = map.links.findLast((l) => l.to === p.id && l.kind === "embedded");
     if (holder) return [`Inside ${titleOf(holder.from)}`, null];
     return [`Comes with ${titleOf(optional.get(p.id))}`, null];
   }
 
-  return (
-    <div className="map-scroll">
-      <div className={`map ${lit ? "lit" : ""}`} style={{ width, height: height + 14 }}>
-        <svg width={width} height={height + 14} aria-hidden>
-          {lines.map((l) => (
-            <path
-              key={`${l.from} ${l.to} ${l.kind}`}
-              className={`${look(l)} ${touches(l) ? "near" : ""}`}
-              d={l.path}
-            />
+  function mod(p: api.Related, note?: string) {
+    const [text, mark] = state(p);
+    const owner = missing.get(p.id);
+    const isWanted = owner !== undefined || isChoice(p);
+    const canAdd = !fileOf(p.id) && p.available && p.kind && isWanted;
+    return (
+      <>
+        <button
+          className="map-card"
+          disabled={p.id === start || !p.has_page}
+          title={owner ? `${titleOf(owner)} needs ${p.title}` : `${p.title}: ${note ?? text}`}
+          onFocus={() => setLit(p.id)}
+          onBlur={() => setLit(null)}
+          onClick={() => props.onOpen(p)}
+        >
+          <Icon url={p.icon_url} title={p.title} />
+          <span>
+            <strong>{p.title}</strong>
+            <small className={mark ?? ""}>
+              {mark && <Glyph name={glyphs[mark]} />}
+              <span>{note ?? text}</span>
+            </small>
+          </span>
+        </button>
+        {canAdd && <Add {...props} related={p} kind={p.kind!} />}
+      </>
+    );
+  }
+
+  function group(g: Group) {
+    const pictures = g.members.filter((p) => p.icon_url).slice(0, 4);
+    return (
+      <button
+        className="map-card"
+        aria-expanded={g === opened}
+        onFocus={() => setLit(g.id)}
+        onBlur={() => setLit(null)}
+        onClick={() => setOpen(g === opened ? null : g.id)}
+      >
+        <span className="icon pile">
+          {(pictures.length ? pictures : g.members.slice(0, 4)).map((p) => (
+            <Icon key={p.id} url={p.icon_url} title={p.title} />
           ))}
-        </svg>
-        <ul>
-          {map.projects.map((p) => {
-            const place = places.get(p.id);
-            if (!place) return null;
-            const [text, mark] = state(p);
-            const owner = missing.get(p.id);
-            const isWanted = owner !== undefined || isChoice(p);
-            const canAdd = !fileOf(p.id) && p.available && p.kind && isWanted;
-            return (
-              <li
-                key={p.id}
-                className={`${p.id === start ? "start" : ""} ${near.has(p.id) ? "near" : ""}`}
-                style={{ left: place.x, top: place.y, width: card.width, height: card.height }}
-                onPointerEnter={() => setLit(p.id)}
-                onPointerLeave={() => setLit(null)}
-              >
-                <button
-                  className="map-card"
-                  disabled={p.id === start || !p.has_page}
-                  title={owner ? `${titleOf(owner)} needs ${p.title}` : `${p.title}: ${text}`}
-                  onFocus={() => setLit(p.id)}
-                  onBlur={() => setLit(null)}
-                  onClick={() => props.onOpen(p)}
+        </span>
+        <span>
+          <strong>{groupTitle(g)}</strong>
+          <small>
+            <span>{g === opened ? "Shown below" : "Show them"}</span>
+          </small>
+        </span>
+      </button>
+    );
+  }
+
+  /** What an optional one brings along isn't on the map when it is in a group. */
+  function noteFor(p: api.Related) {
+    if (state(p)[0] !== "Optional") return undefined;
+    const brings = bringsAlong(map, p.id).filter((id) => !needed.has(id) && !fileOf(id));
+    if (brings.length === 0) return undefined;
+    return `Brings ${brings.length === 1 ? titleOf(brings[0]) : `${brings.length} more`}`;
+  }
+
+  const cards: [string, ReactNode][] = [
+    ...map.projects.map((p): [string, ReactNode] => [p.id, places.has(p.id) && mod(p)]),
+    ...groups.map((g): [string, ReactNode] => [g.id, group(g)]),
+  ];
+  return (
+    <>
+      <div className="map-scroll" ref={scroll}>
+        <div className={`map ${lit ? "lit" : ""}`} style={{ width, height: height + 14, zoom }}>
+          <svg width={width} height={height + 14} aria-hidden>
+            {lines.map((l) => (
+              <path
+                key={`${l.from} ${l.to} ${l.kind}`}
+                className={`${look(l)} ${touches(l) ? "near" : ""}`}
+                d={l.path}
+              />
+            ))}
+          </svg>
+          <ul>
+            {cards.map(([id, content]) => {
+              const place = places.get(id);
+              if (!place) return null;
+              return (
+                <li
+                  key={id}
+                  className={`${id === start ? "start" : ""} ${near.has(id) ? "near" : ""}`}
+                  style={{ left: place.x, top: place.y, width: card.width, height: card.height }}
+                  onPointerEnter={() => setLit(id)}
+                  onPointerLeave={() => setLit(null)}
                 >
-                  <Icon url={p.icon_url} title={p.title} />
-                  <span>
-                    <strong>{p.title}</strong>
-                    <small className={mark ?? ""}>
-                      {mark && <Glyph name={glyphs[mark]} />}
-                      <span>{text}</span>
-                    </small>
-                  </span>
-                </button>
-                {canAdd && (
-                  <Add {...props} related={p} kind={p.kind!} />
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  {content}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </div>
-    </div>
+      {opened && (
+        <section className="map-group" key={opened.id} ref={showIt}>
+          <h3>{groupTitle(opened)}</h3>
+          <ul>
+            {[...opened.members]
+              .sort((a, b) => Number(b.available) - Number(a.available))
+              .map((p) => (
+                <li key={p.id} style={{ height: card.height }}>
+                  {mod(p, noteFor(p))}
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
+}
+
+const showIt = (part: HTMLElement | null) => part?.scrollIntoView({ block: "nearest" });
+
+function groupTitle({ kind, members }: Group) {
+  if (kind === "optional") return `${members.length} optional mods`;
+  return kind === "embedded" ? `${members.length} mods inside` : `${members.length} needed mods`;
+}
+
+/** Makes a map that is too wide somewhat smaller, as long as it can still be read. */
+function useZoom(width: number) {
+  const scroll = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(Infinity);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setRoom(entry.contentRect.width));
+    observer.observe(scroll.current!);
+    return () => observer.disconnect();
+  }, []);
+  return { scroll, zoom: Math.min(1, Math.max(0.8, room / width)) };
 }
 
 const glyphs = { good: "check", bad: "warning" } as const;

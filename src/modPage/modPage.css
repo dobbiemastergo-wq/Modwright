@@ -121,6 +121,12 @@ dialog:has(.large-picture) { width: min(1100px, 94vw); }
 /* Two lines at most, because the cards are all as high. */
 .map-card strong { display: -webkit-box; overflow: hidden; font-weight: 600; font-size: var(--body); line-height: 1.2; white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .map-add { position: absolute; top: 13px; right: 10px; width: 36px; min-height: 36px; padding: 0; background: var(--accent); color: var(--on-accent); }
+.map-card .pile { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; background: none; }
+.map-card .pile .icon { width: 100%; height: 100%; min-width: 0; border-radius: var(--round-s); font-size: 11px; }
+.map-group { scroll-margin: 90px 0 20px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--edge); }
+.map-group ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 12px; margin-top: 14px; list-style: none; }
+.map-group li { position: relative; }
+.map-group li:has(.map-add) .map-card { padding-right: 50px; }
 .others { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; }
 .others button { min-height: 50px; padding: 0 18px 0 8px; border-radius: var(--round); }
 .others .icon { width: 34px; height: 34px; border-radius: var(--round); font-size: var(--body); }

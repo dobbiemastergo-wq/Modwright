@@ -52,7 +52,7 @@ Before a pack changes, Packyard checks what every new version needs and what it 
 
 <img src="docs/img/needs.webp" width="820" alt="A map that starts at BetterEnd. It needs BCLib, which needs World Weaver, which needs Fabric API and has WunderLib inside it. Mod Menu and EMI are optional.">
 
-Every mod has a map of the mods it needs, and of what those need. Packyard adds what is needed, and leaves the optional ones to you. The map also shows which mods are already inside another one, so you don't have to look for them.
+Every mod has a map of the mods it needs, and of what those need. Packyard adds what is needed, and leaves the optional ones to you. The map also shows which mods are already inside another one, so you don't have to look for them. On a large map, long groups are one card that you can open.
 
 ## Large packs, kept tidy
 
