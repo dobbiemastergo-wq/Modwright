@@ -40,6 +40,9 @@ pub async fn replace_file(
         return Ok(None);
     };
     let store = app.store.lock().await.claim(&id)?;
-    let work = store.replace_file(&app.api, &id, &path, &local(file)?);
-    work.await.map(Some)
+    let file = local(file)?;
+    store
+        .replace_file(&app.api, &id, &path, &file)
+        .await
+        .map(Some)
 }
