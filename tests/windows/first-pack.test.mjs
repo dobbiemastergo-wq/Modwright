@@ -1899,6 +1899,19 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Add to pack").click();
     await page.locator(".mod-in-pack").waitFor();
     await page.locator(".mod-page .back").click();
+
+    // It works together with dozens of mods, which are one card until it is opened.
+    const wide = "Every Compat (Wood Good)";
+    await page.getByRole("searchbox").fill(wide);
+    await button(`About ${wide}`).first().click();
+    await button("Dependencies").click();
+    const group = page.locator(".map").getByRole("button", { name: /\d+ optional mods/ });
+    await group.click();
+    await page.locator(".map-group .map-add").first().waitFor();
+    await page.screenshot({ path: join(screenshots, "dependencies-wide.png") });
+    await group.click();
+    await page.locator(".map-group").waitFor({ state: "detached" });
+    await page.locator(".mod-page .back").click();
     await button("Delete").click();
     await button("Delete pack").click();
     await button("New pack").waitFor();
