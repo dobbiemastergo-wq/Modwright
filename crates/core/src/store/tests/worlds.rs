@@ -10,18 +10,18 @@ use crate::{
     nbt::tests::{named, text},
 };
 
-fn gz(data: &[u8]) -> Vec<u8> {
+pub(super) fn gz(data: &[u8]) -> Vec<u8> {
     let mut zip = GzEncoder::new(Vec::new(), Compression::fast());
     zip.write_all(data).unwrap();
     zip.finish().unwrap()
 }
 
-fn compound(name: &str, parts: &[Vec<u8>]) -> Vec<u8> {
+pub(super) fn compound(name: &str, parts: &[Vec<u8>]) -> Vec<u8> {
     named(10, name, &[&parts.concat()[..], &[0]].concat())
 }
 
 /// A file with everything in one part, as the game writes them.
-fn file(part: &str, inside: &[Vec<u8>]) -> Vec<u8> {
+pub(super) fn file(part: &str, inside: &[Vec<u8>]) -> Vec<u8> {
     gz(&compound("", &[compound(part, inside)]))
 }
 

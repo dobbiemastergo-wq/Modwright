@@ -198,12 +198,13 @@ const done = (count) => Array.from({ length: count }, (_, i) => advancement(`Don
 const details = {
   seed: "4815162342108",
   difficulty: "Normal",
+  hardcore: false,
   cheats: false,
   rules: [
-    { name: "Advance time of day", value: "true" },
-    { name: "Keep inventory after death", value: "true" },
-    { name: "Mob griefing", value: "false" },
-    { name: "Random tick speed rate", value: "3" },
+    { id: "doDaylightCycle", name: "Advance time of day", value: "true" },
+    { id: "keepInventory", name: "Keep inventory after death", value: "true" },
+    { id: "mobGriefing", name: "Allow destructive mob actions", value: "false" },
+    { id: "randomTickSpeed", name: "Random tick speed rate", value: "3" },
   ],
   advancements: [
     {
@@ -291,6 +292,7 @@ const answers = {
     already_broken: [],
     unchecked: [],
   },
+  stop_download: null,
   mod_settings: modSettings,
   list_skins: { skins, unreadable: [] },
   favourites: ["sodium", "jade", "appleskin", "mouse-tweaks", "betterend"].map(item),
@@ -320,6 +322,13 @@ const servers = await Promise.all([
   server("friends", "Friends SMP", "winter", 2),
   server("trains", "Tom's railway", "trains", 26),
 ]);
+
+const online = {
+  "friends.example": { players: 3, max_players: 20, names: ["Lena_builds", "Pim", "TrainTom"], version: "Paper 1.21.1", ping: 24, icon: null },
+  "trains.example": { players: 0, max_players: 10, names: [], version: "Fabric 1.21.1", ping: 31, icon: null },
+  "sky.example": { players: 1284, max_players: 5000, names: [], version: "Velocity 1.8-26.1", ping: 48, icon: null },
+};
+const packServers = [...servers, await server("sky", "Sky islands", "valley", 90)];
 
 const cosy = ["supplementaries", "farmers-delight", "terralith", "waystones", "jade", "appleskin", "sodium", "iris", "mouse-tweaks", "create", "jei"];
 const hit = (slug) => ({ ...projects.get(slug), project_id: projects.get(slug).id, author: "" });
@@ -428,6 +437,38 @@ const pictures = {
       recent_worlds: [recent(worlds[0], "valley"), recent(world("The long line", 49), "trains")],
     },
     go: (tab) => tab.getByRole("region", { name: "Jump back in" }),
+  },
+  online: {
+    width: 900,
+    height: 1200,
+    answers: { list_servers: packServers, server_status: online },
+    go: async (tab) => {
+      await button(tab, "Open pack").click();
+      await tab.getByRole("button", { name: "Servers", exact: true }).click();
+      await tab.getByText("1,284 of 5,000 online").waitFor();
+      return tab.locator(".servers");
+    },
+  },
+  smaller: {
+    width: 760,
+    height: 900,
+    answers: {
+      world_land: {
+        chunks: 21000,
+        choices: [
+          { seconds: 15, chunks: 5100, bytes: 58 * 1024 * 1024 },
+          { seconds: 60, chunks: 9800, bytes: 112 * 1024 * 1024 },
+          { seconds: 300, chunks: 13900, bytes: 151 * 1024 * 1024 },
+        ],
+      },
+    },
+    go: async (tab) => {
+      await openWorlds(tab);
+      await button(tab, "More for Riverside").click();
+      await button(tab, "Make smaller").click();
+      await tab.getByText("1 minute").waitFor();
+      return tab.getByRole("dialog");
+    },
   },
   world: {
     width: 900,
@@ -558,6 +599,7 @@ function pretend({ answers, looks, waiting, worldLooks, look }) {
         const hits = answers.search_by_kind[args.kind] ?? [];
         return { hits, offset: 0, total_hits: hits.length };
       }
+      if (command === "server_status") return answers.server_status[args.address];
       if (!(command in answers)) console.error(`no answer for ${command}`);
       return answers[command] ?? null;
     },
@@ -606,7 +648,7 @@ async function take(name) {
   await tab.waitForTimeout(1000); // for the 3D player and the fonts
   // A part of a page gets the room around it that it has in the app.
   const png = await (part ?? tab).screenshot({
-    style: `.update-section, .mod-settings, .contents, [aria-label="Jump back in"] { padding: 28px; }
+    style: `.update-section, .mod-settings, .contents, .servers, [aria-label="Jump back in"] { padding: 28px; }
       [aria-label="Jump back in"] .heading { margin-top: 0; }
       .update-section, .mod-panel, .crash, dialog { border-radius: 0 !important; }
       .crash { border: 0 !important; }`,

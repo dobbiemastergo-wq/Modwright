@@ -9,5 +9,7 @@
   background: color-mix(in srgb, var(--back) 86%, transparent);
   pointer-events: none;
 }
+.drop-files.on-pack { inset: auto; }
+.drop-files.on-pack p { padding: 12px; font-size: 18px; }
 .drop-files p { display: flex; align-items: center; gap: 14px; padding: 24px; font-size: 24px; font-weight: 600; }
 .drop-files .glyph { width: 32px; color: var(--mark); }

@@ -2,7 +2,7 @@
 //! its logs say which ones were joined and when.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs::{self, File},
     io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
@@ -13,14 +13,20 @@ use flate2::read::MultiGzDecoder;
 use serde::Serialize;
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 
-use super::{Store, settings::write};
+use super::{
+    Store,
+    settings::{read, write},
+};
 use crate::{
-    Address, Result,
-    nbt::{Nbt, list_items, write_list},
+    Address, Error, Result,
+    nbt::{self, Nbt, Raw, list_items, write_list},
 };
 
 /// The game's list of servers.
 pub(super) const LIST: &str = "servers.dat";
+/// When servers were removed that only the logs still know, by their address.
+const FORGOTTEN: &str = "forgotten-servers.json";
+const MAX_NAME: usize = 100;
 const MAX_LIST_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_LOG_BYTES: u64 = 16 * 1024 * 1024;
 /// Older logs than this many are left alone, so that this stays quick.
@@ -63,7 +69,11 @@ impl Store {
         }
         // Worlds that friends opened to the local network get a new address
         // every time, so there is no going back to those.
-        let others = played.into_iter().filter(|(a, _)| !a.is_local());
+        let forgotten = self.forgotten(id)?;
+        let others = played.into_iter().filter(|(address, time)| {
+            let removed = forgotten.get(&address.to_string());
+            !address.is_local() && removed.is_none_or(|removed| time > removed)
+        });
         all.extend(others.map(|(address, time)| Server {
             name: address.to_string(),
             address: address.to_string(),
@@ -72,6 +82,96 @@ impl Store {
         }));
         all.sort_by_key(|s| std::cmp::Reverse(s.last_played));
         Ok(all)
+    }
+
+    /// Adds a server to the game's list, or changes the one with the address `old`.
+    pub fn save_server(
+        &self,
+        id: &str,
+        old: Option<&str>,
+        name: &str,
+        address: &str,
+    ) -> Result<()> {
+        self.ready(id)?;
+        let new: Address = address.parse()?;
+        let name: String = name.trim().chars().take(MAX_NAME).collect();
+        let name = if name.is_empty() {
+            new.to_string()
+        } else {
+            name
+        };
+        let old: Option<Address> = old.map(str::parse).transpose()?;
+        let file = self.game_folder(id)?.join(LIST);
+        let bytes = list_bytes(&file);
+        let all = entries(&file, &bytes)?;
+        // One that was joined without adding it is in the list too, but hidden.
+        let twice = |(entry, _): &(Nbt, &[u8])| {
+            address_of(entry).as_ref() == Some(&new) && !entry.is_true("hidden")
+        };
+        if old.as_ref() != Some(&new) && all.iter().any(twice) {
+            return Err(Error::msg("That server is already in this pack"));
+        }
+
+        let is = |entry: &Nbt, wanted: &Address| address_of(entry).as_ref() == Some(wanted);
+        let place = old
+            .as_ref()
+            .and_then(|old| all.iter().position(|(e, _)| is(e, old)));
+        let place = place.or_else(|| all.iter().position(|(e, _)| is(e, &new)));
+        let mut list: Vec<Vec<u8>> = all.iter().map(|(_, data)| data.to_vec()).collect();
+        let place = place.unwrap_or_else(|| {
+            // Nothing but the end of the entry.
+            list.push(vec![0]);
+            list.len() - 1
+        });
+        let now = all.get(place).map(|(entry, _)| entry);
+        let mut set = |tag: &str, to: Option<Raw>| -> Result<()> {
+            list[place] =
+                nbt::put_inside(&list[place], &[tag], to.as_ref()).ok_or_else(unreadable)?;
+            Ok(())
+        };
+        // A name with colours keeps them, unless it changes.
+        if now.and_then(|n| n.text("name")).map(plain) != Some(name.clone()) {
+            set("name", Some(Raw::text(&name)))?;
+        }
+        if now.and_then(address_of).as_ref() != Some(&new) {
+            set("ip", Some(Raw::text(&new.to_string())))?;
+            set("icon", None)?;
+        }
+        set("hidden", None)?;
+        write(&file, &whole_list(&list))?;
+        match old.filter(|old| *old != new) {
+            Some(old) => self.forget(id, &old),
+            None => Ok(()),
+        }
+    }
+
+    /// Takes a server out of the game's list, and out of what Packyard shows. It
+    /// comes back when someone plays on it again.
+    pub fn remove_server(&self, id: &str, address: &str) -> Result<()> {
+        self.ready(id)?;
+        let address: Address = address.parse()?;
+        let file = self.game_folder(id)?.join(LIST);
+        let bytes = list_bytes(&file);
+        let mut all = entries(&file, &bytes)?;
+        let before = all.len();
+        all.retain(|(entry, _)| address_of(entry).as_ref() != Some(&address));
+        if all.len() != before {
+            let list: Vec<&[u8]> = all.into_iter().map(|(_, data)| data).collect();
+            write(&file, &whole_list(&list))?;
+        }
+        self.forget(id, &address)
+    }
+
+    fn forgotten(&self, id: &str) -> Result<BTreeMap<String, i64>> {
+        Ok(read(&self.folder(id)?.join(FORGOTTEN))?.unwrap_or_default())
+    }
+
+    fn forget(&self, id: &str, address: &Address) -> Result<()> {
+        let mut all = self.forgotten(id)?;
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        all.insert(address.to_string(), now);
+        let text = serde_json::to_vec_pretty(&all)?;
+        write(&self.folder(id)?.join(FORGOTTEN), &text)
     }
 
     /// The servers that were played on last, in any pack.
@@ -117,7 +217,28 @@ pub(super) fn add_servers(from: &Path, to: &Path) -> Result<()> {
         return Ok(());
     }
     let all: Vec<&[u8]> = all.into_iter().map(|(_, data)| data).collect();
-    write(to, &write_list("servers", &all))
+    write(to, &whole_list(&all))
+}
+
+fn whole_list(all: &[impl AsRef<[u8]>]) -> Vec<u8> {
+    let all: Vec<&[u8]> = all.iter().map(AsRef::as_ref).collect();
+    write_list("servers", &all)
+}
+
+/// Everything in the list, to change it. A list that can't be read stays as it is.
+fn entries<'a>(file: &Path, bytes: &'a [u8]) -> Result<Vec<(Nbt, &'a [u8])>> {
+    if !file.exists() {
+        return Ok(Vec::new());
+    }
+    list_items(bytes, "servers").ok_or_else(unreadable)
+}
+
+fn unreadable() -> Error {
+    Error::msg("The game's list of servers can't be read, so it wasn't changed")
+}
+
+fn address_of(entry: &Nbt) -> Option<Address> {
+    entry.text("ip")?.parse().ok()
 }
 
 /// Empty when there is no list or it can't be read.
@@ -137,7 +258,7 @@ fn listed(file: &Path) -> Vec<(Address, Server)> {
 }
 
 fn server(entry: &Nbt) -> Option<(Address, Server)> {
-    let address: Address = entry.text("ip")?.parse().ok()?;
+    let address = address_of(entry)?;
     let name = plain(entry.text("name").unwrap_or_default());
     // Servers that were joined without adding them all get the same name.
     let unnamed = name.is_empty() || entry.is_true("hidden");
@@ -153,7 +274,7 @@ fn server(entry: &Nbt) -> Option<(Address, Server)> {
 }
 
 /// Leaves out colour codes, such as `§a`.
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     let mut parts = name.split('§');
     let first = parts.next().unwrap_or_default().to_owned();
     let text = parts.fold(first, |text, part| {
