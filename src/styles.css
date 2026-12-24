@@ -72,7 +72,8 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .bar {
   position: sticky;
   top: 0;
-  z-index: 1;
+  /* Above everything in a page, which uses small numbers. Messages go above this. */
+  z-index: 10;
   display: flex;
   align-items: center;
   gap: 24px;
@@ -241,7 +242,7 @@ dialog .error { color: var(--danger); }
 
 .notice {
   position: fixed;
-  z-index: 2;
+  z-index: 11;
   bottom: 22px;
   left: 50%;
   translate: -50%;

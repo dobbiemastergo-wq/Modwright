@@ -53,6 +53,8 @@ pub struct Problem {
     /// The game won't start.
     pub fatal: bool,
     pub text: String,
+    /// Key of the file whose rule it is.
+    pub by: String,
     /// Keys of the files that could be the cause.
     pub involved: BTreeSet<String>,
 }
@@ -252,6 +254,7 @@ impl Setup<'_> {
             },
             fatal: rule.kind != RuleKind::Discourages,
             text,
+            by: file.key.clone(),
             involved: involved.chain([file.key.clone()]).collect(),
         })
     }
@@ -276,6 +279,7 @@ impl Setup<'_> {
                 },
                 fatal: true,
                 text: format!("{} says it doesn't work with {}.", file.title, other.title),
+                by: file.key.clone(),
                 involved: BTreeSet::from([file.key.clone(), other.key.clone()]),
             })
             .collect()

@@ -367,7 +367,12 @@ async fn goes_back_when_the_newest_needs_something_that_is_gone() {
         } else {
             json!([])
         };
-        let body = fabric("a", &format!("{n}.0"), json!({}));
+        let rules = if n == 3 {
+            needs_mod("gone", "*")
+        } else {
+            json!({})
+        };
+        let body = fabric("a", &format!("{n}.0"), rules);
         s.sell("a", n, body, deps).await;
         if n == 1 {
             s.w.get("/project/gone/version", json!([])).await;
@@ -380,7 +385,7 @@ async fn goes_back_when_the_newest_needs_something_that_is_gone() {
     let report = s.check(&pack).await;
     assert_eq!(versions(&report), [("A", "2.0", Risk::Safe)]);
     let newer = report.updates[0].newer.as_ref().unwrap();
-    assert!(newer.reason.contains("no version for Fabric 1.21.1"));
+    assert!(newer.reason.contains("A needs gone"));
 }
 
 #[tokio::test]
@@ -405,6 +410,174 @@ async fn says_so_when_older_versions_do_not_work_either() {
             "The 6 versions before it don't work either.",
         ]
     );
+}
+
+/// Like Sodium, Iris and their addons, which only accept each other's newest
+/// versions, and Voxy, which doesn't accept the newest Iris.
+#[tokio::test]
+async fn names_the_mod_that_holds_back_the_others() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let rules = |needs: Value, breaks: Value| json!({ "depends": needs, "breaks": breaks });
+    let old = [
+        ("a", rules(json!({}), json!({}))),
+        ("b", rules(json!({ "a": "1.x" }), json!({}))),
+        ("c", rules(json!({ "a": "=1.0" }), json!({}))),
+        ("d", rules(json!({ "a": "<3" }), json!({ "b": ">=2" }))),
+    ];
+    for (id, rules) in old {
+        s.sell(id, 1, fabric(id, "1.0", rules), json!([])).await;
+    }
+    let pack = s.pack_with(&["a", "b", "c", "d"]).await;
+    let new = [
+        ("a", rules(json!({}), json!({ "b": "<2", "c": "<2" }))),
+        ("b", rules(json!({ "a": ">=2" }), json!({}))),
+        ("c", rules(json!({ "a": "=2.0" }), json!({}))),
+        ("d", rules(json!({ "a": "2.x" }), json!({ "b": ">=2" }))),
+    ];
+    for (id, rules) in new {
+        s.sell(id, 2, fabric(id, "2.0", rules), json!([])).await;
+    }
+    s.open().await;
+
+    let report = s.check(&pack).await;
+    assert_eq!(risks(&report), []);
+    let [held] = &report.held_back[..] else {
+        panic!("{:?}", report.held_back);
+    };
+    assert_eq!(held.by, ["D"]);
+    assert_eq!(
+        held.reasons,
+        ["D doesn't work with B 2 or newer. This pack would have 2.0."]
+    );
+    let titles: Vec<&str> = held.updates.iter().map(|u| u.title.as_str()).collect();
+    assert_eq!(titles, ["A", "B", "C"]);
+    assert!(held.can_switch_off);
+
+    let applied = s.w.store.apply_held_back(&pack.id, 0).unwrap();
+    let now = ["a-2.jar", "b-2.jar", "c-2.jar", "d-1.jar.disabled"];
+    assert_eq!(s.mods(&pack), now);
+    let paths: Vec<&str> = applied.pack.files.iter().map(|f| &*f.path).collect();
+    assert_eq!(paths, now.map(|name| format!("mods/{name}")));
+    s.w.store
+        .restore(&pack.id, &applied.backup.id, false)
+        .unwrap();
+    assert_eq!(s.mods(&pack), ["a-1.jar", "b-1.jar", "c-1.jar", "d-1.jar"]);
+}
+
+#[tokio::test]
+async fn updates_mods_that_all_have_to_move_together() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let ids = ["a", "b", "c", "d"];
+    let body = |id: &str, n: u32| {
+        // Each needs all others to have the same version.
+        let others = ids.iter().filter(|other| **other != id);
+        let needs: Value = others
+            .map(|o| (o.to_string(), json!(format!("={n}.0"))))
+            .collect();
+        fabric(id, &format!("{n}.0"), json!({ "depends": needs }))
+    };
+    for id in ids {
+        s.sell(id, 1, body(id, 1), json!([])).await;
+    }
+    let pack = s.pack_with(&ids).await;
+    for id in ids {
+        s.sell(id, 2, body(id, 2), json!([])).await;
+    }
+    s.open().await;
+    let report = s.check(&pack).await;
+    assert_eq!(
+        risks(&report),
+        ["A", "B", "C", "D"].map(|t| (t, Risk::Safe))
+    );
+}
+
+#[tokio::test]
+async fn believes_the_file_about_what_it_needs() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    let pack = s.pack_with(&["a"]).await;
+    // Only its version for another mod loader needs this.
+    let deps = json!([needs("gone")]);
+    s.sell("a", 2, fabric("a", "2.0", json!({})), deps).await;
+    s.w.get("/project/gone/version", json!([])).await;
+    s.open().await;
+    let report = s.check(&pack).await;
+    assert_eq!(versions(&report), [("A", "2.0", Risk::Safe)]);
+}
+
+/// Everything goes together here except for Voxy.
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_updates_mods_that_depend_on_each_other() {
+    let w = World::new().await;
+    let loaders = json!([{ "loader": { "version": "0.20.5", "stable": true } }]);
+    w.get("/versions/loader/26.3", loaders).await;
+    let endpoints = Endpoints {
+        fabric: w.server.uri(),
+        allow_http: true,
+        ..Endpoints::default()
+    };
+    let (api, store) = (Api::new(endpoints).unwrap(), &w.store);
+    let mut pack = store
+        .create(&api, "Old", "26.3", Loader::Fabric)
+        .await
+        .unwrap();
+    let folder = store.folder(&pack.id).unwrap();
+    for (title, id) in [
+        ("Sodium", "bAZQdGpg"),
+        ("Iris", "vTN4NRGW"),
+        ("Voxy", "iIrM8ZKQ"),
+        ("Reese's Sodium Options", "EfchygKx"),
+        ("Sodium Extra", "fs5l9Q1U"),
+        ("More Culling", "5jIORlSK"),
+        ("Better Block Entities", "9VvhfLcA"),
+        ("Zoomify", "bvz5KJLQ"),
+    ] {
+        let url = format!("https://api.modrinth.com/v2/version/{id}");
+        let client = reqwest::Client::builder().user_agent("Packyard tests");
+        let version = client.build().unwrap().get(url).send().await.unwrap();
+        let version = version.json().await.unwrap();
+        pack.files.push(live_file(title, &version));
+    }
+    download_all(&api, &pack.files, &folder.join("files"), &quiet)
+        .await
+        .unwrap();
+    write_pack(&folder, &pack).unwrap();
+    for needed in [
+        "fabric-api",
+        "cloth-config",
+        "yacl",
+        "fabric-language-kotlin",
+    ] {
+        let project = api.projects(&[needed.to_owned()]).await.unwrap();
+        let project = project.keys().next().unwrap();
+        let add = store.add(&api, &pack.id, Kind::Mod, project, false, &quiet);
+        add.await.unwrap();
+    }
+
+    let started = std::time::Instant::now();
+    let report = store.check_updates(&api, &pack.id, &quiet).await.unwrap();
+    println!("{:?}", started.elapsed());
+    for u in &report.updates {
+        println!("  {} {:?} -> {}: {:?}", u.title, u.from, u.to, u.risk);
+        println!("    {:?} {:?}", u.reasons, u.newer);
+    }
+    for held in &report.held_back {
+        let updates = held.updates.iter();
+        let updates: Vec<String> = updates.map(|u| format!("{} {}", u.title, u.to)).collect();
+        println!("  {:?} holds back {updates:?}: {:?}", held.by, held.reasons);
+    }
+    assert_eq!(report.already_broken, [""; 0]);
+    let stuck = report.updates.iter().find(|u| u.risk == Risk::WouldBreak);
+    assert!(stuck.is_none(), "{stuck:?}");
+    for i in 0..report.held_back.len().min(1) {
+        store.apply_held_back(&pack.id, i).unwrap();
+        let again = store.check_updates(&api, &pack.id, &quiet).await.unwrap();
+        assert_eq!(again.already_broken, [""; 0]);
+        assert!(again.held_back.is_empty());
+        println!("  afterwards: {:?}", again.updates);
+    }
 }
 
 #[tokio::test]
@@ -446,7 +619,7 @@ async fn adds_what_a_new_version_needs() {
     s.sell(
         "c",
         2,
-        fabric("c", "2.0", json!({})),
+        fabric("c", "2.0", needs_mod("gone", "*")),
         json!([needs("gone")]),
     )
     .await;
@@ -456,7 +629,7 @@ async fn adds_what_a_new_version_needs() {
     let report = s.check(&pack).await;
     assert_eq!(risks(&report), [("A", Risk::Safe), ("C", Risk::WouldBreak)]);
     assert_eq!(report.updates[0].also_adds, ["B"]);
-    assert!(report.updates[1].reasons[0].contains("no version for Fabric 1.21.1"));
+    assert!(report.updates[1].reasons[0].contains("C needs gone"));
 
     let applied = s.apply(&pack, &["mods/a-1.jar"]).unwrap();
     assert_eq!(s.mods(&pack), ["a-2.jar", "b-1.jar", "c-1.jar"]);
@@ -643,7 +816,7 @@ async fn checks_quilt_mods() {
         (
             json!([{ "id": "a", "versions": "6.0" }]),
             json!([]),
-            Some("B needs A ^6.0. This pack would have 7.5.0."),
+            Some("B needs A 6.x. This pack would have 7.5.0."),
         ),
         (
             json!([{ "id": "a", "versions": { "all": [">=7", { "any": ["<7.2", ">=7.5"] }] } }]),
@@ -653,7 +826,7 @@ async fn checks_quilt_mods() {
         (
             json!([{ "id": "fabric-api", "versions": { "all": [">=0.99", "<0.100"] } }]),
             json!([]),
-            Some("B needs A >=0.99 <0.100. This pack would have 0.100.0."),
+            Some("B needs A 0.99 or newer and older than 0.100. This pack would have 0.100.0."),
         ),
         (json!(["lost"]), json!([]), Some(missing)),
         (json!([["lost", "a"]]), json!([]), None),

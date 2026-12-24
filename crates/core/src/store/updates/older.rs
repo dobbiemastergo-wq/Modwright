@@ -13,6 +13,10 @@ const MOST_VERSIONS: usize = 25;
 const AT_ONCE: usize = 3;
 /// How many combinations to try for one file.
 const MOST_TRIES: usize = 500;
+/// How many mods can hold back others before it isn't worth explaining.
+const MOST_BLOCKERS: usize = 6;
+/// Fewer updates than this are clear enough on their own.
+const WORTH_A_GROUP: usize = 2;
 
 /// The versions of one file, from the newest to the oldest.
 struct Shelf<'a> {
@@ -35,16 +39,26 @@ struct Search<'a> {
     shelves: Vec<Shelf<'a>>,
 }
 
+pub(super) struct Outcome {
+    /// With one candidate for each file.
+    pub check: Check,
+    /// Which of those work together.
+    pub chosen: Selection,
+    /// Why the newest versions were passed over, by key.
+    pub passed: HashMap<String, Passed>,
+    /// In the same order as the groups in the plan.
+    pub held_back: Vec<HeldBack>,
+}
+
 /// Chooses a version for every candidate, so that as many as possible can be used
-/// and each is as new as possible. Leaves one candidate for each file in the check,
-/// and returns which of them work together, and why others were passed over.
+/// and each is as new as possible.
 pub(super) async fn choose(
     api: &Api,
     check: Check,
     sources: Vec<Option<Newer<'_>>>,
     cache: &Path,
     progress: Progress<'_>,
-) -> Result<(Check, Selection, HashMap<String, Passed>)> {
+) -> Result<Outcome> {
     let best = check.best();
     let shelves = sources.into_iter().enumerate();
     let mut search = Search {
@@ -75,6 +89,7 @@ pub(super) async fn choose(
         }
     }
     search.raise(&mut state);
+    let (groups, held_back) = search.held_back(&state).await?.into_iter().unzip();
 
     let passed = all.filter_map(|i| Some((search.key(i), search.passed(&state, i)?)));
     let passed = passed.collect();
@@ -88,7 +103,13 @@ pub(super) async fn choose(
         candidates.push(search.check.plan.candidates[option].clone());
     }
     search.check.plan.candidates = candidates;
-    Ok((search.check, chosen, passed))
+    search.check.plan.groups = groups;
+    Ok(Outcome {
+        check: search.check,
+        chosen,
+        passed,
+        held_back,
+    })
 }
 
 /// What happened to the newest version of a file.
@@ -120,14 +141,20 @@ impl Search<'_> {
                 },
             };
             for suspect in suspects {
-                let level = state[suspect].map_or(0, |level| level + 1);
-                if !self.has(suspect, level).await? {
-                    continue;
-                }
-                let mut next = state.clone();
-                next[suspect] = Some(level);
-                if seen.insert(next.clone()) {
-                    queue.push(Reverse((steps_back(&next), next)));
+                // One that had to go back before can be the newest again now that
+                // others change too.
+                let levels = match state[suspect] {
+                    None => vec![0],
+                    Some(0) => vec![1],
+                    Some(level) => vec![0, level + 1],
+                };
+                for level in levels {
+                    let mut next = state.clone();
+                    next[suspect] = Some(level);
+                    if !seen.contains(&next) && self.has(suspect, level).await? {
+                        seen.insert(next.clone());
+                        queue.push(Reverse((steps_back(&next), next)));
+                    }
                 }
             }
         }
@@ -152,6 +179,162 @@ impl Search<'_> {
             }
         }
         None
+    }
+
+    /// Finds the mods that keep others from being updated, because they don't work
+    /// with the newest versions yet, and what can be updated without them.
+    async fn held_back(&mut self, state: &State) -> Result<Vec<(Group, HeldBack)>> {
+        let mut stuck: Vec<usize> = (0..state.len())
+            .filter(|i| state[*i].is_none() && self.shelves[*i].newer.is_some())
+            .collect();
+        if stuck.len() < WORTH_A_GROUP {
+            return Ok(Vec::new());
+        }
+        let blockers = self.blockers(&stuck);
+        let mut tries: Vec<Vec<String>> = blockers.iter().map(|b| vec![b.clone()]).collect();
+        if blockers.len() > 1 {
+            tries.push(blockers);
+        }
+        let mut groups = Vec::new();
+        for off in tries {
+            self.check.off = off.iter().cloned().collect();
+            let found = self.without(state, &stuck).await;
+            self.check.off.clear();
+            let better = found?;
+            let is_freed = |i: &usize| better[*i].is_some();
+            if stuck.iter().filter(|i| is_freed(i)).count() < WORTH_A_GROUP {
+                continue;
+            }
+            stuck.retain(|i| !is_freed(i) && !off.contains(&self.key(*i)));
+            groups.push(self.group(state, &better, off));
+        }
+        Ok(groups)
+    }
+
+    /// The best that can be done while some files are off.
+    async fn without(&mut self, state: &State, stuck: &[usize]) -> Result<State> {
+        let mut better = self.on(state);
+        for i in stuck {
+            if better[*i].is_none()
+                && !self.is_off(*i)
+                && let Some(found) = self.include(&better, *i).await?
+            {
+                better = found;
+            }
+        }
+        // Something can need what is off.
+        if !self.works(&better) {
+            return Ok(vec![None; state.len()]);
+        }
+        self.raise(&mut better);
+        Ok(better)
+    }
+
+    /// Files without which everything else could get its newest version.
+    fn blockers(&mut self, stuck: &[usize]) -> Vec<String> {
+        let mut newest: State = vec![Some(0); self.shelves.len()];
+        while let Some(blocked) = self.blocked(&newest) {
+            newest[blocked] = None;
+        }
+        let stuck: HashSet<String> = stuck.iter().map(|i| self.key(*i)).collect();
+        let mut off: Vec<String> = Vec::new();
+        loop {
+            let left = self.left(&newest, &off);
+            let Some(problem) = left.first() else {
+                break;
+            };
+            let involved = problem.involved.iter().filter(|key| **key != problem.by);
+            let suspects = std::iter::once(&problem.by).chain(involved);
+            let mut best = None;
+            for key in suspects.filter(|key| *key != LOADER_KEY && !off.contains(key)) {
+                let with = [&off[..], std::slice::from_ref(key)].concat();
+                // Between two, one that has no newer version is to blame.
+                let rank = (self.left(&newest, &with).len(), stuck.contains(key));
+                if best.as_ref().is_none_or(|(least, _)| rank < *least) {
+                    best = Some((rank, key.clone()));
+                }
+            }
+            match best {
+                Some(((count, _), key)) if count < left.len() && off.len() < MOST_BLOCKERS => {
+                    off.push(key);
+                }
+                _ => return Vec::new(),
+            }
+        }
+        for key in off.clone() {
+            let fewer: Vec<String> = off.iter().filter(|k| **k != key).cloned().collect();
+            if self.left(&newest, &fewer).is_empty() {
+                off = fewer;
+            }
+        }
+        off
+    }
+
+    /// The problems when some files are off.
+    fn left(&mut self, state: &State, off: &[String]) -> Vec<Problem> {
+        self.check.off = off.iter().cloned().collect();
+        let problems = self.check.fatal(&self.selection(&self.on(state)));
+        self.check.off.clear();
+        problems
+    }
+
+    /// Without versions for files that are off.
+    fn on(&self, state: &State) -> State {
+        let on = state.iter().enumerate();
+        on.map(|(i, level)| level.filter(|_| !self.is_off(i)))
+            .collect()
+    }
+
+    fn group(&mut self, before: &State, better: &State, off: Vec<String>) -> (Group, HeldBack) {
+        // Only what gets better this way. The rest can be updated without it.
+        let mut used = better.clone();
+        for (new, old) in used.iter_mut().zip(before) {
+            if old.is_some() && *new >= *old {
+                *new = None;
+            }
+        }
+        if !self.left(&used, &off).is_empty() {
+            used.clone_from(better);
+        }
+        let mut with = used.clone();
+        for (i, level) in with.iter_mut().enumerate() {
+            if off.contains(&self.key(i)) {
+                *level = Some(0);
+            }
+        }
+        let problems = self.check.fatal(&self.selection(&with)).into_iter();
+        let reasons = problems
+            .filter(|p| off.iter().any(|key| p.involved.contains(key)))
+            .map(|p| p.text);
+
+        let candidates: Vec<Candidate> = self
+            .selection(&used)
+            .into_iter()
+            .map(|option| self.check.plan.candidates[option].clone())
+            .collect();
+        let listed = &self.check.plan.pack.files;
+        let in_pack = |key: &String| listed.iter().find(|f| f.path == *key);
+        let title = |key: &String| {
+            let now = self.check.now.iter().find(|n| n.key == *key);
+            now.map_or_else(|| key.clone(), |n| n.title.clone())
+        };
+        let updates = candidates.iter();
+        let mut updates: Vec<Update> = updates
+            .map(|c| self.check.update(c, Risk::Safe, Vec::new()))
+            .collect();
+        updates.sort_by_key(|u| u.title.to_lowercase());
+        let held = HeldBack {
+            by: off.iter().map(title).collect(),
+            icon_url: off.iter().find_map(|key| in_pack(key)?.icon_url.clone()),
+            reasons: reasons.collect(),
+            updates,
+            can_switch_off: off.iter().all(|key| in_pack(key).is_some()),
+        };
+        (Group { off, candidates }, held)
+    }
+
+    fn is_off(&self, shelf: usize) -> bool {
+        self.check.off.contains(&self.key(shelf))
     }
 
     fn passed(&self, state: &State, shelf: usize) -> Option<Passed> {
@@ -198,6 +381,9 @@ impl Search<'_> {
 
     fn suspects(&self, state: &State, problem: &Problem) -> Vec<usize> {
         let is_suspect = |i: &usize| {
+            if self.is_off(*i) {
+                return false;
+            }
             let option = self.shelves[*i].options[state[*i].unwrap_or(0)];
             self.check.is_involved(option, problem)
         };

@@ -42,6 +42,7 @@ mod trying;
 mod updates;
 mod whole;
 mod worlds;
+mod zipping;
 
 pub(crate) use adding::SHADER_MODS;
 pub use adding::{AddOutcome, Adding, ShaderMod};
@@ -69,8 +70,8 @@ pub use storage::{StoredBackup, StoredPack};
 pub use switching::Switched;
 pub use trying::Trial;
 pub use updates::{
-    Applied, Faster, LeftOut, NewerVersion, Risk, Suggestion, Unchecked, Update, UpdateReport,
-    Waiting,
+    Applied, Faster, HeldBack, LeftOut, NewerVersion, Risk, Suggestion, Unchecked, Update,
+    UpdateReport, Waiting,
 };
 pub use whole::{
     Basics, NewPack, NewerVersions, PackVersion, WholeApplied, WholeChoices, WholeReport,

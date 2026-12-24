@@ -9,7 +9,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
-use zip::{ZipWriter, write::SimpleFileOptions};
+use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
     Api, Error, Loader, Pack, PackFile, Progress, Result,
@@ -289,13 +289,21 @@ pub fn export(api: &Api, pack: &Pack, game: &Path, extras: &[String], to: &Path)
     };
 
     let texts = [(INDEX, serde_json::to_vec_pretty(&index)?)];
-    write_zip(&texts, game, extras, |path| !linked.contains(path), to)
+    write_zip(
+        &texts,
+        "overrides/",
+        game,
+        extras,
+        |path| !linked.contains(path),
+        to,
+    )
 }
 
-/// Writes a pack file with these texts, and the shared files and extras that `keep` accepts
-/// in `overrides`.
+/// Writes a pack file with these texts, and the shared files and extras that `keep`
+/// accepts in the folder `inside`.
 pub(crate) fn write_zip(
     texts: &[(&str, Vec<u8>)],
+    inside: &str,
     game: &Path,
     extras: &[String],
     keep: impl Fn(&Path) -> bool,
@@ -305,7 +313,8 @@ pub(crate) fn write_zip(
     let mut temp_name = to.as_os_str().to_owned();
     temp_name.push(".part");
     let temp = Path::new(&temp_name);
-    let result = fill_zip(texts, game, extras, keep, temp).and_then(|()| Ok(fs::rename(temp, to)?));
+    let result =
+        fill_zip(texts, inside, game, extras, keep, temp).and_then(|()| Ok(fs::rename(temp, to)?));
     if result.is_err() {
         let _ = fs::remove_file(temp);
     }
@@ -314,6 +323,7 @@ pub(crate) fn write_zip(
 
 fn fill_zip(
     texts: &[(&str, Vec<u8>)],
+    inside: &str,
     game: &Path,
     extras: &[String],
     keep: impl Fn(&Path) -> bool,
@@ -346,7 +356,16 @@ fn fill_zip(
                 continue;
             }
             let name = relative.to_string_lossy().replace('\\', "/");
-            zip.start_file(format!("overrides/{name}"), options)?;
+            // Mods are zips already. Packing them again only takes time.
+            let packed = [".jar", ".zip", ".disabled"]
+                .iter()
+                .any(|e| name.ends_with(e));
+            let options = if packed {
+                options.compression_method(CompressionMethod::Stored)
+            } else {
+                options
+            };
+            zip.start_file(format!("{inside}{name}"), options)?;
             if name.eq_ignore_ascii_case(OPTIONS) {
                 zip.write_all(&without_server(&fs::read(entry.path())?))?;
             } else {

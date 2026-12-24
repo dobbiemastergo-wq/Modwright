@@ -239,6 +239,7 @@ fn main() {
             server_pack::show_server,
             updates::check_updates,
             updates::apply_updates,
+            updates::apply_held_back,
             updates::last_run,
             updates::list_backups,
             updates::back_up,
