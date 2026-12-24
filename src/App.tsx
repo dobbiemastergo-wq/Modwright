@@ -132,6 +132,12 @@ export function App() {
     [],
   );
 
+  async function deleted(pack: api.Pack) {
+    setOpenId(null);
+    await reload();
+    setNotice({ text: `${pack.name} was moved to the Recycle Bin` });
+  }
+
   function chooseImport() {
     const arrived = expectPack();
     downloads.run({
@@ -272,10 +278,7 @@ export function App() {
             onVisited={() => setToVisit(null)}
             onChange={update}
             onBack={() => setOpenId(null)}
-            onDeleted={() => {
-              setOpenId(null);
-              void reload();
-            }}
+            onDeleted={() => void deleted(open)}
             expectPack={expectPack}
             onNotice={setNotice}
             onError={fail}
@@ -301,6 +304,7 @@ export function App() {
                 await reload();
                 setNotice({ text: `${pack.name} was made` });
               }}
+              onDeleted={(pack) => void deleted(pack)}
               onNotice={setNotice}
               onError={fail}
             />

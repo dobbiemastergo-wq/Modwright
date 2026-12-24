@@ -5,7 +5,6 @@ import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
 import { CrashReport, offersSearch, useCrash } from "./crash/Crash";
 import { CulpritOffer, CulpritSearch, StartSearch, useSearch } from "./culprit/FindCulprit";
-import { downloads } from "./downloads/downloads";
 import { ExportPack } from "./ExportPack";
 import { DropFiles } from "./files/DropFiles";
 import { useAddFiles, useByHand } from "./files/useFiles";
@@ -13,6 +12,7 @@ import { FindMods } from "./FindMods";
 import { HistoryPage } from "./history/HistoryPage";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
+import { DeletePack } from "./library/DeletePack";
 import { MakeFaster } from "./MakeFaster";
 import { MissingFiles } from "./MissingFiles";
 import { ModPage, type Viewing } from "./modPage/ModPage";
@@ -25,7 +25,6 @@ import { PackSettings } from "./settings/PackSettings";
 import { SharePack } from "./SharePack";
 import { RemoveFile } from "./trying/RemoveFile";
 import { PackTrials, type Trials } from "./trying/Trials";
-import { Confirm } from "./ui";
 import { GoBack, Updates, useUpdates } from "./Updates";
 import { WholePack } from "./whole/WholePack";
 
@@ -90,17 +89,6 @@ export function PackPage(props: {
   }, [searching.search, play, onPlay]);
 
   useEffect(() => rememberPack(pack.id), [pack.id]);
-
-  async function deletePack() {
-    setDeleting(false);
-    try {
-      await downloads.cancelAll(pack.id);
-      await api.deletePack(pack.id);
-      props.onDeleted();
-    } catch (error) {
-      props.onError(error);
-    }
-  }
 
   // Part of the pack is set aside then, so there is nothing else to do with it.
   if (searching.search) {
@@ -222,6 +210,7 @@ export function PackPage(props: {
           pack={pack}
           repair={repair}
           onRemove={setRemoving}
+          onDelete={() => setDeleting(true)}
           onChange={props.onChange}
           onError={props.onError}
         />
@@ -307,11 +296,10 @@ export function PackPage(props: {
         />
       )}
       {deleting && (
-        <Confirm
-          title={`Delete ${pack.name}?`}
-          text="The whole pack moves to the Recycle Bin, so you can still get it back."
-          action="Delete pack"
-          onConfirm={() => void deletePack()}
+        <DeletePack
+          pack={pack}
+          onDeleted={props.onDeleted}
+          onError={props.onError}
           onClose={() => setDeleting(false)}
         />
       )}

@@ -23,6 +23,7 @@ const shapes = {
   filter: <path d="M4 7h16M7 12h10M10 17h4" />,
   more: <path d="M6 12v.1M12 12v.1M18 12v.1" strokeWidth="3.4" />,
   copy: <path d="M9 9h11v11H9zM5 15H4V4h11v1" />,
+  bin: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   folder: <path d="M4 6h6l2 3h8v10H4z" />,
   lift: <path d="M12 19V6M6 11.5 12 5.5l6 6" />,
   cross: <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />,
