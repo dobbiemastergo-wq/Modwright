@@ -312,3 +312,41 @@ async fn only_opens_a_world_when_others_can_be_kept_out() {
         FriendsMod::Off(_)
     ));
 }
+
+/// Uses the real Modrinth. Run with `cargo test -- --ignored live`.
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_add_a_data_pack_and_lock_a_world() {
+    let api = Api::new(Endpoints::default()).unwrap();
+    let dir = TempDir::new().unwrap();
+    let store = Store::open(dir.path().join("packs")).unwrap();
+    let all = crate::Filter::default();
+    let found = api.search_data_packs("Terralith", "1.21.1", &all, 0).await;
+    let hit = found.unwrap().hits.swap_remove(0);
+    assert_eq!(hit.title, "Terralith");
+
+    for (minecraft, loader) in [
+        ("1.18.2", Loader::Fabric),
+        ("1.20.1", Loader::Forge),
+        ("1.21.1", Loader::NeoForge),
+        ("26.1.2", Loader::Fabric),
+    ] {
+        let pack = store.create(&api, "Live", minecraft, loader).await.unwrap();
+        let add = store.add(&api, &pack.id, Kind::Mod, E4MC, false, &quiet);
+        add.await.unwrap();
+        // Fails if e4mc can't keep others out any more.
+        store.let_in(&pack.id, Some(&[])).unwrap();
+        println!("e4mc for {} {minecraft} can be locked", loader.name());
+        if minecraft != "1.21.1" {
+            continue;
+        }
+        let world = store.game_folder(&pack.id).unwrap().join("saves/Home");
+        fs::create_dir_all(&world).unwrap();
+        fs::write(world.join("level.dat"), "x").unwrap();
+        let project = &hit.project_id;
+        let ready = store.prepare_data_pack(&api, &pack.id, "Home", project, &quiet);
+        store.finish_data_pack(ready.await.unwrap()).unwrap();
+        let packs = store.data_packs(&api, &pack.id, "Home").await.unwrap();
+        assert_eq!(packs[0].title, "Terralith");
+    }
+}

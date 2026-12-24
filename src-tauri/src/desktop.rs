@@ -1,7 +1,8 @@
-//! What Packyard adds to Windows itself: shortcuts to packs, and opening pack
+//! What Packyard adds to Windows itself: shortcuts to packs and
+//! worlds, and opening pack
 //! files. The uninstaller takes it all away again.
 
-use modwright_core::{Desktop, Error, Result};
+use modwright_core::{Desktop, Error, Result, Shortcut};
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
@@ -23,20 +24,33 @@ pub fn offer_to_open_packs() {
     }
 }
 
+/// These are about the pack, or about one world in it.
 #[tauri::command(async)]
-pub fn has_shortcut(id: String) -> bool {
-    Desktop::find().is_ok_and(|desktop| desktop.has(&id))
+pub fn has_shortcut(id: String, world: Option<String>) -> bool {
+    Desktop::find().is_ok_and(|desktop| desktop.has(shortcut(&id, &world)))
 }
 
 #[tauri::command]
-pub async fn add_shortcut(app: App<'_>, id: String) -> Result<()> {
-    let pack = app.store.lock().await.get(&id)?;
-    Desktop::find()?.add(&std::env::current_exe()?, &pack)
+pub async fn add_shortcut(app: App<'_>, id: String, world: Option<String>) -> Result<()> {
+    let store = app.store.lock().await;
+    let name = match &world {
+        Some(world) => store.world_to_play(&id, world)?.0,
+        None => store.get(&id)?.name,
+    };
+    let program = std::env::current_exe()?;
+    Desktop::find()?.add(&program, shortcut(&id, &world), &name)
 }
 
 #[tauri::command(async)]
-pub fn remove_shortcut(id: String) -> Result<()> {
-    Desktop::find()?.remove(&id)
+pub fn remove_shortcut(id: String, world: Option<String>) -> Result<()> {
+    Desktop::find()?.remove(shortcut(&id, &world))
+}
+
+fn shortcut<'a>(pack_id: &'a str, world: &'a Option<String>) -> Shortcut<'a> {
+    Shortcut {
+        pack_id,
+        world: world.as_deref(),
+    }
 }
 
 /// Whether double-clicking a pack file opens it in Packyard.

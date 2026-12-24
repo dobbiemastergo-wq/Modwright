@@ -16,6 +16,7 @@ tauri-plugin-opener = "2.5.4"
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tokio = { version = "1.55.0", features = ["macros", "sync", "time"] }
+uuid = { version = "1.30.0", features = ["serde"] }
 
 [build-dependencies]
 tauri-build = "2.8.1"

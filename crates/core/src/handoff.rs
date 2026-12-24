@@ -328,6 +328,12 @@ impl Launcher {
         java::programs(&self.java).max_by_key(|path| java::version(path))
     }
 
+    /// The game itself, which the launcher downloads before it is first played.
+    pub fn game_file(&self, minecraft: &str) -> PathBuf {
+        let folder = self.folder.join("versions").join(minecraft);
+        folder.join(format!("{minecraft}.jar"))
+    }
+
     /// The `.minecraft` folder, which may not exist.
     pub fn folder(&self) -> &Path {
         &self.folder
