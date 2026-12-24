@@ -1893,6 +1893,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button(`About ${picky}`).first().click();
     await button("Dependencies").click();
     await page.locator(".map-card", { hasText: "This one" }).waitFor();
+    // Only the mod file says that this is inside it.
+    await page.locator(".map-card:disabled", { hasText: "Yumi" }).getByText("Inside Lamb").waitFor();
     await page.screenshot({ path: join(screenshots, "dependencies-neoforge.png") });
     await button("Add to pack").click();
     await page.locator(".mod-in-pack").waitFor();

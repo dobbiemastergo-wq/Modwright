@@ -6,7 +6,7 @@ import { Glyph } from "../icons";
 import { Icon } from "../ui";
 import { useAddContent } from "../useAddContent";
 import * as api from "./api";
-import { arrange, card, missingFrom, neededFor, optionalFor } from "./layout";
+import { arrange, card, isDrawn, missingFrom, neededFor, optionalFor } from "./layout";
 
 interface Props {
   pack: Pack;
@@ -45,14 +45,10 @@ export function Dependencies(props: Props) {
     return <p className="none">{failed ? "This couldn't be loaded." : "Making the map…"}</p>;
   }
   const from = map.projects[0]?.id;
-  const others = (kind: api.Link["kind"]) =>
-    map.projects.filter(
-      (p) =>
-        p.available && map.links.some((l) => l.from === from && l.to === p.id && l.kind === kind),
-    );
-  const clashes = others("incompatible");
-  const built = others("embedded");
-  const hasMap = map.links.some((l) => l.kind === "required" || l.kind === "optional");
+  const clashesWith = (id: string) =>
+    map.links.some((l) => l.from === from && l.to === id && l.kind === "incompatible");
+  const clashes = map.projects.filter((p) => p.available && clashesWith(p.id));
+  const hasMap = map.links.some(isDrawn);
   return (
     <div className="dependencies">
       <section className="mod-panel">
@@ -66,6 +62,11 @@ export function Dependencies(props: Props) {
               <span>
                 <i className="optional" /> Optional, not added unless you choose it
               </span>
+              {map.links.some((l) => l.kind === "embedded") && (
+                <span>
+                  <i className="embedded" /> Already inside the mod
+                </span>
+              )}
             </p>
             <Map {...props} map={map} />
           </>
@@ -79,13 +80,7 @@ export function Dependencies(props: Props) {
       {clashes.length > 0 && (
         <section className="mod-panel">
           <h2>Doesn't work with</h2>
-          <Others {...props} all={clashes} bad />
-        </section>
-      )}
-      {built.length > 0 && (
-        <section className="mod-panel">
-          <h2>Already inside it</h2>
-          <Others {...props} all={built} />
+          <Clashes {...props} all={clashes} />
         </section>
       )}
     </div>
@@ -107,6 +102,10 @@ function Map(props: Props & { map: api.DependencyMap }) {
   const titleOf = (id?: string) => map.projects.find((p) => p.id === id)?.title;
   // What an optional one needs is only added together with that one.
   const comesAlong = (l: api.Link) => l.kind === "required" && needed.has(l.from);
+  const look = (l: api.Link) => {
+    if (l.kind === "embedded") return "embedded";
+    return comesAlong(l) ? "required" : "optional";
+  };
   const touches = (l: api.Link) => l.from === lit || l.to === lit;
   const near = new Set(lines.filter(touches).flatMap((l) => [l.from, l.to]));
 
@@ -122,7 +121,10 @@ function Map(props: Props & { map: api.DependencyMap }) {
     if (!p.available) return ["No version for this pack", null];
     if (owner) return ["Missing", "bad"];
     if (needed.has(p.id)) return ["Comes along", null];
-    return isChoice(p) ? ["Optional", null] : [`Comes with ${titleOf(optional.get(p.id))}`, null];
+    if (isChoice(p)) return ["Optional", null];
+    const holder = map.links.find((l) => l.to === p.id && l.kind === "embedded");
+    if (holder) return [`Inside ${titleOf(holder.from)}`, null];
+    return [`Comes with ${titleOf(optional.get(p.id))}`, null];
   }
 
   return (
@@ -132,7 +134,7 @@ function Map(props: Props & { map: api.DependencyMap }) {
           {lines.map((l) => (
             <path
               key={`${l.from} ${l.to} ${l.kind}`}
-              className={`${comesAlong(l) ? "required" : "optional"} ${touches(l) ? "near" : ""}`}
+              className={`${look(l)} ${touches(l) ? "near" : ""}`}
               d={l.path}
             />
           ))}
@@ -155,7 +157,7 @@ function Map(props: Props & { map: api.DependencyMap }) {
               >
                 <button
                   className="map-card"
-                  disabled={p.id === start}
+                  disabled={p.id === start || !p.has_page}
                   title={owner ? `${titleOf(owner)} needs ${p.title}` : `${p.title}: ${text}`}
                   onFocus={() => setLit(p.id)}
                   onBlur={() => setLit(null)}
@@ -205,7 +207,7 @@ function Add(props: Props & { related: api.Related; kind: Kind }) {
   );
 }
 
-function Others(props: Props & { all: api.Related[]; bad?: boolean }) {
+function Clashes(props: Props & { all: api.Related[] }) {
   return (
     <ul className="others">
       {props.all.map((p) => {
@@ -215,7 +217,7 @@ function Others(props: Props & { all: api.Related[]; bad?: boolean }) {
             <button onClick={() => props.onOpen(p)}>
               <Icon url={p.icon_url} title={p.title} />
               {p.title}
-              {isIn && props.bad && (
+              {isIn && (
                 <small className="bad">
                   <Glyph name="warning" />
                   In your pack

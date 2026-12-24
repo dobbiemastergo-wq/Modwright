@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -12,7 +12,10 @@ use sha1::Sha1;
 use sha2::{Digest, Sha512};
 use tokio::io::AsyncWriteExt;
 
-use crate::{Dependency, Error, Filter, Kind, Loader, PackFile, Result, minecraft::is_snapshot};
+use crate::{
+    Dependency, Error, Filter, Kind, Loader, PackFile, Result, inside::Insides,
+    minecraft::is_snapshot,
+};
 
 const USER_AGENT: &str = concat!("Packyard/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
@@ -165,6 +168,8 @@ pub struct Api {
     pub(crate) endpoints: Endpoints,
     /// Files that are already on this PC, by their SHA-512.
     local: Arc<HashMap<String, PathBuf>>,
+    /// Remembered, as what is inside a file never changes.
+    pub(crate) insides: Arc<Mutex<Insides>>,
 }
 
 impl Api {
@@ -179,6 +184,7 @@ impl Api {
             http,
             endpoints,
             local: Arc::default(),
+            insides: Arc::default(),
         })
     }
 

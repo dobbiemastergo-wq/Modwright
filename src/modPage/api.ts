@@ -103,6 +103,8 @@ export interface Related {
   kind: Kind | null;
   /** Whether there is a version for the pack. */
   available: boolean;
+  /** A mod inside another one can be unknown on Modrinth. */
+  has_page: boolean;
 }
 
 export interface Link {

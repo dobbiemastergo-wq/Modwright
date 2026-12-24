@@ -7,7 +7,14 @@ type Kind = DependencyMap["links"][number]["kind"];
 function mapOf(links: [string, string, Kind?][]): DependencyMap {
   const ids = [...new Set(links.flatMap(([from, to]) => [from, to]))];
   return {
-    projects: ids.map((id) => ({ id, title: id, icon_url: null, kind: "mod", available: true })),
+    projects: ids.map((id) => ({
+      id,
+      title: id,
+      icon_url: null,
+      kind: "mod",
+      available: true,
+      has_page: true,
+    })),
     links: links.map(([from, to, kind = "required"]) => ({ from, to, kind })),
     elsewhere: [],
   };
@@ -30,8 +37,9 @@ it("puts everything to the right of what needs it", () => {
   expect(x("b")).toBeLessThan(x("c"));
   expect(x("c")).toBeLessThan(x("api"));
   expect(x("menu")).toBe(x("b"));
-  expect(lines.map((l) => `${l.from}${l.to}`)).toEqual(["ab", "bc", "capi", "amenu"]);
-  expect(places.has("bad") || places.has("in")).toBe(false);
+  expect(lines.map((l) => `${l.from}${l.to}`)).toEqual(["ab", "bc", "capi", "amenu", "ain"]);
+  expect(x("in")).toBe(x("b"));
+  expect(places.has("bad")).toBe(false);
 });
 
 it("never puts two on top of each other, also when they go round in circles", () => {
@@ -101,4 +109,14 @@ it("finds what mods in the pack miss, also behind an optional one", () => {
   expect(missing("end", "lib")).toEqual([]);
   expect(missing("end")).toEqual([["lib", "end"]]);
   expect(missing()).toEqual([]);
+});
+
+it("doesn't count what is inside a mod as something to add", () => {
+  const map = mapOf([
+    ["a", "b"],
+    ["b", "in", "embedded"],
+  ]);
+  expect([...neededFor(map)]).toEqual(["a", "b"]);
+  expect(optionalFor(map).size).toBe(0);
+  expect(missingFrom(map, (id) => id !== "in").size).toBe(0);
 });

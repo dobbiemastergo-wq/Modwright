@@ -9,6 +9,7 @@ use std::{
 };
 
 use serde_json::Value;
+use sha2::{Digest, Sha512};
 use zip::ZipArchive;
 
 use crate::{Loader, Result, versions::Range};
@@ -92,6 +93,85 @@ pub fn read_for(side: Side, path: &Path, loader: Loader) -> Result<Vec<Mod>> {
         &mut mods,
     );
     Ok(mods)
+}
+
+/// A mod that is packed inside another one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inside {
+    pub id: String,
+    pub name: String,
+    pub sha512: String,
+    /// Fabric API is made of dozens of small mods, and many mods carry a few of them.
+    pub is_fabric_api: bool,
+}
+
+/// Lists the mods inside a file that a player would call a mod. Not the plain code
+/// libraries, and not the parts that a mod itself is made of.
+pub fn inside<R: Read + Seek>(zip: &mut ZipArchive<R>, loader: Loader) -> Vec<Inside> {
+    let mut own = Vec::new();
+    let nested = read_info(zip, loader, Side::Player, 0, &mut own);
+    let mut found = Vec::new();
+    look_inside(zip, loader, nested, 1, &mut found);
+
+    let mut seen: HashSet<String> = own.into_iter().map(|m| m.id).collect();
+    let mut ids = seen.clone();
+    ids.extend(found.iter().map(|(inside, _)| inside.id.clone()));
+    let is_part = |parent: &Option<String>| parent.as_ref().is_some_and(|p| ids.contains(p));
+    found
+        .into_iter()
+        .filter(|(_, parent)| !is_part(parent))
+        .map(|(inside, _)| inside)
+        .filter(|inside| seen.insert(inside.id.clone()))
+        .collect()
+}
+
+/// Also gives the id of the mod that each says it is a part of.
+fn look_inside<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    loader: Loader,
+    nested: Vec<String>,
+    depth: usize,
+    found: &mut Vec<(Inside, Option<String>)>,
+) {
+    for name in nested {
+        let Some(data) = bytes(zip, &name, MAX_NESTED_BYTES) else {
+            continue;
+        };
+        let sha512 = hex::encode(Sha512::digest(&data));
+        let Ok(mut inner) = ZipArchive::new(Cursor::new(data)) else {
+            continue;
+        };
+        let mut mods = Vec::new();
+        let more = read_info(&mut inner, loader, Side::Player, depth, &mut mods);
+        let custom = json(&mut inner, "fabric.mod.json").map(|mut j| j["custom"].take());
+        let custom = custom.unwrap_or_default();
+        // Fabric's tools make a mod out of every library.
+        if custom["fabric-loom:generated"] != true
+            && let Some(own) = mods.into_iter().next()
+        {
+            let is_fabric_api = !custom["fabric-api:module-lifecycle"].is_null()
+                || own.name.starts_with("Forgified Fabric ");
+            let parent = &custom["modmenu"]["parent"];
+            // A parent with a name is only a name for the group.
+            let group = parent["id"].as_str().zip(parent["name"].as_str());
+            let (id, name) = match group {
+                Some((id, name)) => (id.to_owned(), name.to_owned()),
+                None => (own.id, own.name),
+            };
+            let parent = parent.as_str().or(parent["id"].as_str());
+            let parent = parent.filter(|_| group.is_none()).map(str::to_owned);
+            let inside = Inside {
+                id,
+                name,
+                sha512,
+                is_fabric_api,
+            };
+            found.push((inside, parent));
+        }
+        if depth < MAX_DEPTH {
+            look_inside(&mut inner, loader, more, depth + 1, found);
+        }
+    }
 }
 
 /// Finds which of these classes (`com/example/Thing.class`) are in a file.

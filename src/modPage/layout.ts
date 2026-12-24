@@ -19,12 +19,15 @@ interface Item {
   height: number;
 }
 
+/** What it needs, what is optional and what is inside it are on the map. */
+export const isDrawn = ({ kind }: Link) => kind !== "incompatible" && kind !== "unknown";
+
 /**
  * Puts the project on the left and everything it leads to in columns to its right, so
- * that lines go to the right. Only what is needed or optional is on the map.
+ * that lines go to the right.
  */
 export function arrange(map: DependencyMap) {
-  const all = map.links.filter((l) => l.kind === "required" || l.kind === "optional");
+  const all = map.links.filter(isDrawn);
   const leadsTo = (id: string) => all.filter((l) => l.from === id);
   const start = map.projects[0]?.id;
 

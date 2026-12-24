@@ -106,9 +106,9 @@ const update = (slug, to, risk, ...reasons) => ({
   also_adds: [],
   newer: null,
 });
-const related = (slug) => ({ ...named(slug), id: projects.get(slug).id, kind: "mod", available: true });
+const related = (slug) => ({ ...named(slug), id: projects.get(slug).id, kind: "mod", available: true, has_page: true });
 const item = (slug) => ({ ...named(slug), project_id: projects.get(slug).id, kind: "mod" });
-const link = (from, to, kind) => ({ from: projects.get(from).id, to: projects.get(to).id, kind });
+const link = (from, to, kind) => ({ from: projects.get(from).id, to: projects.get(to)?.id ?? to, kind });
 
 function page(p) {
   return { ...p, members: [], organization: null, gallery: [], donations: [], body: "", source_url: null, issues_url: null, wiki_url: null, discord_url: null };
@@ -278,13 +278,16 @@ const answers = {
     { id: "1", version_number: mods.betterend, version_type: "release", date_published: projects.get("betterend").updated, changelog: "" },
   ],
   dependency_map: {
-    projects: ["betterend", "modmenu", "emi", "bclib", "placeholder-api", "worldweaver", "fabric-api"].map(related),
+    projects: ["betterend", "modmenu", "emi", "bclib", "placeholder-api", "worldweaver", "fabric-api"].map(related).concat({
+      id: "inside:wunderlib", title: "WunderLib", icon_url: null, kind: null, available: true, has_page: false,
+    }),
     links: [
       link("betterend", "modmenu", "optional"),
       link("betterend", "emi", "optional"),
       link("betterend", "bclib", "required"),
       link("bclib", "worldweaver", "required"),
       link("worldweaver", "fabric-api", "required"),
+      link("worldweaver", "inside:wunderlib", "embedded"),
       link("modmenu", "placeholder-api", "required"),
       link("modmenu", "fabric-api", "required"),
     ],

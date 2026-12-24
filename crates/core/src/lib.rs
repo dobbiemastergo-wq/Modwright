@@ -24,6 +24,7 @@ mod halt;
 mod halving;
 mod handoff;
 mod home;
+mod inside;
 mod jar;
 mod java;
 mod join;
