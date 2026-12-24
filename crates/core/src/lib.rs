@@ -10,6 +10,8 @@ mod curseforge;
 mod error;
 mod extras;
 mod game;
+mod game_options;
+mod halt;
 mod handoff;
 mod jar;
 mod java;
@@ -29,6 +31,7 @@ mod privacy;
 mod project_page;
 mod resolve;
 mod rules;
+mod search;
 mod server_pack;
 mod settings;
 mod share_code;
@@ -40,6 +43,7 @@ pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use error::{Error, Result};
 pub use extras::Extra;
 pub use game::{playing, stop};
+pub use halt::Stop;
 pub use handoff::{Launcher, can_close_launcher, close_launcher, open_launcher};
 pub use java::Java;
 pub use join::Address;
@@ -50,16 +54,18 @@ pub use paths::data_folder;
 pub use players::{Players, WornSkin};
 pub use project_page::{Member, PageLicense, Picture, ProjectPage, VersionChoice};
 pub use resolve::Wanted;
+pub use search::{Filter, Sort};
 pub use server_pack::ServerPack;
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, Applied, Basics, Change, ChangeKind, Collected, Cover, Faster, Fate, Imported,
-    LastRun, LeftOut, LogFile, LogKind, LogText, Missing, MoveReport, MovedMod, NewPack,
-    NewerVersions, Origin, PackChange, PackList, PackSettingsPage, PackVersion, PlayTime,
-    RecentServer, Risk, RunState, Screenshot, Server, ShaderMod, ShareCode, SharedPack, Snapshot,
-    Source, Store, Suggestion, Suspect, Switched, Unchecked, Update, UpdateReport, WholeApplied,
-    WholeChoices, WholeReport, WorldBackup, WorldInfo,
+    AddOutcome, AddedFiles, Adding, Applied, Basics, ByHand, Change, ChangeKind, Claimed,
+    Collected, Cover, Faster, Fate, Imported, LastRun, LeftOut, Listed, LogFile, LogKind, LogText,
+    Missing, MoveReport, MovedMod, NewPack, NewPackSettings, NewerVersions, Origin, PackChange,
+    PackInfo, PackList, PackSettingsPage, PackVersion, PlayTime, PlayedWorld, RecentServer,
+    Removal, Risk, RunState, Screenshot, Server, SettingsCopy, ShaderMod, ShareCode, SharedPack,
+    Snapshot, Source, StartFrom, Store, Suggestion, Suspect, Switched, Trial, Unchecked, Update,
+    UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.

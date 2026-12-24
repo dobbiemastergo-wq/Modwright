@@ -59,10 +59,20 @@ export interface Step {
   total: number;
 }
 
+/** The channels of work that is going on, by the function that hears about its steps. */
+const channels = new WeakMap<(step: Step) => void, Channel<Step>>();
+
 export function reporting(onStep: (step: Step) => void) {
   const channel = new Channel<Step>();
   channel.onmessage = onStep;
+  channels.set(onStep, channel);
   return channel;
+}
+
+/** Stops the work that reports to this function. It then fails, and undoes itself. */
+export async function stopReporting(onStep: (step: Step) => void) {
+  const channel = channels.get(onStep);
+  if (channel) await invoke<void>("stop_download", { channel: channel.id });
 }
 
 export const listPacks = () => invoke<{ packs: Pack[]; unreadable: string[] }>("list_packs");
@@ -73,14 +83,14 @@ export const availableLoaders = (minecraft: string) =>
 export const createPack = (name: string, minecraft: string, loader: Loader) =>
   invoke<Pack>("create_pack", { name, minecraft, loader });
 export const deletePack = (id: string) => invoke<void>("delete_pack", { id });
-export const play = (id: string) => invoke<void>("play", { id });
+export const play = (id: string, onStep: (step: Step) => void) =>
+  invoke<void>("play", { id, progress: reporting(onStep) });
 /** Whether the official launcher is in the way of playing, and may be closed. */
 export const canCloseLauncher = () => invoke<boolean>("can_close_launcher");
 export const closeLauncher = () => invoke<void>("close_launcher");
 /** Ids of the packs whose game is running. */
 export const playing = () => invoke<string[]>("playing");
 export const stop = (id: string) => invoke<void>("stop", { id });
-export const removeFile = (id: string, path: string) => invoke<Pack>("remove_file", { id, path });
 /** Looks for a newer Packyard and downloads it. */
 export const findAppUpdate = () =>
   invoke<{ version: string; notes: string | null } | null>("find_app_update");

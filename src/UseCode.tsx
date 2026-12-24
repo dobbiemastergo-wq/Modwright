@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { loaderNames, type Pack, type Step } from "./api";
+import type { ExpectPack } from "./App";
+import { loaderNames } from "./api";
+import { downloads } from "./downloads/downloads";
 import "./share.css";
 import { installShared, readCode, type SharedPack } from "./shareApi";
 import { Dialog, Progress } from "./ui";
@@ -9,11 +11,10 @@ function size(files: SharedPack["files"]) {
   return megabytes < 1 ? "less than 1 MB" : `${Math.round(megabytes)} MB`;
 }
 
-export function UseCode(props: { onClose: () => void; onAdded: (pack: Pack) => void }) {
+export function UseCode(props: { onClose: () => void; expectPack: ExpectPack }) {
   const [code, setCode] = useState("");
   const [found, setFound] = useState<SharedPack | null>(null);
   const [error, setError] = useState("");
-  const [adding, setAdding] = useState<{ step: Step | null } | null>(null);
 
   // Looks the code up as soon as it is pasted, and ignores answers that arrive too late.
   useEffect(() => {
@@ -33,19 +34,18 @@ export function UseCode(props: { onClose: () => void; onAdded: (pack: Pack) => v
     };
   }, [code]);
 
-  async function add() {
-    setAdding({ step: null });
-    setError("");
-    try {
-      props.onAdded(await installShared(code, (step) => setAdding({ step })));
-    } catch (e) {
-      setError(String(e));
-      setAdding(null);
-    }
+  function add(pack: SharedPack) {
+    const arrived = props.expectPack();
+    downloads.run({
+      label: `Adding ${pack.name}`,
+      work: (onStep) => installShared(code, onStep),
+      done: (made) => arrived(made, { text: `${made.name} was added to your packs` }),
+    });
+    props.onClose();
   }
 
   return (
-    <Dialog title="Use a code" onClose={() => adding || props.onClose()}>
+    <Dialog title="Use a code" onClose={props.onClose}>
       <div className="share">
         <textarea
           aria-label="Code"
@@ -53,7 +53,6 @@ export function UseCode(props: { onClose: () => void; onAdded: (pack: Pack) => v
           rows={found ? 2 : 5}
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          readOnly={adding !== null}
           spellCheck={false}
           autoFocus
         />
@@ -81,7 +80,6 @@ export function UseCode(props: { onClose: () => void; onAdded: (pack: Pack) => v
             )}
           </>
         )}
-        {adding && <Progress label="Adding the pack" step={adding.step} />}
       </div>
       {error && (
         <p className="error" role="alert">
@@ -89,15 +87,9 @@ export function UseCode(props: { onClose: () => void; onAdded: (pack: Pack) => v
         </p>
       )}
       <div className="buttons">
-        <button onClick={props.onClose} disabled={adding !== null}>
-          Cancel
-        </button>
-        <button
-          className="primary"
-          disabled={!found || adding !== null}
-          onClick={() => void add()}
-        >
-          {adding ? "Adding…" : "Add pack"}
+        <button onClick={props.onClose}>Cancel</button>
+        <button className="primary" disabled={!found} onClick={() => found && add(found)}>
+          Add pack
         </button>
       </div>
     </Dialog>

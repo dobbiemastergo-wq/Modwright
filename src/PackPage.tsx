@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Notice } from "./App";
+import type { ExpectPack, Notice } from "./App";
 import * as api from "./api";
 import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
-import { neededBy } from "./contentApi";
+import { downloads } from "./downloads/downloads";
 import { ExportPack } from "./ExportPack";
+import { DropFiles } from "./files/DropFiles";
+import { useAddFiles, useByHand } from "./files/useFiles";
 import { FindMods } from "./FindMods";
 import { HistoryPage } from "./history/HistoryPage";
 import { Glyph } from "./icons";
@@ -17,17 +19,19 @@ import { PlayButton } from "./PlayButton";
 import { PackServers } from "./servers/Servers";
 import { PackSettings } from "./settings/PackSettings";
 import { SharePack } from "./SharePack";
+import { RemoveFile } from "./trying/RemoveFile";
+import { PackTrials, type Trials } from "./trying/Trials";
 import { Confirm } from "./ui";
 import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
 import { WholePack } from "./whole/WholePack";
 
 export function PackPage(props: {
   pack: api.Pack;
+  trials: Trials;
   onChange: (pack: api.Pack) => void;
   onBack: () => void;
   onDeleted: () => void;
-  /** There is a new pack that should be opened. */
-  onAdded: (pack: api.Pack, text: string) => void;
+  expectPack: ExpectPack;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -35,6 +39,8 @@ export function PackPage(props: {
   const [tab, setTab] = useState<
     "mods" | "find" | "updates" | "servers" | "history" | "settings"
   >(pack.files.length || pack.loader === "vanilla" ? "mods" : "find");
+  // Not while the page is open, because then the list moves when a mod is added.
+  const [small] = useState(pack.files.length > 0);
   const [removing, setRemoving] = useState<api.PackFile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -51,30 +57,21 @@ export function PackPage(props: {
   }, [viewing]);
 
   const updates = useUpdates(props);
+  const adding = useAddFiles(props);
+  useByHand(props);
 
   useEffect(() => rememberPack(pack.id), [pack.id]);
-
-  async function remove(file: api.PackFile) {
-    setRemoving(null);
-    try {
-      props.onChange(await api.removeFile(pack.id, file.path));
-      props.onNotice({ text: `${file.title} was moved to the Recycle Bin` });
-    } catch (error) {
-      props.onError(error);
-    }
-  }
 
   async function deletePack() {
     setDeleting(false);
     try {
+      await downloads.cancelAll(pack.id);
       await api.deletePack(pack.id);
       props.onDeleted();
     } catch (error) {
       props.onError(error);
     }
   }
-
-  const dependents = removing ? neededBy(pack, removing).map((f) => f.title) : [];
 
   return (
     // The rest is hidden behind a mod's page, not gone, so a search is still there afterwards.
@@ -94,7 +91,7 @@ export function PackPage(props: {
         <Glyph name="back" />
         Your packs
       </button>
-      <section className="feature compact">
+      <section className={`feature compact ${small ? "small" : ""}`}>
         <Cover id={pack.id} />
         <div className="feature-body">
           <div>
@@ -106,7 +103,7 @@ export function PackPage(props: {
               <ChangeVersion
                 pack={pack}
                 onChange={props.onChange}
-                onAdded={props.onAdded}
+                expectPack={props.expectPack}
                 onNotice={props.onNotice}
               />
             </div>
@@ -126,6 +123,7 @@ export function PackPage(props: {
       </section>
 
       <CrashReport updates={updates} />
+      <PackTrials pack={pack} trials={props.trials} />
       <MissingFiles
         pack={pack}
         onChange={props.onChange}
@@ -133,7 +131,7 @@ export function PackPage(props: {
         onError={props.onError}
       />
 
-      <div className="tabs">
+      <div className="tabs pack-tabs">
         <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>
           In this pack ({pack.files.length})
         </button>
@@ -152,14 +150,6 @@ export function PackPage(props: {
         <button aria-pressed={tab === "settings"} onClick={() => setTab("settings")}>
           Pack settings
         </button>
-        {pack.loader !== "vanilla" && (
-          <MakeFaster
-            pack={pack}
-            onChange={props.onChange}
-            onBackup={() => void updates.refresh()}
-            onNotice={props.onNotice}
-          />
-        )}
       </div>
 
       {tab === "settings" ? (
@@ -172,7 +162,7 @@ export function PackPage(props: {
         <>
           <WholePack
             pack={pack}
-            disabled={updates.busy !== null}
+            disabled={updates.busy !== undefined}
             onChange={(changed) => {
               props.onChange(changed);
               void updates.refresh();
@@ -196,24 +186,38 @@ export function PackPage(props: {
           onChange={props.onChange}
           onRemove={setRemoving}
           onFind={() => setTab("find")}
+          tools={
+            <>
+              <button disabled={adding.busy} onClick={() => void adding.choose()}>
+                <Glyph name="import" />
+                {adding.busy ? "Adding…" : "Add files"}
+              </button>
+              {pack.loader !== "vanilla" && (
+                <MakeFaster
+                  pack={pack}
+                  onChange={props.onChange}
+                  onBackup={() => void updates.refresh()}
+                  onNotice={props.onNotice}
+                />
+              )}
+            </>
+          }
           onOpen={open}
           onNotice={props.onNotice}
           onError={props.onError}
         />
       )}
 
+      <DropFiles pack={pack} onDrop={(files) => void adding.add(files)} />
       <GoBack pack={pack} updates={updates} />
       {sharing && <SharePack pack={pack} onClose={() => setSharing(false)} />}
       {removing && (
-        <Confirm
-          title={`Remove ${removing.title}?`}
-          text={
-            dependents.length
-              ? `${dependents.join(", ")} won't work without it.`
-              : "Nothing else in this pack says it needs it."
-          }
-          action="Remove"
-          onConfirm={() => void remove(removing)}
+        <RemoveFile
+          pack={pack}
+          file={removing}
+          onChange={props.onChange}
+          onNotice={props.onNotice}
+          onError={props.onError}
           onClose={() => setRemoving(null)}
         />
       )}

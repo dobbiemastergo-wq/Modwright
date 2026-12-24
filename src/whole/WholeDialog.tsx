@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { Notice } from "../App";
-import { loaderNames, type Pack, type Step } from "../api";
+import { loaderNames, type Pack } from "../api";
+import { downloads, useJob, waitingFor } from "../downloads/downloads";
 import "../share.css";
 import { Dialog, Icon, Progress } from "../ui";
 import * as api from "./api";
 
 export type Task = { kind: "modrinth"; version: string } | { kind: "friend" } | { kind: "compare" };
 
+const KEY = "whole pack";
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Checks first, shows what would happen, and only then changes the pack. */
@@ -14,58 +16,63 @@ export function WholeDialog(props: {
   pack: Pack;
   task: Task;
   onClose: () => void;
+  /** Called when the pack is changed, also after this window was closed. */
   onDone: (pack: Pack, notice: Notice) => void;
 }) {
   const { pack, task } = props;
   const comparing = task.kind === "compare";
   const [code, setCode] = useState("");
   const [report, setReport] = useState<api.Report | null>(null);
-  const [busy, setBusy] = useState<{ label: string; step: Step | null } | null>(null);
+  const job = useJob(KEY, pack.id);
   const [error, setError] = useState("");
   const [keepExtra, setKeepExtra] = useState(false);
   const [packSettings, setPackSettings] = useState(false);
 
-  async function work(label: string, job: (onStep: (step: Step) => void) => Promise<void>) {
-    setBusy({ label, step: null });
+  const label = comparing ? "Comparing the mods" : "Checking the new version";
+  // The answer is only of use in this window.
+  const checking = useRef(0);
+  useEffect(() => () => downloads.cancel(checking.current), []);
+
+  function check(from: api.From) {
     setError("");
-    try {
-      await job((step) => setBusy({ label, step }));
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(null);
-    }
+    checking.current = downloads.run({
+      label,
+      pack,
+      check: true,
+      hide: "after",
+      key: KEY,
+      work: (onStep) =>
+        comparing && from.kind === "code"
+          ? api.comparePack(pack.id, from.code, onStep)
+          : api.checkWhole(pack.id, from, onStep),
+      done: setReport,
+      failed: (e) => setError(String(e)),
+    });
   }
 
-  const check = (from: api.From) =>
-    work(comparing ? "Comparing the mods" : "Checking the new version", async (onStep) => {
-      setReport(
-        comparing && from.kind === "code"
-          ? await api.comparePack(pack.id, from.code, onStep)
-          : await api.checkWhole(pack.id, from, onStep),
-      );
+  function apply() {
+    const choices = { keep_extra: keepExtra, pack_settings: packSettings };
+    downloads.run({
+      label: comparing ? "Matching with a friend" : `Updating ${pack.name}`,
+      pack,
+      work: (onStep) => api.applyWhole(pack.id, choices, onStep),
+      done: (done) => {
+        const left = done.left_out.map((m) => m.title).join(", ");
+        props.onDone(done.pack, {
+          text: `${comparing ? "Your mods now match" : `${pack.name} was updated`}.${
+            left && ` Left out: ${left}.`
+          } You can undo it under Backups.`,
+          stay: true,
+        });
+      },
     });
-
-  const apply = () =>
-    work("Backing up and changing the pack", async () => {
-      const choices = { keep_extra: keepExtra, pack_settings: packSettings };
-      const done = await api.applyWhole(pack.id, choices);
-      const left = done.left_out.map((m) => m.title).join(", ");
-      props.onDone(done.pack, {
-        text: `${comparing ? "Your mods now match" : `${pack.name} was updated`}.${
-          left && ` Left out: ${left}.`
-        } You can undo it under Backups.`,
-        stay: true,
-      });
-    });
+    props.onClose();
+  }
 
   // A version from Modrinth needs nothing more from the player.
-  const started = useRef(false);
   useEffect(() => {
-    if (task.kind !== "modrinth" || started.current) return;
-    started.current = true;
-    void check(task);
-  });
+    if (task.kind === "modrinth") check(task);
+  }, []);
 
   const title = comparing
     ? "Compare with a friend"
@@ -83,9 +90,9 @@ export function WholeDialog(props: {
   const onlyYours = report?.changes.some((c) => c.kind === "removed") ?? false;
 
   return (
-    <Dialog title={title} onClose={() => busy || props.onClose()}>
-      {busy ? (
-        <Progress {...busy} />
+    <Dialog title={title} onClose={props.onClose}>
+      {job ? (
+        <Progress label={waitingFor(job) ?? label} step={job.step} />
       ) : report ? (
         <div className="whole-report">
           {done ? (
@@ -114,7 +121,7 @@ export function WholeDialog(props: {
           </div>
         )
       )}
-      {!busy && comparing && onlyYours && (
+      {!job && comparing && onlyYours && (
         <label className="whole-choice">
           <input
             type="checkbox"
@@ -124,7 +131,7 @@ export function WholeDialog(props: {
           Keep the mods only you have
         </label>
       )}
-      {!busy && report !== null && report.settings_kept > 0 && (
+      {!job && report !== null && report.settings_kept > 0 && (
         <label className="whole-choice">
           <input
             type="checkbox"
@@ -141,30 +148,30 @@ export function WholeDialog(props: {
         </p>
       )}
       <div className="buttons">
-        <button onClick={props.onClose} disabled={busy !== null}>
+        <button onClick={props.onClose}>
           {done ? "Close" : "Cancel"}
         </button>
         {!report && task.kind === "friend" && (
-          <button disabled={busy !== null} onClick={() => void check({ kind: "file" })}>
+          <button disabled={job !== null} onClick={() => check({ kind: "file" })}>
             Choose a file
           </button>
         )}
         {!report && task.kind !== "modrinth" && (
           <button
             className="primary"
-            disabled={!code.trim() || busy !== null}
-            onClick={() => void check({ kind: "code", code })}
+            disabled={!code.trim() || job !== null}
+            onClick={() => check({ kind: "code", code })}
           >
             {comparing ? "Compare" : "See what changes"}
           </button>
         )}
         {!report && task.kind === "modrinth" && error && (
-          <button className="primary" onClick={() => void check(task)}>
+          <button className="primary" onClick={() => check(task)}>
             Try again
           </button>
         )}
         {report && !done && (
-          <button className="primary" disabled={busy !== null} onClick={() => void apply()}>
+          <button className="primary" disabled={job !== null} onClick={apply}>
             {comparing ? "Match my mods" : "Update pack"}
           </button>
         )}

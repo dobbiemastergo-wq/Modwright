@@ -83,10 +83,15 @@ impl Store {
 
     /// Makes a backup of one world.
     pub fn back_up_world(&self, id: &str, world: &str) -> Result<()> {
+        self.save_world(id, world, "You made this backup")
+    }
+
+    /// The player asked for this backup, so it is never cleaned up automatically.
+    pub(super) fn save_world(&self, id: &str, world: &str, reason: &str) -> Result<()> {
         let pack = self.ready_for_worlds(id)?;
         let source = existing(&pack, world)?;
         let temp = Staged::new(&pack)?;
-        let info = Info::new(&pack, "You made this backup", true)?;
+        let info = Info::new(&pack, reason, true)?;
         let result = (|| {
             copy(&source, &temp.0.join(WORLDS).join(world))?;
             info.write(&temp.0)?;

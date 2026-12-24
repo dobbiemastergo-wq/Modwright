@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useReducer, useState } from "react";
 import type { Notice } from "./App";
-import type { Pack, Step } from "./api";
+import type { Pack } from "./api";
+import { downloads, useJobs } from "./downloads/downloads";
+import { changing, isActive, type Job, type Task } from "./downloads/queue";
 import * as api from "./updateApi";
 import { Dialog, Icon, Progress, Status } from "./ui";
 import "./updates.css";
@@ -21,6 +23,16 @@ const when = (backup: api.Backup) =>
     minute: "2-digit",
   });
 
+const CHECKING = "Checking for updates";
+
+/** The last report about each pack, so that it's still there after a look elsewhere. */
+const reports = new Map<
+  string,
+  { pack: Pack; report: api.UpdateReport; chosen: ReadonlySet<string> }
+>();
+
+const isSame = (a: Pack, b: Pack) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
 type Updating = ReturnType<typeof useUpdates>;
 
 /** Everything about updates and backups that has to survive switching tabs. */
@@ -31,9 +43,8 @@ export function useUpdates(props: {
   onError: (error: unknown) => void;
 }) {
   const { pack, onChange, onNotice, onError } = props;
-  const [found, setFound] = useState<{ pack: Pack; report: api.UpdateReport } | null>(null);
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const [busy, setBusy] = useState<{ label: string; step: Step | null } | null>(null);
+  const jobs = useJobs();
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [run, setRun] = useState<api.LastRun | null>(null);
   const [backups, setBackups] = useState<api.Backup[]>([]);
   const [goingBack, setGoingBack] = useState<api.Backup | null>(null);
@@ -56,59 +67,72 @@ export function useUpdates(props: {
     return () => window.removeEventListener("focus", onFocus);
   }, [refresh, pack]);
 
-  async function work(label: string, job: () => Promise<void>) {
-    setBusy({ label, step: null });
-    try {
-      await job();
-    } catch (error) {
-      onError(error);
-    } finally {
-      setBusy(null);
-      void refresh();
-    }
+  const found = reports.get(pack.id);
+  const isCheck = (j: Job) => isActive(j) && j.task.label === CHECKING && j.packId === pack.id;
+  // While the pack is being changed, there is nothing useful to check.
+  const job = changing(jobs, pack.id) ?? jobs.find(isCheck);
+
+  function work<T>(label: string, task: Pick<Task<T>, "work" | "done" | "check">) {
+    downloads.run({ label, pack, ...task });
   }
 
   return {
     // A report about an older state of the pack is worthless.
-    report: found?.pack === pack ? found.report : null,
-    chosen,
-    busy,
+    report: found && isSame(found.pack, pack) ? found.report : null,
+    chosen: found?.chosen ?? new Set<string>(),
+    busy: job && { label: job.task.label, step: job.step },
     run,
     backups,
     refresh,
     goingBack,
     setGoingBack,
     toggle: (key: string) => {
-      const next = new Set(chosen);
+      if (!found) return;
+      const next = new Set(found.chosen);
       if (!next.delete(key)) next.add(key);
-      setChosen(next);
+      reports.set(pack.id, { ...found, chosen: next });
+      redraw();
     },
     check: () =>
-      work("Checking for updates", async () => {
-        const label = "Downloading updates to check them";
-        const report = await api.checkUpdates(pack.id, (step) => setBusy({ label, step }));
-        setFound({ pack, report });
-        setChosen(new Set(report.updates.filter((u) => u.risk === "safe").map((u) => u.key)));
+      work(CHECKING, {
+        check: true,
+        work: (onStep) => api.checkUpdates(pack.id, onStep),
+        done: (report) => {
+          const safe = report.updates.filter((u) => u.risk === "safe").map((u) => u.key);
+          reports.set(pack.id, { pack, report, chosen: new Set(safe) });
+        },
       }),
-    apply: () =>
-      work("Backing up and updating", async () => {
-        const { pack: updated } = await api.applyUpdates(pack.id, [...chosen]);
-        onChange(updated);
-        onNotice({
-          text: "Updated. Press Play to see if it starts. If it crashes, you can undo it here.",
-          stay: true,
-        });
-      }),
+    apply: () => {
+      const keys = [...(found?.chosen ?? [])];
+      work(`Updating ${pack.name}`, {
+        work: (onStep) => api.applyUpdates(pack.id, keys, onStep),
+        done: ({ pack: updated }) => {
+          onChange(updated);
+          onNotice({
+            text: "Updated. Press Play to see if it starts. If it crashes, you can undo it here.",
+            stay: true,
+          });
+          return refresh();
+        },
+      });
+    },
     backUp: () =>
-      work("Making a backup", async () => {
-        await api.backUp(pack.id);
-        onNotice({ text: "The backup was made" });
+      work(`Backing up ${pack.name}`, {
+        work: (onStep) => api.backUp(pack.id, onStep),
+        done: () => {
+          onNotice({ text: "The backup was made" });
+          return refresh();
+        },
       }),
     goBack: (backup: api.Backup, worlds: boolean) => {
       setGoingBack(null);
-      return work("Going back", async () => {
-        onChange(await api.restoreBackup(pack.id, backup.id, worlds));
-        onNotice({ text: `${pack.name} is back to how it was on ${when(backup)}` });
+      work(`Going back to ${when(backup)}`, {
+        work: (onStep) => api.restoreBackup(pack.id, backup.id, worlds, onStep),
+        done: (restored) => {
+          onChange(restored);
+          onNotice({ text: `${pack.name} is back to how it was on ${when(backup)}` });
+          return refresh();
+        },
       });
     },
   };
@@ -144,7 +168,7 @@ export function CrashReport({ updates }: { updates: Updating }) {
       <div className="buttons">
         <button
           className="primary"
-          disabled={busy !== null}
+          disabled={busy !== undefined}
           onClick={() => updates.setGoingBack(run.backup)}
         >
           Undo that update
@@ -191,7 +215,7 @@ function GoBackDialog(props: { pack: Pack; backup: api.Backup; updates: Updating
       )}
       <div className="buttons">
         <button onClick={close}>Cancel</button>
-        <button className="primary" onClick={() => void updates.goBack(backup, worlds)}>
+        <button className="primary" onClick={() => updates.goBack(backup, worlds)}>
           Go back
         </button>
       </div>
@@ -218,7 +242,7 @@ export function Updates({ pack, updates }: { pack: Pack; updates: Updating }) {
             <button
               className="primary"
               disabled={pack.files.length === 0}
-              onClick={() => void updates.check()}
+              onClick={() => updates.check()}
             >
               Check for updates
             </button>
@@ -264,12 +288,12 @@ function Report({ report, updates }: { report: api.UpdateReport; updates: Updati
           <button
             className="primary big"
             disabled={chosen.size === 0}
-            onClick={() => void updates.apply()}
+            onClick={() => updates.apply()}
           >
             Update {chosen.size} selected
           </button>
         ) : (
-          <button onClick={() => void updates.check()}>Check again</button>
+          <button onClick={() => updates.check()}>Check again</button>
         )}
       </div>
       {sorted.length > 0 && (
@@ -341,7 +365,7 @@ function Backups({ updates }: { updates: Updating }) {
     <section className="update-section">
       <div className="heading">
         <h2>Backups</h2>
-        <button disabled={busy !== null} onClick={() => void updates.backUp()}>
+        <button disabled={busy !== undefined} onClick={() => updates.backUp()}>
           Back up now
         </button>
       </div>
@@ -362,7 +386,7 @@ function Backups({ updates }: { updates: Updating }) {
               </div>
               <button
                 aria-label={`Go back to ${when(b)}`}
-                disabled={busy !== null}
+                disabled={busy !== undefined}
                 onClick={() => updates.setGoingBack(b)}
               >
                 Go back

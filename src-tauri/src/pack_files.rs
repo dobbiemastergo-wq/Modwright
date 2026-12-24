@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{App, Step, local, reporter};
+use crate::{App, Step, game_settings, local, reporter};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -29,10 +29,14 @@ pub async fn import_pack(
     let Some(file) = picker.blocking_pick_file() else {
         return Ok(None);
     };
-    let store = app.store.lock().await;
-    let imported = store
-        .import_any(&app.api, &local(file)?, &reporter(progress))
-        .await?;
+    let file = local(file)?;
+    let report = reporter(progress.clone());
+    // Tells the window that there is something to show.
+    report(0, 0);
+    let store = app.store.lock().await.clone();
+    let work = store.import_any(&app.api, &file, &report);
+    let imported = app.downloads.run(&progress, work).await?;
+    game_settings::start(&*app.store.lock().await, &imported.pack);
     Ok(Some(imported))
 }
 
@@ -70,7 +74,8 @@ pub async fn export_pack(
         return Ok(None);
     };
     let file = local(file)?;
-    let store = app.store.lock().await;
+    // Nothing may change the pack while its files are read.
+    let store = app.store.lock().await.claim(&id)?;
     Ok(Some(match format {
         Format::Modrinth => {
             store.export_with(&app.api, &id, extras.as_deref(), &file)?;

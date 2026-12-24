@@ -55,8 +55,8 @@ export const checkVersion = (
   onStep: (step: Step) => void,
 ) => invoke<Update>("check_version", { id, path, version, progress: reporting(onStep) });
 /** Installs the version that was checked last. */
-export const applyVersion = (id: string, path: string) =>
-  invoke<{ pack: Pack }>("apply_version", { id, path });
+export const applyVersion = (id: string, path: string, onStep: (step: Step) => void) =>
+  invoke<{ pack: Pack }>("apply_version", { id, path, progress: reporting(onStep) });
 export const pinFile = (id: string, path: string, pinned: boolean) =>
   invoke<Pack>("pin_file", { id, path, pinned });
 export const openLink = (url: string) => invoke<void>("open_link", { url });

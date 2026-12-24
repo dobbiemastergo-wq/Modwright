@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import type { Notice } from "../App";
 import type { Pack } from "../api";
+import { useJobs } from "../downloads/downloads";
+import { changing } from "../downloads/queue";
 import { Glyph } from "../icons";
+import { prepareToPlay } from "../PlayButton";
 import { Icon } from "../ui";
 import { ago } from "./ago";
 import { joinServer, listServers, type RecentServer, recentServers, type Server } from "./api";
@@ -31,24 +34,24 @@ function useServers<T>(load: () => Promise<T[]>, onError: (error: unknown) => vo
   return servers;
 }
 
-function ServerRow(props: { id: string; server: Server; about: string } & Messages) {
-  const { server } = props;
-  const [busy, setBusy] = useState(false);
+function ServerRow(props: { pack: Pack; server: Server; about: string } & Messages) {
+  const { pack, server } = props;
+  const jobs = useJobs();
+  const change = changing(jobs, pack.id);
+  const [mine, setMine] = useState(0);
+  const busy = jobs.some((job) => job.id === mine);
 
-  async function join() {
-    setBusy(true);
-    try {
-      const name = await joinServer(props.id, server);
-      props.onNotice({
-        text: `The Minecraft Launcher is opening. Pick “${name}” next to its Play button, then press Play.`,
-        stay: true,
-      });
-    } catch (error) {
-      props.onError(error);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const join = () =>
+    setMine(
+      prepareToPlay(pack, {
+        work: (onStep) => joinServer(pack.id, server, onStep),
+        done: (name) =>
+          props.onNotice({
+            text: `The Minecraft Launcher is opening. Pick “${name}” next to its Play button, then press Play.`,
+            stay: true,
+          }),
+      }),
+    );
 
   return (
     <li>
@@ -57,7 +60,12 @@ function ServerRow(props: { id: string; server: Server; about: string } & Messag
         <strong>{server.name}</strong>
         <span>{props.about}</span>
       </div>
-      <button aria-label={`Play on ${server.name}`} disabled={busy} onClick={() => void join()}>
+      <button
+        aria-label={`Play on ${server.name}`}
+        disabled={busy || change !== undefined}
+        title={change?.task.label}
+        onClick={join}
+      >
         <Glyph name="play" />
         {busy ? "Getting ready…" : "Play"}
       </button>
@@ -83,7 +91,7 @@ export function JumpBackIn({ packs, ...messages }: { packs: Pack[] } & Messages)
         {rows.map(({ pack, server }) => (
           <ServerRow
             key={`${pack.id} ${server.address}`}
-            id={pack.id}
+            pack={pack}
             server={server}
             about={`${pack.name} · ${ago(server.last_played ?? 0)}`}
             {...messages}
@@ -114,7 +122,7 @@ export function PackServers({ pack, ...messages }: { pack: Pack } & Messages) {
         return (
           <ServerRow
             key={server.address}
-            id={pack.id}
+            pack={pack}
             server={server}
             about={`${address}${played}`}
             {...messages}

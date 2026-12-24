@@ -2,7 +2,9 @@
 
 use modwright_core::{Launcher, RecentServer, Result, Server, open_launcher};
 
-use crate::App;
+use tauri::ipc::Channel;
+
+use crate::{App, Step};
 
 #[tauri::command]
 pub async fn list_servers(app: App<'_>, id: String) -> Result<Vec<Server>> {
@@ -33,19 +35,25 @@ pub async fn join_server(
     id: String,
     name: String,
     address: String,
+    progress: Channel<Step>,
 ) -> Result<String> {
-    let store = app.store.lock().await;
-    let pack = store.get(&id)?;
-    let picked = Launcher::find()?
-        .add_joining(
-            &app.api,
-            &pack,
-            &store.game_folder(&id)?,
-            &store.launch_options(&id)?,
-            &name,
-            &address.parse()?,
-        )
-        .await?;
-    open_launcher()?;
-    Ok(picked)
+    let work = async {
+        let _turn = app.launcher.lock().await;
+        let store = app.store.lock().await.clone();
+        store.check_free(&id)?;
+        let pack = store.get(&id)?;
+        let picked = Launcher::find()?
+            .add_joining(
+                &app.api,
+                &pack,
+                &store.game_folder(&id)?,
+                &store.launch_options(&id)?,
+                &name,
+                &address.parse()?,
+            )
+            .await?;
+        open_launcher()?;
+        Ok(picked)
+    };
+    app.downloads.run(&progress, work).await
 }

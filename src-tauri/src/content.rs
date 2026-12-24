@@ -1,8 +1,8 @@
 //! Finding, adding, switching and choosing the files in a pack.
 
 use modwright_core::{
-    AddOutcome, Applied, Error, Kind, Loader, Pack, ProjectPage, Result, SearchPage, ShaderMod,
-    Switched, Update, VersionChoice, Wanted,
+    AddOutcome, Applied, Error, Filter, Kind, Loader, Pack, ProjectPage, Result, SearchPage,
+    ShaderMod, Store, Switched, Update, VersionChoice, Wanted,
 };
 use tauri::{AppHandle, Url, ipc::Channel};
 use tauri_plugin_opener::OpenerExt;
@@ -16,10 +16,11 @@ pub async fn search_content(
     text: String,
     minecraft: String,
     loader: Loader,
+    filter: Filter,
     offset: u32,
 ) -> Result<SearchPage> {
     app.api
-        .search(kind, &text, &minecraft, loader, offset)
+        .search_with(kind, &text, (&minecraft, loader), &filter, offset)
         .await
 }
 
@@ -33,15 +34,52 @@ pub async fn add_content(
     with_shader_mod: bool,
     progress: Channel<Step>,
 ) -> Result<AddOutcome> {
-    let store = app.store.lock().await;
-    let progress = reporter(progress);
     let wanted = Wanted {
         version,
         ..Wanted::new(kind, &project)
     };
-    store
-        .add_version(&app.api, &id, wanted, with_shader_mod, &progress)
-        .await
+    add(&app, &id, wanted, with_shader_mod, false, progress).await
+}
+
+/// Adds something, on trial or not. Only the last part of it changes the pack.
+pub async fn add(
+    app: &App<'_>,
+    id: &str,
+    wanted: Wanted,
+    with_shader_mod: bool,
+    on_trial: bool,
+    progress: Channel<Step>,
+) -> Result<AddOutcome> {
+    let store = app.store.lock().await.clone();
+    let report = reporter(progress.clone());
+    let work = async {
+        let mut adding = None;
+        loop {
+            let ready = store
+                .prepare_add(
+                    &app.api,
+                    id,
+                    wanted.clone(),
+                    with_shader_mod,
+                    adding,
+                    &report,
+                )
+                .await?;
+            // Only this part changes the pack, and it can't be stopped halfway.
+            let store = app.store.lock().await;
+            let added = if on_trial {
+                store.finish_try(&ready)?
+            } else {
+                store.finish_add(&ready)?
+            };
+            if let Some(added) = added {
+                return Ok(added);
+            }
+            drop(store);
+            adding = Some(ready);
+        }
+    };
+    app.downloads.run(&progress, work).await
 }
 
 /// Only reads the pack, so it doesn't keep the store locked while it waits.
@@ -79,7 +117,6 @@ pub async fn version_choices(
         .await
 }
 
-/// Only reads the pack, so it doesn't keep the store locked while it downloads.
 #[tauri::command]
 pub async fn check_version(
     app: App<'_>,
@@ -89,14 +126,21 @@ pub async fn check_version(
     progress: Channel<Step>,
 ) -> Result<Update> {
     let store = app.store.lock().await.clone();
-    store
-        .check_version(&app.api, &id, &path, &version, &reporter(progress))
-        .await
+    let report = reporter(progress.clone());
+    let work = store.check_version(&app.api, &id, &path, &version, &report);
+    app.downloads.run(&progress, work).await
 }
 
 #[tauri::command]
-pub async fn apply_version(app: App<'_>, id: String, path: String) -> Result<Applied> {
-    app.store.lock().await.apply_version(&id, &path)
+pub async fn apply_version(
+    app: App<'_>,
+    id: String,
+    path: String,
+    progress: Channel<Step>,
+) -> Result<Applied> {
+    let store = app.store.lock().await.claim(&id)?;
+    let work = move |store: &Store| store.apply_version(&id, &path);
+    app.downloads.change(&progress, store, work).await
 }
 
 #[tauri::command]

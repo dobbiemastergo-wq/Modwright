@@ -5,6 +5,7 @@ import { chosenLook } from "../Cover";
 import { Status } from "../ui";
 import * as api from "./api";
 import { Memory, Setting, TextSetting, WindowSize } from "./controls";
+import { ShareOptions } from "./GameSettings";
 import { changeCover, changePicture, removePicture, useArt } from "./pictures";
 import "./settings.css";
 import { useSaved } from "./useSaved";
@@ -192,6 +193,7 @@ export function PackSettings(props: {
       >
         <WindowSize value={all.window} onChange={(window) => set({ window })} />
       </Setting>
+      <ShareOptions pack={pack} onError={onError} />
       <Setting title="Java" text="Automatic is right for nearly every pack.">
         <JavaChoice
           value={own.java}

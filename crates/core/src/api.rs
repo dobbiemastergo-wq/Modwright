@@ -12,7 +12,7 @@ use sha1::Sha1;
 use sha2::{Digest, Sha512};
 use tokio::io::AsyncWriteExt;
 
-use crate::{Dependency, Error, Kind, Loader, PackFile, Result};
+use crate::{Dependency, Error, Filter, Kind, Loader, PackFile, Result};
 
 const USER_AGENT: &str = concat!("Packyard/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
@@ -253,26 +253,39 @@ impl Api {
         loader: Loader,
         offset: u32,
     ) -> Result<SearchPage> {
+        let all = Filter::default();
+        self.search_with(kind, text, (minecraft, loader), &all, offset)
+            .await
+    }
+
+    /// Searches what works in a pack with this Minecraft version and mod loader.
+    pub async fn search_with(
+        &self,
+        kind: Kind,
+        text: &str,
+        (minecraft, loader): (&str, Loader),
+        filter: &Filter,
+        offset: u32,
+    ) -> Result<SearchPage> {
         let loaders: Vec<String> = kind
             .accepted_tags(loader)
             .iter()
             .map(|tag| format!("categories:{tag}"))
             .collect();
-        let facets = serde_json::json!([
-            [format!("project_type:{}", kind.project_type())],
-            [format!("versions:{minecraft}")],
+        let mut facets = vec![
+            vec![format!("project_type:{}", kind.project_type())],
+            vec![format!("versions:{minecraft}")],
             loaders,
-        ]);
-        self.get(
-            self.modrinth("/search"),
-            &[
-                ("query", text.to_owned()),
-                ("facets", facets.to_string()),
-                ("offset", offset.to_string()),
-                ("limit", PAGE_SIZE.to_string()),
-            ],
-        )
-        .await
+        ];
+        facets.extend(filter.facets());
+        let mut query = vec![
+            ("query", text.to_owned()),
+            ("facets", serde_json::to_string(&facets)?),
+            ("offset", offset.to_string()),
+            ("limit", PAGE_SIZE.to_string()),
+        ];
+        query.extend(filter.sort.map(|sort| ("index", sort.index().to_owned())));
+        self.get(self.modrinth("/search"), &query).await
     }
 
     /// The best version of a project for a pack: the newest full release, or the
@@ -420,6 +433,10 @@ impl Api {
         struct Listing {
             versions: Vec<String>,
         }
+        // Then there is no need to ask, also when the server is down.
+        if is_before_neoforge(minecraft) {
+            return Ok(None);
+        }
         let first = minecraft == FIRST_NEOFORGE;
         let name = if first { "forge" } else { "neoforge" };
         let url = format!(
@@ -529,6 +546,15 @@ async fn start_over<T>(outcome: &Result<T>, attempt: u32) -> bool {
         pause(attempt).await;
     }
     again
+}
+
+/// Whether this Minecraft is older than the first one that got NeoForge.
+fn is_before_neoforge(minecraft: &str) -> bool {
+    let numbers = |version: &str| -> Option<Vec<u32>> {
+        version.split('.').map(|part| part.parse().ok()).collect()
+    };
+    let version = numbers(minecraft);
+    version.is_some() && version < numbers(FIRST_NEOFORGE)
 }
 
 /// NeoForge versions start with the Minecraft version they are for, without the

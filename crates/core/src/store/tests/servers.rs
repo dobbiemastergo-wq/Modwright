@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// The game's list of servers.
-fn list(servers: &[(&str, &str, bool)]) -> Vec<u8> {
+pub(super) fn list(servers: &[(&str, &str, bool)]) -> Vec<u8> {
     let entries: Vec<u8> = servers
         .iter()
         .flat_map(|(name, ip, hidden)| {

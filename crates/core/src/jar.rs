@@ -72,6 +72,14 @@ pub fn read(path: &Path, loader: Loader) -> Result<Vec<Mod>> {
     read_for(Side::Player, path, loader)
 }
 
+/// Only the mod that the file itself is, without looking at mods inside it.
+pub fn read_own(path: &Path, loader: Loader) -> Result<Option<Mod>> {
+    let mut mods = Vec::new();
+    let mut zip = ZipArchive::new(File::open(path)?)?;
+    read_info(&mut zip, loader, Side::Player, 0, &mut mods);
+    Ok(mods.into_iter().next())
+}
+
 /// The same for either side. Mods that say they are only for the other side are
 /// left out, and so is what they only need there.
 pub fn read_for(side: Side, path: &Path, loader: Loader) -> Result<Vec<Mod>> {
@@ -146,7 +154,26 @@ fn read_zip<R: Read + Seek>(
     depth: usize,
     mods: &mut Vec<Mod>,
 ) {
-    let nested = match loader {
+    let nested = read_info(zip, loader, side, depth, mods);
+    if depth == MAX_DEPTH {
+        return;
+    }
+    for name in nested {
+        if let Some(mut inner) = open_nested(zip, &name) {
+            read_zip(&mut inner, loader, side, depth + 1, mods);
+        }
+    }
+}
+
+/// Returns the files nested in this one.
+fn read_info<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    loader: Loader,
+    side: Side,
+    depth: usize,
+    mods: &mut Vec<Mod>,
+) -> Vec<String> {
+    match loader {
         Loader::Fabric => read_fabric(zip, side, depth, mods),
         // Quilt only looks at the Fabric file of mods that don't have its own.
         Loader::Quilt if zip.index_for_name(QUILT).is_some() => read_quilt(zip, side, depth, mods),
@@ -160,14 +187,6 @@ fn read_zip<R: Read + Seek>(
         ),
         Loader::Forge => read_forge(zip, &["META-INF/mods.toml"], side, depth, mods),
         Loader::Vanilla => Vec::new(),
-    };
-    if depth == MAX_DEPTH {
-        return;
-    }
-    for name in nested {
-        if let Some(mut inner) = open_nested(zip, &name) {
-            read_zip(&mut inner, loader, side, depth + 1, mods);
-        }
     }
 }
 

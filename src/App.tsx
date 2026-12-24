@@ -1,13 +1,17 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./api";
 import { AppUpdate } from "./AppUpdate";
 import { CreatePack } from "./CreatePack";
+import { Downloads } from "./downloads/DownloadList";
+import { downloads } from "./downloads/downloads";
+import { isActive } from "./downloads/queue";
 import { FindPacks } from "./FindPacks";
 import { Logo } from "./icons";
 import { Library } from "./Library";
 import { PackPage } from "./PackPage";
 import * as packFiles from "./packFilesApi";
 import { SettingsPage } from "./settings/SettingsPage";
+import { TrialQuestion, useTrials } from "./trying/Trials";
 import { UseCode } from "./UseCode";
 
 // The 3D parts are large, so they load when someone opens this page.
@@ -18,7 +22,11 @@ export interface Notice {
   bad?: boolean;
   /** Keep it on screen until it is closed. Problems always stay. */
   stay?: boolean;
+  action?: { text: string; run: () => void };
 }
+
+/** See `expectPack` in the app. */
+export type ExpectPack = () => (pack: api.Pack, notice: Notice) => Promise<void>;
 
 type Page = "packs" | "skins" | "settings";
 
@@ -30,7 +38,6 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const [usingCode, setUsingCode] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [importing, setImporting] = useState<{ step: api.Step | null } | null>(null);
 
   const fail = useCallback((error: unknown) => setNotice({ text: String(error), bad: true }), []);
 
@@ -53,6 +60,44 @@ export function App() {
     void reload();
   }, [reload]);
 
+  useEffect(() => {
+    downloads.onFailure = fail;
+  }, [fail]);
+
+  // Counts what the player does, to know if they are only waiting.
+  const actions = useRef(0);
+  useEffect(() => {
+    const count = () => void actions.current++;
+    const events = ["pointerdown", "keydown"] as const;
+    for (const event of events) window.addEventListener(event, count, true);
+    return () => {
+      for (const event of events) window.removeEventListener(event, count, true);
+    };
+  }, []);
+
+  /**
+   * Called when work starts that makes a new pack. Returns what to do with that
+   * pack: open it if the player only waited, or else just say that it's there.
+   */
+  const expectPack = useCallback(() => {
+    const before = actions.current;
+    return async (pack: api.Pack, notice: Notice) => {
+      await reload();
+      const show = () => {
+        setPage("packs");
+        setFinding(false);
+        setOpenId(pack.id);
+      };
+      const more = downloads.jobs.filter((job) => isActive(job) && !job.task.pack).length > 1;
+      if (actions.current === before && !more) {
+        show();
+        setNotice(notice);
+      } else {
+        setNotice({ ...notice, action: { text: `Open ${pack.name}`, run: show } });
+      }
+    };
+  }, [reload]);
+
   // Good news goes away by itself.
   useEffect(() => {
     if (!notice || notice.bad || notice.stay) return;
@@ -65,22 +110,20 @@ export function App() {
     [],
   );
 
-  async function importPack() {
-    setImporting({ step: null });
-    try {
-      const imported = await packFiles.importPack((step) => setImporting({ step }));
-      if (imported) {
+  function importPack() {
+    const arrived = expectPack();
+    downloads.run({
+      label: "Importing a pack",
+      // There is nothing to show while the player still chooses a file.
+      hide: "until step",
+      work: packFiles.importPack,
+      done: (imported) => {
+        if (!imported) return;
         const { pack, note } = imported;
-        await reload();
-        setOpenId(pack.id);
         const text = `${pack.name} was imported`;
-        setNotice(note ? { text: `${text}. ${note}`, stay: true } : { text });
-      }
-    } catch (error) {
-      fail(error);
-    } finally {
-      setImporting(null);
-    }
+        return arrived(pack, note ? { text: `${text}. ${note}`, stay: true } : { text });
+      },
+    });
   }
 
   function go(to: Page) {
@@ -89,6 +132,7 @@ export function App() {
     setFinding(false);
   }
 
+  const trials = useTrials(packs, fail);
   const open = packs?.find((p) => p.id === openId);
 
   return (
@@ -110,6 +154,13 @@ export function App() {
           </button>
         </nav>
         <AppUpdate onError={fail} />
+        <Downloads
+          packs={packs ?? []}
+          onOpen={(id) => {
+            go("packs");
+            setOpenId(id);
+          }}
+        />
       </header>
       <main>
         {page === "skins" ? (
@@ -122,41 +173,36 @@ export function App() {
           <PackPage
             key={open.id}
             pack={open}
+            trials={trials}
             onChange={update}
             onBack={() => setOpenId(null)}
             onDeleted={() => {
               setOpenId(null);
               void reload();
             }}
-            onAdded={async (pack, text) => {
-              await reload();
-              setOpenId(pack.id);
-              setNotice({ text });
-            }}
+            expectPack={expectPack}
             onNotice={setNotice}
             onError={fail}
           />
         ) : finding ? (
           <FindPacks
             onBack={() => setFinding(false)}
-            onAdded={async (pack, text) => {
-              await reload();
-              setFinding(false);
-              setOpenId(pack.id);
-              setNotice({ text });
-            }}
+            expectPack={expectPack}
             onError={fail}
           />
         ) : (
           packs && (
             <Library
               packs={packs}
-              importing={importing}
               onOpen={setOpenId}
               onCreate={() => setCreating(true)}
               onFind={() => setFinding(true)}
               onUseCode={() => setUsingCode(true)}
-              onImport={() => void importPack()}
+              onImport={importPack}
+              onCopied={async (pack) => {
+                await reload();
+                setNotice({ text: `${pack.name} was made` });
+              }}
               onNotice={setNotice}
               onError={fail}
             />
@@ -174,19 +220,30 @@ export function App() {
         />
       )}
       {usingCode && (
-        <UseCode
-          onClose={() => setUsingCode(false)}
-          onAdded={async (pack) => {
-            setUsingCode(false);
-            await reload();
-            setOpenId(pack.id);
-            setNotice({ text: `${pack.name} was added to your packs` });
-          }}
+        <UseCode onClose={() => setUsingCode(false)} expectPack={expectPack} />
+      )}
+      {packs && (
+        <TrialQuestion
+          packs={packs}
+          trials={trials}
+          onChange={update}
+          onNotice={setNotice}
+          onError={fail}
         />
       )}
       {notice && (
         <div className={`notice ${notice.bad ? "bad" : ""}`} role={notice.bad ? "alert" : "status"}>
           <span>{notice.text}</span>
+          {notice.action && (
+            <button
+              onClick={() => {
+                setNotice(null);
+                notice.action?.run();
+              }}
+            >
+              {notice.action.text}
+            </button>
+          )}
           <button className="quiet" onClick={() => setNotice(null)}>
             Close
           </button>

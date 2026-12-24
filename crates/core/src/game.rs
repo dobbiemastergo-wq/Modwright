@@ -6,14 +6,16 @@ use std::{
 };
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::{Error, Result};
 
 /// Saving a large world can take a while.
-const CLOSING_SECONDS: u32 = 30;
-/// In half seconds.
-const ASK_EVERY: u32 = 6;
+const CLOSING: Duration = Duration::from_secs(30);
+/// A large pack can take minutes before its window opens.
+const OPENING: Duration = Duration::from_secs(300);
+const ASK_AGAIN: Duration = Duration::from_secs(3);
 
 /// Ids of the packs whose game is running now.
 pub fn playing() -> Vec<String> {
@@ -29,26 +31,44 @@ pub async fn stop(pack_id: &str) -> Result<()> {
             .filter_map(|(id, pid)| (id == pack_id).then_some(pid))
             .collect()
     };
-    if close(mine, CLOSING_SECONDS).await? {
+    if close(mine, ask_to_close, OPENING, CLOSING).await? {
         return Ok(());
     }
     Err(Error::msg(
-        "Minecraft is still open. Close it from the game itself, so your world is saved.",
+        "Minecraft hasn't closed yet. It may still be loading, or saving your world. If it stays open, close it from the game itself.",
     ))
 }
 
 /// Asks programs to close until none is left, and says whether that worked.
-pub(crate) async fn close(find: impl Fn() -> Vec<Pid>, seconds: u32) -> Result<bool> {
-    for step in 0..seconds * 2 {
+/// `ask` says whether there was a window to ask. Until there is one, a program
+/// can't know that it should close, so only then does its time to do so begin.
+pub(crate) async fn close(
+    find: impl Fn() -> Vec<Pid>,
+    ask: impl Fn(Pid) -> Result<bool>,
+    opening: Duration,
+    closing: Duration,
+) -> Result<bool> {
+    let mut give_up = Instant::now() + opening;
+    let mut heard = false;
+    let mut ask_at = Instant::now();
+    while Instant::now() < give_up {
         let open = find();
         if open.is_empty() {
             return Ok(true);
         }
         // Asked again every few seconds, because a game that is still loading
-        // may not have a window yet, or may not listen to it.
-        if step % ASK_EVERY == 0 {
+        // may not listen to its window.
+        if Instant::now() >= ask_at {
+            let mut has_window = false;
             for pid in open {
-                ask_to_close(pid)?;
+                has_window |= ask(pid)?;
+            }
+            if has_window {
+                ask_at = Instant::now() + ASK_AGAIN;
+                if !heard {
+                    heard = true;
+                    give_up = Instant::now() + closing;
+                }
             }
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -98,9 +118,10 @@ fn pack_of(game: &Path) -> Option<String> {
     (in_packs && Uuid::try_parse(id).is_ok()).then(|| id.to_owned())
 }
 
-/// Sends every window of the game the message that clicking its X sends.
+/// Sends every window of a program the message that clicking its X sends. Says
+/// whether it has one.
 #[cfg(windows)]
-fn ask_to_close(pid: Pid) -> Result<()> {
+pub(crate) fn ask_to_close(pid: Pid) -> Result<bool> {
     use windows_sys::{
         Win32::{
             Foundation::{HWND, LPARAM},
@@ -111,29 +132,40 @@ fn ask_to_close(pid: Pid) -> Result<()> {
         core::BOOL,
     };
 
-    unsafe extern "system" fn close_if_theirs(window: HWND, pid: LPARAM) -> BOOL {
+    struct Search {
+        pid: u32,
+        found: bool,
+    }
+
+    unsafe extern "system" fn close_if_theirs(window: HWND, search: LPARAM) -> BOOL {
         let mut owner = 0;
-        // SAFETY: Windows passes a valid window, and `owner` outlives the call.
+        // SAFETY: Windows passes a valid window and the `Search` from below, which
+        // nothing else uses meanwhile. `owner` outlives the call.
         unsafe {
+            let search = &mut *(search as *mut Search);
             GetWindowThreadProcessId(window, &mut owner);
-            if owner as LPARAM == pid && IsWindowVisible(window) != 0 {
-                PostMessageW(window, WM_CLOSE, 0, 0);
+            if owner == search.pid && IsWindowVisible(window) != 0 {
+                search.found |= PostMessageW(window, WM_CLOSE, 0, 0) != 0;
             }
         }
         1 // Go on to the next window.
     }
 
-    // SAFETY: the callback has the right signature and only uses its arguments.
-    unsafe { EnumWindows(Some(close_if_theirs), pid.as_u32() as LPARAM) };
-    Ok(())
+    let mut search = Search {
+        pid: pid.as_u32(),
+        found: false,
+    };
+    // SAFETY: the callback has the right signature, and `search` outlives the call.
+    unsafe { EnumWindows(Some(close_if_theirs), &raw mut search as LPARAM) };
+    Ok(search.found)
 }
 
 #[cfg(not(windows))]
-fn ask_to_close(pid: Pid) -> Result<()> {
+pub(crate) fn ask_to_close(pid: Pid) -> Result<bool> {
     std::process::Command::new("kill")
         .arg(pid.to_string())
         .output()?;
-    Ok(())
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -152,6 +184,34 @@ mod tests {
         assert_eq!(pack(format!("/elsewhere/{id}/files")), None);
         assert_eq!(pack("/home/me/packs/mine/files".into()), None);
         assert_eq!(pack("files".into()), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn waits_for_a_window_before_time_starts_running() {
+        let seconds = Duration::from_secs;
+        // When the window opens, how long closing takes after that, and the outcome.
+        for (opens, saves, closed) in [
+            (0, 5, true),
+            (100, 20, true),
+            (0, 40, false),
+            (400, 0, false),
+        ] {
+            let start = Instant::now();
+            let asked = std::cell::Cell::new(None);
+            let find = || match asked.get() {
+                Some(at) if Instant::now() >= at + seconds(saves) => Vec::new(),
+                _ => vec![Pid::from_u32(1)],
+            };
+            let ask = |_| {
+                let has_window = start.elapsed() >= seconds(opens);
+                if has_window && asked.get().is_none() {
+                    asked.set(Some(Instant::now()));
+                }
+                Ok(has_window)
+            };
+            let outcome = close(find, ask, OPENING, CLOSING).await.unwrap();
+            assert_eq!(outcome, closed, "{opens} {saves}");
+        }
     }
 
     #[cfg(unix)]

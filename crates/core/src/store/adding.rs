@@ -1,6 +1,6 @@
 //! Adding mods, resource packs and shaders from Modrinth to a pack.
 
-use std::{fs, path::Path};
+use std::{collections::HashMap, fs, path::Path};
 
 use serde::Serialize;
 
@@ -10,7 +10,9 @@ use super::{
     write_pack,
 };
 use crate::{
-    Api, Error, Kind, Loader, Pack, PackFile, Progress, Result, jar,
+    Api, Error, Kind, Loader, Pack, PackFile, Progress, Result,
+    halt::WorkFolder,
+    jar,
     paths::safe_relative,
     resolve::{self, Wanted},
 };
@@ -25,6 +27,18 @@ pub struct AddOutcome {
     /// Titles of everything else that was added.
     pub also_added: Vec<String>,
     pub notes: Vec<String>,
+}
+
+/// Downloaded files that aren't in the pack yet. They are deleted with this.
+pub struct Adding {
+    pub(super) project: String,
+    /// The pack that this was worked out for.
+    pub(super) before: Pack,
+    files: Vec<PackFile>,
+    /// Places in the pack of files that have to be switched on.
+    switch_on: Vec<usize>,
+    notes: Vec<String>,
+    temp: WorkFolder,
 }
 
 /// Whether a pack has a mod that makes shaders work.
@@ -72,12 +86,31 @@ impl Store {
         with_shader_mod: bool,
         progress: Progress<'_>,
     ) -> Result<AddOutcome> {
+        let adding = self
+            .prepare_add(api, id, wanted, with_shader_mod, None, progress)
+            .await?;
+        self.finish_add(&adding)?
+            .ok_or_else(|| Error::msg("The pack was changed in the meantime. Try again."))
+    }
+
+    /// Downloads what has to be added, beside the pack. The pack may change while
+    /// this runs. `earlier` is an attempt that didn't fit the pack anymore, whose
+    /// files don't have to be downloaded again.
+    pub async fn prepare_add(
+        &self,
+        api: &Api,
+        id: &str,
+        wanted: Wanted,
+        with_shader_mod: bool,
+        earlier: Option<Adding>,
+        progress: Progress<'_>,
+    ) -> Result<Adding> {
         let kind = wanted.kind.unwrap_or(Kind::Mod);
-        let project = &wanted.project.clone().unwrap_or_default();
+        let project = wanted.project.clone().unwrap_or_default();
         let version = wanted.version.clone();
         let folder = self.ready(id)?;
-        let mut pack = read_pack(&folder)?;
-        if resolve::installed(&pack, project) {
+        let pack = read_pack(&folder)?;
+        if resolve::installed(&pack, &project) {
             return Err(Error::msg(format!(
                 "This {} is already in the pack",
                 kind.name()
@@ -98,7 +131,7 @@ impl Store {
         }
         let plan = resolve::plan_add(api, &pack, wanted).await?;
         let is_chosen =
-            |f: &PackFile| f.project_id.as_ref() == Some(project) && f.version_id == version;
+            |f: &PackFile| f.project_id.as_ref() == Some(&project) && f.version_id == version;
         if version.is_some() && !plan.files.iter().any(is_chosen) {
             return Err(Error::msg("That version isn't for this pack"));
         }
@@ -120,22 +153,48 @@ impl Store {
                 }
             }
         }
-        let temp = self.temp()?;
-        download_all(api, &plan.files, &temp.path, progress).await?;
-        // The game may have been started while the download ran.
-        self.ready(id)?;
-
-        let others = plan.files.iter();
-        let others = others.filter(|f| f.project_id.as_ref() != Some(project));
-        let also_added = others.map(|f| f.title.clone()).collect();
-        let mut notes = plan.notes;
-        let mut moves = Moves::default();
-        for file in &plan.files {
-            let path = safe_relative(&file.path)?;
-            moves.make(temp.path.join(&path), game.join(&path))?;
+        let mut have = HashMap::new();
+        if let Some(earlier) = &earlier {
+            for file in &earlier.files {
+                let path = earlier.temp.path.join(safe_relative(&file.path)?);
+                have.insert(file.sha512.to_lowercase(), path);
+            }
         }
-        for i in switch_on {
-            let file = &mut pack.files[i];
+        let temp = self.temp()?;
+        let near = api.with_local(have);
+        download_all(&near, &plan.files, &temp.path, progress).await?;
+        Ok(Adding {
+            project,
+            before: pack,
+            files: plan.files,
+            switch_on,
+            notes: plan.notes,
+            temp,
+        })
+    }
+
+    /// Puts what was downloaded in the pack. Either all of it is added or nothing.
+    /// Returns nothing if the pack was changed since, because something else can be
+    /// needed now. Then it has to be prepared again.
+    pub fn finish_add(&self, adding: &Adding) -> Result<Option<AddOutcome>> {
+        // The game may have been started while the download ran.
+        let folder = self.ready(&adding.before.id)?;
+        let mut pack = read_pack(&folder)?;
+        if pack != adding.before {
+            return Ok(None);
+        }
+        let game = folder.join("files");
+        let others = adding.files.iter();
+        let others = others.filter(|f| f.project_id.as_ref() != Some(&adding.project));
+        let also_added = others.map(|f| f.title.clone()).collect();
+        let mut notes = adding.notes.clone();
+        let mut moves = Moves::default();
+        for file in &adding.files {
+            let path = safe_relative(&file.path)?;
+            moves.make(adding.temp.path.join(&path), game.join(&path))?;
+        }
+        for i in &adding.switch_on {
+            let file = &mut pack.files[*i];
             let from = game.join(safe_relative(&file.path)?);
             file.path = switched(&file.path, true);
             moves.make(from, game.join(safe_relative(&file.path)?))?;
@@ -144,14 +203,14 @@ impl Store {
                 file.title
             ));
         }
-        pack.files.extend(plan.files);
+        pack.files.extend(adding.files.iter().cloned());
         write_pack(&folder, &pack)?;
         moves.keep();
-        Ok(AddOutcome {
+        Ok(Some(AddOutcome {
             pack,
             also_added,
             notes,
-        })
+        }))
     }
 
     /// Finds out if shaders work in a pack, and what would make them work.

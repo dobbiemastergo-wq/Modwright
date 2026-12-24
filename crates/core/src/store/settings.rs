@@ -112,7 +112,7 @@ impl Store {
         if name.chars().count() > MAX_NAME {
             return Err(Error::msg("That name is too long"));
         }
-        let folder = self.folder(id)?;
+        let folder = self.free(id)?;
         let mut pack = read_pack(&folder)?;
         pack.name = name.to_owned();
         write_pack(&folder, &pack)?;
@@ -191,14 +191,14 @@ fn image(base64: &str, start: &[u8]) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn remove(file: &Path) -> Result<()> {
+pub(super) fn remove(file: &Path) -> Result<()> {
     match fs::remove_file(file) {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
         _ => Ok(()),
     }
 }
 
-fn read_bytes(file: &Path) -> Result<Option<Vec<u8>>> {
+pub(super) fn read_bytes(file: &Path) -> Result<Option<Vec<u8>>> {
     match fs::read(file) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
@@ -206,13 +206,13 @@ fn read_bytes(file: &Path) -> Result<Option<Vec<u8>>> {
     }
 }
 
-fn read<T: DeserializeOwned>(file: &Path) -> Result<Option<T>> {
+pub(super) fn read<T: DeserializeOwned>(file: &Path) -> Result<Option<T>> {
     let bytes = read_bytes(file)?;
     Ok(bytes.map(|b| serde_json::from_slice(&b)).transpose()?)
 }
 
 /// Writes to a second file first, so a crash can't leave half a file.
-fn write(file: &Path, bytes: &[u8]) -> Result<()> {
+pub(super) fn write(file: &Path, bytes: &[u8]) -> Result<()> {
     let temp = file.with_extension("tmp");
     fs::write(&temp, bytes)?;
     Ok(fs::rename(temp, file)?)

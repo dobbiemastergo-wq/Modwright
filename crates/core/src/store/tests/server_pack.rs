@@ -24,6 +24,8 @@ const JARS: [(&str, &str, &str); 5] = [
     ),
 ];
 
+const SERVER: &str = "https://piston-data.mojang.com/v1/objects/59353f/server.jar";
+
 fn jar(info: &str) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default();
@@ -47,8 +49,11 @@ impl World {
         let versions = json!({ "versions": [{ "id": "1.21.1", "url": details }] });
         self.get("/minecraft.json", versions).await;
         let java = json!({ "component": "java-runtime-delta", "majorVersion": 21 });
-        self.get("/1.21.1.json", json!({ "javaVersion": java }))
-            .await;
+        self.get(
+            "/1.21.1.json",
+            json!({ "javaVersion": java, "downloads": { "server": { "url": SERVER } } }),
+        )
+        .await;
         let installer = |version: &str, stable: bool| json!({ "url": "", "version": version, "stable": stable });
         let installers = json!([installer("1.2.0", false), installer("1.1.1", true)]);
         self.get("/versions/installer", installers).await;
@@ -168,6 +173,25 @@ async fn puts_in_what_a_server_needs_and_nothing_personal() {
 }
 
 #[tokio::test]
+async fn makes_a_server_without_a_mod_loader() {
+    let w = World::new().await;
+    w.server_services().await;
+    let created = w.store.create(&w.api, "P", "1.21.1", Loader::Vanilla);
+    let pack = created.await.unwrap();
+    let (made, zip) = w.make_server(&pack).await.unwrap();
+    assert_eq!(made, ServerPack::default());
+    let folder = w.dir.path().join("server");
+    // The game's own server is never in it.
+    let names = unzip(&zip, &folder);
+    assert_eq!(names, ["How to start.txt", "start.bat", "start.sh"]);
+    for script in ["start.bat", "start.sh"] {
+        let script = fs::read_to_string(folder.join(script)).unwrap();
+        let download = format!("curl -fL -o server.jar {SERVER}");
+        assert!(script.contains(&download), "{script}");
+    }
+}
+
+#[tokio::test]
 async fn refuses_versions_that_would_be_commands() {
     let w = World::new().await;
     w.server_services().await;
@@ -260,6 +284,43 @@ async fn asks_about_the_eula_and_checks_java() {
     assert!(!again.contains("Type yes"), "{again}");
 }
 
+/// A download that fails is tried again the next time, and one that worked isn't.
+#[cfg(unix)]
+#[tokio::test]
+async fn downloads_the_server_once() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let w = World::new().await;
+    w.server_services().await;
+    let created = w.store.create(&w.api, "P", "1.21.1", Loader::Vanilla);
+    let (_, zip) = w.make_server(&created.await.unwrap()).await.unwrap();
+    let folder = w.dir.path().join("server");
+    unzip(&zip, &folder);
+    fs::write(folder.join("eula.txt"), "eula=false\n").unwrap();
+    let tools = w.dir.path().join("tools");
+    fs::create_dir(&tools).unwrap();
+    let tool = |name: &str, text: &str| {
+        fs::write(tools.join(name), format!("#!/bin/sh\n{text}\n")).unwrap();
+        fs::set_permissions(tools.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    tool(
+        "java",
+        "[ \"$1\" = -version ] && echo 'openjdk version \"21.0.4\"' >&2 || echo \"ran $*\"",
+    );
+
+    tool("curl", "echo half > server.jar; exit 18");
+    let said = start(&folder, "", &tools).await;
+    assert!(said.contains("couldn't be made ready"), "{said}");
+    assert!(!said.contains("ran "), "{said}");
+    tool("curl", "echo whole > server.jar; echo downloaded");
+    let said = start(&folder, "", &tools).await;
+    assert!(said.contains("downloaded"), "{said}");
+    assert!(said.contains("ran -Xmx4G -jar server.jar nogui"), "{said}");
+    let said = start(&folder, "", &tools).await;
+    assert!(!said.contains("downloaded"), "{said}");
+    assert!(said.contains("ran "), "{said}");
+}
+
 /// The folder with this Java on GitHub's build machines, or else just any Java.
 fn java_folder(version: u32) -> PathBuf {
     let home = std::env::var_os(format!("JAVA_HOME_{version}_X64"));
@@ -339,4 +400,10 @@ async fn live_start_a_forge_server() {
 #[ignore = "needs the internet"]
 async fn live_start_an_old_forge_server() {
     live_server("1.16.5", Loader::Forge, 8, &[JEI]).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_start_a_server_without_a_mod_loader() {
+    live_server("1.21.1", Loader::Vanilla, 21, &[]).await;
 }

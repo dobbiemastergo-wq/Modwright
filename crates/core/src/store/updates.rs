@@ -26,8 +26,10 @@ use crate::{
 };
 
 mod faster;
+mod waiting;
 
 pub use faster::{Faster, LeftOut, Suggestion};
+pub use waiting::Waiting;
 
 /// Downloaded updates that haven't been applied, in the folder with all packs.
 pub(super) const CACHE: &str = ".updates";
@@ -284,12 +286,15 @@ pub(super) fn why_not(file: &PackFile, game: &Path) -> Result<Option<&'static st
     })
 }
 
-async fn find_candidates(
-    api: &Api,
-    pack: &Pack,
-    files: &[&PackFile],
-    unchecked: &mut Vec<Unchecked>,
-) -> Result<Vec<Candidate>> {
+/// A file with its version on Modrinth, if it is there, and a newer one.
+struct Newer<'a> {
+    file: &'a PackFile,
+    kind: Kind,
+    now: Option<Version>,
+    next: Option<Version>,
+}
+
+async fn find_newer<'a>(api: &Api, pack: &Pack, files: &[&'a PackFile]) -> Result<Vec<Newer<'a>>> {
     let hashes: Vec<String> = files.iter().map(|f| f.sha512.to_lowercase()).collect();
     let mut current = HashMap::new();
     if !hashes.is_empty() {
@@ -313,28 +318,49 @@ async fn find_candidates(
         }
     }
 
-    let mut candidates = Vec::new();
+    let mut all = Vec::new();
     for (file, hash) in files.iter().zip(&hashes) {
         let Some(kind) = Kind::of(file) else {
             continue;
         };
-        let Some(now) = current.get(hash) else {
+        let now = current.get(hash).cloned();
+        // Dates are ISO 8601 in UTC, so they sort correctly as text.
+        let newer = |v: &&Version| {
+            now.as_ref()
+                .is_some_and(|now| v.id != now.id && v.date_published > now.date_published)
+                && v.fits(&pack.minecraft, kind.accepted_tags(pack.loader))
+                && v.main_file()
+                    .is_some_and(|f| !f.hashes.sha512.eq_ignore_ascii_case(hash))
+        };
+        let next = releases.get(hash).filter(newer);
+        let next = next.or_else(|| any.get(hash).filter(newer)).cloned();
+        all.push(Newer {
+            file,
+            kind,
+            now,
+            next,
+        });
+    }
+    Ok(all)
+}
+
+async fn find_candidates(
+    api: &Api,
+    pack: &Pack,
+    files: &[&PackFile],
+    unchecked: &mut Vec<Unchecked>,
+) -> Result<Vec<Candidate>> {
+    let mut candidates = Vec::new();
+    for newer in find_newer(api, pack, files).await? {
+        let Newer { file, kind, .. } = newer;
+        let Some(now) = &newer.now else {
             unchecked.push(Unchecked {
                 title: file.title.clone(),
                 reason: "It isn't on Modrinth".into(),
             });
             continue;
         };
-        // Dates are ISO 8601 in UTC, so they sort correctly as text.
-        let newer = |v: &&Version| {
-            v.id != now.id
-                && v.date_published > now.date_published
-                && v.fits(&pack.minecraft, kind.accepted_tags(pack.loader))
-                && v.main_file()
-                    .is_some_and(|f| !f.hashes.sha512.eq_ignore_ascii_case(hash))
-        };
-        let next = releases.get(hash).filter(newer);
-        if let Some(next) = next.or_else(|| any.get(hash).filter(newer)) {
+        if let Some(next) = &newer.next {
             candidates.push(candidate(api, pack, file, kind, now, next).await?);
         }
     }

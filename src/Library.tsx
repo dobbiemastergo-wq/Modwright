@@ -1,14 +1,20 @@
+import { useCallback, useEffect, useState } from "react";
 import type { Notice } from "./App";
-import { loaderNames, type Pack, type Step } from "./api";
+import { loaderNames, type Pack } from "./api";
 import { kindOf } from "./contentApi";
 import { Cover } from "./Cover";
+import { NewPacks } from "./downloads/DownloadList";
 import { Landscape } from "./covers/Landscape";
 import { looks } from "./covers/looks";
 import { Glyph } from "./icons";
 import { lastPack } from "./lastPack";
+import * as library from "./library/api";
+import { arrange, type Sort, sorts } from "./library/arrange";
+import "./library/library.css";
+import { PackMenu } from "./library/PackMenu";
+import { useWaiting } from "./library/useWaiting";
 import { PlayButton } from "./PlayButton";
 import { JumpBackIn } from "./servers/Servers";
-import { Progress } from "./ui";
 
 function describe(pack: Pack) {
   const count = pack.files.filter((f) => kindOf(f) === "mod").length;
@@ -16,25 +22,63 @@ function describe(pack: Pack) {
   return `${loaderNames[pack.loader]} ${pack.minecraft}, ${mods}`;
 }
 
+const SORT = "library-sort";
+
+function savedSort(): Sort {
+  const saved = localStorage.getItem(SORT);
+  return saved && saved in sorts ? (saved as Sort) : "name";
+}
+
+/** On packs that have something newer. */
+function HasUpdates({ waiting }: { waiting: library.Waiting | null }) {
+  if (!waiting?.modpack && !waiting?.files) return null;
+  const { modpack, files } = waiting;
+  return (
+    <span className="has-updates">
+      <Glyph name="lift" />
+      {modpack ? "New version" : files === 1 ? "1 update" : `${files} updates`}
+    </span>
+  );
+}
+
 export function Library(props: {
   packs: Pack[];
-  importing: { step: Step | null } | null;
   onOpen: (id: string) => void;
   onCreate: () => void;
   onImport: () => void;
   onFind: () => void;
   onUseCode: () => void;
+  onCopied: (pack: Pack) => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
-  const { packs } = props;
+  const { packs, onError } = props;
+  const [info, setInfo] = useState<Record<string, library.PackInfo>>({});
+  const [text, setText] = useState("");
+  const [sort, setSort] = useState(savedSort);
+  const waiting = useWaiting(packs);
+
+  const refresh = useCallback(() => library.library().then(setInfo, onError), [onError]);
+  // Also after a pack was added or copied.
+  useEffect(() => void refresh(), [refresh, packs]);
+
   const recent = lastPack();
   const featured = packs.find((pack) => pack.id === recent) ?? packs[0];
-  const others = packs.filter((pack) => pack !== featured);
+  const groups = arrange(packs, info, text, sort);
+  const names = Object.values(info).flatMap((i) => i.group ?? []);
+  const menu = (pack: Pack) => (
+    <PackMenu
+      pack={pack}
+      info={info[pack.id]}
+      groups={[...new Set(names)].sort()}
+      onCopied={props.onCopied}
+      onGrouped={() => void refresh()}
+    />
+  );
 
   const buttons = (
     <div className="buttons">
-      <button onClick={props.onImport} disabled={props.importing !== null}>
+      <button onClick={props.onImport}>
         <Glyph name="import" />
         Import a pack
       </button>
@@ -52,14 +96,11 @@ export function Library(props: {
       </button>
     </div>
   );
-  const progress = props.importing && (
-    <Progress label="Importing the pack" step={props.importing.step} />
-  );
 
   if (!featured) {
     return (
       <>
-        {progress}
+        <NewPacks />
         <section className="feature">
           <Landscape look={looks[0]} seed="first pack" />
           <div className="feature-body">
@@ -84,6 +125,7 @@ export function Library(props: {
             <p>{describe(featured)}</p>
           </div>
           <div className="buttons">
+            {menu(featured)}
             <button className="big" onClick={() => props.onOpen(featured.id)}>
               Open pack
             </button>
@@ -93,19 +135,64 @@ export function Library(props: {
       </section>
       <JumpBackIn packs={packs} onNotice={props.onNotice} onError={props.onError} />
       <div className="heading">
-        <h2>{others.length ? "Your other packs" : "Add another pack"}</h2>
+        <h2>{packs.length > 1 ? "Your packs" : "Add another pack"}</h2>
         {buttons}
       </div>
-      {progress}
-      <div className="grid">
-        {others.map((pack) => (
-          <button key={pack.id} className="card" onClick={() => props.onOpen(pack.id)}>
-            <Cover id={pack.id} />
-            <strong>{pack.name}</strong>
-            <span>{describe(pack)}</span>
-          </button>
+      <NewPacks />
+      {packs.length > 1 && (
+        <>
+          <div className="search-row">
+            <div className="search">
+              <Glyph name="search" />
+              <input
+                type="search"
+                aria-label="Search your packs"
+                placeholder="Search your packs"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </div>
+            <select
+              aria-label="Sort packs by"
+              value={sort}
+              onChange={(e) => {
+                localStorage.setItem(SORT, e.target.value);
+                setSort(e.target.value as Sort);
+              }}
+            >
+              {Object.entries(sorts).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {groups.length === 0 && <p className="none">No pack matches “{text.trim()}”.</p>}
+        </>
+      )}
+      {packs.length > 1 &&
+        groups.map((group) => (
+          <section className="pack-group" key={group.name}>
+            {(group.name || groups.length > 1) && (
+              <h3>
+                {group.name || "Other packs"} <span>{group.packs.length}</span>
+              </h3>
+            )}
+            <div className="grid">
+              {group.packs.map((pack) => (
+                <div className="pack-card" key={pack.id}>
+                  <button className="card" onClick={() => props.onOpen(pack.id)}>
+                    <Cover id={pack.id} />
+                    <strong>{pack.name}</strong>
+                    <span>{describe(pack)}</span>
+                    <HasUpdates waiting={waiting(pack)} />
+                  </button>
+                  {menu(pack)}
+                </div>
+              ))}
+            </div>
+          </section>
         ))}
-      </div>
     </>
   );
 }

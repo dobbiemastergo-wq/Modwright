@@ -49,6 +49,13 @@ async function until(what, check, seconds = 60) {
   assert.fail(`Waited ${seconds} seconds for ${what}`);
 }
 
+/** The first start of Java on a build machine can take a quarter of a minute. */
+const opened = (program) =>
+  Promise.race([
+    new Promise((resolve) => program.stdout.once("data", resolve)),
+    sleep(60_000).then(() => assert.fail("Its window didn't open")),
+  ]);
+
 const button = (name) => page.getByRole("button", { name, exact: true });
 
 // Names with a dot are Packyard's own work folders.
@@ -131,12 +138,15 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.screenshot({ path: join(screenshots, "pack.png") });
   });
 
+  assert.ok(id, "Every other step needs that pack");
+
   await t.test("remove a mod in the search results, and add it again", async () => {
     const before = modsIn(id);
     await button("Remove Mod Menu").click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
     await button("Add Mod Menu").waitFor();
-    assert.deepEqual(modsIn(id), before.filter((name) => !name.startsWith("modmenu")));
+    // The mods that were only there for it are gone too.
+    assert.deepEqual(modsIn(id), []);
 
     // Adding a mod must not move the list, not even for a moment.
     await page.evaluate(() => {
@@ -193,6 +203,43 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       }
     }
     assert.deepEqual(modsIn(id), before);
+  });
+
+  await t.test("find a file that was put in the folder by hand", async () => {
+    const file = join(packs, id, "files", "mods", "by-hand.jar");
+    writeFileSync(file, "not really a mod");
+    await button("Your packs").click();
+    await button("Open pack").click();
+    await button("Remove by-hand.jar").waitFor();
+    await page.getByLabel("Search in this pack").fill("by-hand");
+    assert.equal(await page.getByRole("switch").count(), 1);
+    await page.screenshot({ path: join(screenshots, "by-hand.png") });
+    await button("Remove by-hand.jar").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await until("the file to be gone", () => !existsSync(file));
+  });
+
+  await t.test("copy a pack in the library, and put it in a group", async () => {
+    await button("Your packs").click();
+    await button("More for First pack").click();
+    await button("Make a copy").click();
+    await button("Make the copy").click();
+    await page.getByText("First pack copy was made").waitFor();
+    const copy = packIds().find((name) => name !== id);
+    assert.deepEqual(modsIn(copy), modsIn(id));
+
+    await button("More for First pack copy").click();
+    await button("Move to a group").click();
+    await page.getByLabel("New group").fill("With friends");
+    await button("Make the group").click();
+    await page.getByRole("heading", { name: /^With friends/ }).waitFor();
+    await page.screenshot({ path: join(screenshots, "library.png"), fullPage: true });
+
+    await page.getByRole("button", { name: /^First pack copy/ }).click();
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
+    await button("Open pack").click();
   });
 
   await t.test("read about a mod, choose an older version, and keep it", async () => {
@@ -486,7 +533,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     copyFileSync(join(java, "java.exe"), program);
     launcher = spawn(program, ["tests/windows/FakeGame.java"]);
     const closed = new Promise((resolve) => launcher.once("exit", resolve));
-    await sleep(5000); // Its window opens a moment after the program starts.
+    await opened(launcher);
     await button("Play").click();
     const question = page.getByRole("dialog", { name: "Close the Minecraft Launcher?" });
     await question.waitFor();
@@ -509,7 +556,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir]);
     const closed = new Promise((resolve) => game.once("exit", resolve));
     await page.getByText("Playing", { exact: true }).waitFor();
-    await sleep(3000); // Its window opens a moment after the program starts.
+    await opened(game);
     await page.screenshot({ path: join(screenshots, "playing.png") });
 
     // The game still counts as running on every other page.
@@ -533,6 +580,16 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Stop").click();
     await button("Play").waitFor();
     assert.equal(await closed, 0, "the game closed by itself and wasn't killed");
+  });
+
+  await t.test("stop a game that is still loading", async () => {
+    const { gameDir } = entries()[`modwright-${id}`];
+    const loading = ["--loading", "5"];
+    game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir, ...loading]);
+    const closed = new Promise((resolve) => game.once("exit", resolve));
+    await button("Stop").click();
+    await button("Play").waitFor();
+    assert.equal(await closed, 0, "it closed as soon as it had a window");
   });
 
   await t.test("put a world back, look at a screenshot, and copy a clean log", async () => {
@@ -590,6 +647,57 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     const clipboard = execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"]);
     assert.match(clipboard.toString(), /Users\\\(user\)\\Packyard/);
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  });
+
+  await t.test("try a mod, play with it, and undo it", async () => {
+    const title = "Roughly Enough Items (REI)";
+    const folder = join(packs, id);
+    const files = () => JSON.parse(readFileSync(join(folder, "pack.json"), "utf8")).files;
+    const log = join(folder, "files", "logs", "latest.log");
+    const [filesBefore, modsBefore, logBefore] = [files(), modsIn(id), readFileSync(log)];
+
+    await button("Add more").click();
+    await page.getByRole("searchbox").fill("Roughly Enough Items");
+    await button(`Try ${title}`).click();
+    await button(`Undo ${title}`).waitFor();
+    await page.getByText("On trial. Play to see if you like it.").waitFor();
+    const added = files().filter((f) => !filesBefore.some((old) => old.path === f.path));
+    assert.ok(added.length > 1, "it brought other mods along");
+    assert.equal(modsIn(id).length, modsBefore.length + added.length);
+    await page.screenshot({ path: join(screenshots, "trial.png") });
+
+    game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", join(folder, "files")]);
+    const closed = new Promise((resolve) => game.once("exit", resolve));
+    await page.getByText("Playing", { exact: true }).waitFor();
+    // The app looks again when the player comes back to it.
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByText("On trial. You're playing with it now.").waitFor();
+    // The stand-in game doesn't write these itself.
+    writeFileSync(log, "[11:00:00] [Render thread/INFO]: Sound engine started\n");
+    writeFileSync(join(folder, "files", "saves", "Home", "level.dat"), "not a real one");
+    await opened(game);
+    await button("Stop").click();
+    await closed;
+
+    const question = page.getByRole("dialog", { name: `Keep ${title}?` });
+    await question.waitFor();
+    await page.screenshot({ path: join(screenshots, "keep-or-undo.png") });
+    await question.getByRole("button", { name: "Undo" }).click();
+    const undo = page.getByRole("dialog", { name: `Undo ${title}?` });
+    await undo.getByText("You played Home with it", { exact: false }).waitFor();
+    await undo.getByRole("checkbox", { name: /^Back up this world first/ }).check();
+    await page.screenshot({ path: join(screenshots, "undo-trial.png") });
+    await undo.getByRole("button", { name: "Undo" }).click();
+    await page.getByText("Home backed up.", { exact: false }).waitFor();
+
+    assert.deepEqual(files(), filesBefore);
+    assert.deepEqual(modsIn(id), modsBefore);
+    await button(`Undo ${title}`).waitFor({ state: "detached" });
+    const backups = readdirSync(join(folder, "world-backups")).map((name) =>
+      readFileSync(join(folder, "world-backups", name, "backup.json"), "utf8"),
+    );
+    assert.ok(backups.some((text) => text.includes(`Before removing ${title}`)), backups.join());
+    writeFileSync(log, logBefore);
   });
 
   await t.test("update an old mod, see a crash, and undo it", async () => {
@@ -650,6 +758,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
   await t.test("make the pack faster, and undo it", async () => {
     const before = modsIn(id);
+    await page.getByRole("button", { name: /^In this pack/ }).click();
     await button("Make it faster").click();
     const dialog = page.getByRole("dialog");
     // The shader already brought Sodium along.
@@ -660,6 +769,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByText("You can undo it under Updates", { exact: false }).waitFor();
     assert.ok(modsIn(id).some((name) => name.startsWith("lithium")), modsIn(id).join());
 
+    await button("Updates").click();
     const row = page.getByRole("listitem").filter({ hasText: "Before making it faster" });
     await row.getByRole("button").click();
     await dialog.getByRole("button", { name: "Go back" }).click();
@@ -779,6 +889,25 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByLabel("Search modpacks").fill("Fabulously Optimized");
     await button("Install Fabulously Optimized").waitFor();
     await page.screenshot({ path: join(screenshots, "find-packs.png") });
+
+    // Cancel it first, while the rest of the app keeps working.
+    const before = readdirSync(packs).filter((name) => name !== ".updates").sort();
+    await button("Install Fabulously Optimized").click();
+    await button("Skins").click();
+    await button("Packs").click();
+    await page.getByRole("button", { name: /^Downloads/ }).click();
+    const cancel = button("Cancel Installing Fabulously Optimized");
+    await cancel.waitFor();
+    await page.screenshot({ path: join(screenshots, "downloads.png") });
+    await cancel.click();
+    await cancel.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    const left = () => readdirSync(packs).filter((name) => name !== ".updates").sort().join();
+    await until("the cancelled install to be gone", () => left() === before.join());
+
+    await button("Find packs").click();
+    await page.getByLabel("Minecraft version").selectOption("1.21.1");
+    await page.getByLabel("Search modpacks").fill("Fabulously Optimized");
     await button("Install Fabulously Optimized").click();
     await page
       .getByText("Fabulously Optimized was added", { exact: false })
@@ -864,6 +993,25 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     const copied = packIds().map((pack) => join(packs, pack, "files", world));
     const [copy] = copied.filter((file) => existsSync(file));
     assert.equal(readFileSync(copy, "utf8"), "my world");
+  });
+
+  await t.test("copy options and keybinds to the other packs", async () => {
+    const options = (pack) => join(packs, pack, "files", "options.txt");
+    const jump = "key_key.jump:key.keyboard.j";
+    const mine = packIds().find((pack) => {
+      const saved = JSON.parse(readFileSync(join(packs, pack, "pack.json"), "utf8"));
+      return saved.name === "My old pack";
+    });
+    writeFileSync(options(mine), `version:3955\nfov:0.25\n${jump}\n`);
+    await button("Pack settings").click();
+    await button("Copy to other packs").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("All packs").check();
+    await page.screenshot({ path: join(screenshots, "copy-options.png") });
+    await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+    await dialog.getByText("Copied", { exact: true }).first().waitFor();
+    assert.ok(readFileSync(options(id), "utf8").includes(jump));
+    await dialog.getByRole("button", { name: "Done" }).click();
   });
 
   await t.test("show the real pictures on the pages of mods", async (t) => {
