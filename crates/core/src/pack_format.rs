@@ -76,6 +76,7 @@ fn formats(pack: &Value, game: u64) -> Option<(u64, u64)> {
     {
         return Some(both);
     }
+    let own = pack.get("pack_format").and_then(Value::as_u64);
     if game >= RANGES
         && let Some(range) = pack.get("supported_formats")
     {
@@ -87,12 +88,16 @@ fn formats(pack: &Value, game: u64) -> Option<(u64, u64)> {
                 .zip(two.get(1).and_then(Value::as_u64)),
             _ => named(range, "min_inclusive", "max_inclusive"),
         };
-        if both.is_some() {
-            return both;
+        // The game ignores a range that is the wrong way round, or that leaves out
+        // the pack's own format. Real packs have those.
+        let is_right = |(low, high): &(u64, u64)| {
+            low <= high && own.is_none_or(|own| (*low..=*high).contains(&own))
+        };
+        if let Some(both) = both.filter(is_right) {
+            return Some(both);
         }
     }
-    let own = pack.get("pack_format").and_then(Value::as_u64)?;
-    Some((own, own))
+    own.map(|own| (own, own))
 }
 
 #[cfg(test)]
@@ -109,6 +114,11 @@ mod tests {
             "pack_format": 15,
             "supported_formats": { "min_inclusive": 15, "max_inclusive": 42 },
         });
+        let reversed = json!({
+            "pack_format": 34,
+            "supported_formats": { "min_inclusive": 34, "max_inclusive": 33 },
+        });
+        let elsewhere = json!({ "pack_format": 34, "supported_formats": [15, 22] });
         let new = json!({ "min_format": [69, 0], "max_format": 75 });
         for (pack, game, found) in [
             (&old, 34, Some((15, 15))),
@@ -116,6 +126,8 @@ mod tests {
             // Minecraft 1.20.1 doesn't know about ranges.
             (&range, 15, Some((15, 15))),
             (&named, 34, Some((15, 42))),
+            (&reversed, 34, Some((34, 34))),
+            (&elsewhere, 34, Some((34, 34))),
             (&new, 75, Some((69, 75))),
             (&new, 34, None),
         ] {

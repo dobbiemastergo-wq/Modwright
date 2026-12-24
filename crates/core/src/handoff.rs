@@ -16,7 +16,8 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
     Api, Destination, Error, Java, LaunchOptions, Loader, Pack, Result, api::FIRST_NEOFORGE, game,
-    halt::WorkFolder, java, join, loaders::forge, paths::safe_file_name, settings::is_automatic,
+    graphics, halt::WorkFolder, java, join, loaders::forge, paths::safe_file_name,
+    settings::is_automatic,
 };
 
 mod versions;
@@ -178,6 +179,12 @@ impl Launcher {
             // The launcher gets the game itself.
             Loader::Vanilla => pack.minecraft.clone(),
         };
+        if options.fast_card && graphics::cards().len() > 1 {
+            let mut programs = self.game_javas(Some(&pack.minecraft));
+            programs.extend(options.java.clone());
+            // The game also works on the slow card.
+            let _ = graphics::use_fast(&programs, false);
+        }
         Ok((lists, version))
     }
 
@@ -321,6 +328,34 @@ impl Launcher {
             Ok(id)
         }
         .await
+    }
+
+    /// The Java programs that the launcher plays with, and the one that it is going
+    /// to download for this Minecraft.
+    fn game_javas(&self, minecraft: Option<&str>) -> Vec<PathBuf> {
+        let own = self.java.iter().filter(|folder| {
+            // Without the folder around it, that launcher isn't here. Newer ones
+            // don't use `.minecraft` for this any more.
+            let there = if folder.starts_with(&self.folder) {
+                Some(folder.as_path())
+            } else {
+                folder.parent()
+            };
+            folder.ends_with("runtime") && there.is_some_and(Path::is_dir)
+        });
+        own.flat_map(|folder| java::launchers_own(folder, minecraft))
+            .collect()
+    }
+
+    /// Asks Windows for the fast graphics card for Minecraft, or leaves it to
+    /// Windows again. Playing a pack asks for it too.
+    pub fn choose_card(&self, fast: bool) -> Result<()> {
+        let programs = self.game_javas(None);
+        if fast {
+            graphics::use_fast(&programs, true)
+        } else {
+            graphics::leave_to_windows(&programs)
+        }
     }
 
     /// The newest Java the launcher (or the player) has installed.

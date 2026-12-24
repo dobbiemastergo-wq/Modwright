@@ -2,9 +2,16 @@
 .pack-group h3 { margin: 0 0 12px; font-size: 18px; }
 .pack-group h3 span { margin-left: 4px; color: var(--muted); font-weight: 400; }
 
-/* The whole card opens the pack, except for the button on top of it. */
+.total-time { margin-top: 2px; color: var(--muted); }
+
+/* The whole card opens the pack, except for the buttons on top of it. */
 .pack-card { position: relative; display: grid; }
 .pack-card .pack-more { position: absolute; top: 10px; right: 10px; background: color-mix(in srgb, var(--back) 72%, transparent); }
+/* Half over the picture, where it stays clear of the name below it. */
+.pack-card .play-small { position: absolute; top: calc(max(150px, 8vw) - 34px); right: 14px; box-shadow: var(--shadow); }
+.play-small { flex: none; width: 48px; min-height: 48px; padding: 0; }
+.play-small .glyph { width: 24px; }
+.play-small:disabled { opacity: 1; filter: saturate(0.4) brightness(0.8); }
 .pack-more { flex: none; width: 40px; min-height: 40px; padding: 0; }
 .buttons .pack-more { width: 54px; min-height: 54px; }
 .card .has-updates {

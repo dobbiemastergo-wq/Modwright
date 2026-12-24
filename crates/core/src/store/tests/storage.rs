@@ -172,3 +172,37 @@ async fn puts_the_screenshots_of_all_packs_together() {
     assert_eq!(all.len(), 3);
     assert_eq!(all.iter().filter(|s| s.pack == two.id).count(), 2);
 }
+
+#[tokio::test]
+async fn keeps_backups_with_a_name() {
+    let w = World::new().await;
+    let pack = w.pack().await;
+    let folder = w.store.folder(&pack.id).unwrap();
+    let make = || backups::create(&folder, "Before updating", false, Vec::new()).unwrap();
+    let first = make();
+    let name = |name: &str| w.store.name_backup(&pack.id, &first.id, name);
+    name(" Before the boss ").unwrap();
+    for _ in 0..backups::KEEP + 2 {
+        make();
+        backups::clean_up(&folder);
+    }
+    let all = w.store.backups(&pack.id).unwrap();
+    assert_eq!(all.len(), backups::KEEP + 1);
+    let oldest = all.last().unwrap();
+    assert_eq!(oldest.name.as_deref(), Some("Before the boss"));
+    assert_eq!(oldest.reason, "Before updating");
+    let stored = w.store.storage().unwrap().remove(0).backups;
+    let stored = stored.last().unwrap();
+    assert_eq!(
+        (stored.reason.as_str(), stored.by_hand),
+        ("Before the boss", true)
+    );
+
+    assert!(name(&"a".repeat(70)).is_err());
+    assert!(w.store.name_backup(&pack.id, "../files", "x").is_err());
+    name(" ").unwrap();
+    assert_eq!(
+        w.store.backups(&pack.id).unwrap().last().unwrap().name,
+        None
+    );
+}

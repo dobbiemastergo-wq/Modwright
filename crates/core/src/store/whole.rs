@@ -134,21 +134,25 @@ struct Plan {
     matching: bool,
 }
 
+/// The ids of the modpack that a pack was made from, and of its version.
+pub(super) async fn on_modrinth(api: &Api, pack: &Pack) -> Result<Option<(String, String)>> {
+    Ok(match pack.origin.as_ref().map(|o| &o.source) {
+        Some(Source::Modrinth { project, version }) => Some((project.clone(), version.clone())),
+        // The file can still be one that was downloaded from there.
+        Some(Source::File { sha512, .. }) => {
+            let found = api.versions_by_hash(std::slice::from_ref(sha512)).await?;
+            found.into_values().next().map(|v| (v.project_id, v.id))
+        }
+        _ => None,
+    })
+}
+
 impl Store {
     /// Nothing if the pack didn't come from Modrinth.
     pub async fn newer_versions(&self, api: &Api, id: &str) -> Result<Option<NewerVersions>> {
         let pack = self.get(id)?;
-        let (project, version) = match pack.origin.as_ref().map(|o| &o.source) {
-            Some(Source::Modrinth { project, version }) => (project.clone(), version.clone()),
-            // The file can still be one that was downloaded from there.
-            Some(Source::File { sha512, .. }) => {
-                let found = api.versions_by_hash(std::slice::from_ref(sha512)).await?;
-                match found.into_values().next() {
-                    Some(version) => (version.project_id, version.id),
-                    None => return Ok(None),
-                }
-            }
-            _ => return Ok(None),
+        let Some((project, version)) = on_modrinth(api, &pack).await? else {
+            return Ok(None);
         };
         let url = api.modrinth(&format!("/project/{project}/version"));
         let mut all: Vec<Version> = match api.get(url, &[]).await {

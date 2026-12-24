@@ -11,6 +11,8 @@
 /* A reason that is cut off explains nothing. */
 .update-list .what > * { white-space: normal; overflow-wrap: anywhere; }
 .update-list .what .reason { color: var(--text); font-size: 15px; margin-top: 4px; }
+.backup-tools { display: flex; gap: 2px; margin-right: -8px; }
+.backup-tools button { width: 40px; min-height: 40px; padding: 0; }
 .held-back { display: flex; gap: 16px; padding: 22px 24px; border-radius: 26px; background: var(--surface); }
 .held-back > div { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 .held-back h3 { margin: 0; font-size: 20px; }

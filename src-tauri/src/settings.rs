@@ -1,6 +1,6 @@
 use modwright_core::{
-    Cover, Defaults, Error, Java, Launcher, MemoryAdvice, Pack, PackSettings, PackSettingsPage,
-    Result,
+    Cover, Defaults, Error, Java, Launcher, MemoryAdvice, MemoryCheck, OwnPicture, Pack,
+    PackSettings, PackSettingsPage, Result, graphics_cards,
 };
 use serde::Serialize;
 use tauri::AppHandle;
@@ -12,6 +12,8 @@ use crate::{App, local};
 pub struct AppSettings {
     defaults: Defaults,
     memory: MemoryAdvice,
+    /// The graphics cards in this PC.
+    cards: Vec<String>,
 }
 
 #[tauri::command]
@@ -19,12 +21,27 @@ pub async fn app_settings(app: App<'_>) -> Result<AppSettings> {
     Ok(AppSettings {
         defaults: app.store.lock().await.defaults()?,
         memory: MemoryAdvice::for_this_pc(),
+        cards: graphics_cards(),
     })
 }
 
 #[tauri::command]
 pub async fn save_app_settings(app: App<'_>, defaults: Defaults) -> Result<()> {
-    app.store.lock().await.save_defaults(&defaults)
+    let store = app.store.lock().await;
+    let before = store.defaults()?.windows_chooses_card;
+    store.save_defaults(&defaults)?;
+    if before != defaults.windows_chooses_card
+        && let Ok(launcher) = Launcher::find()
+    {
+        launcher.choose_card(!defaults.windows_chooses_card)?;
+    }
+    Ok(())
+}
+
+/// Whether there is enough free memory to play this pack.
+#[tauri::command]
+pub async fn check_memory(app: App<'_>, id: String) -> Result<MemoryCheck> {
+    app.store.lock().await.check_memory(&id)
 }
 
 #[tauri::command]
@@ -45,6 +62,13 @@ pub async fn rename_pack(app: App<'_>, id: String, name: String) -> Result<Pack>
 #[tauri::command]
 pub async fn pack_picture(app: App<'_>, id: String) -> Result<Option<String>> {
     app.store.lock().await.picture(&id)
+}
+
+/// The picture that the modpack has on Modrinth, the first time this is asked.
+#[tauri::command]
+pub async fn own_picture(app: App<'_>, id: String) -> Result<Option<OwnPicture>> {
+    let store = app.store.lock().await.clone();
+    store.own_picture(&app.api, &id).await
 }
 
 #[tauri::command]

@@ -94,6 +94,8 @@ async fn switches_and_orders_resource_packs_in_the_game() {
     let off = store.switch(&pack.id, &owned(&LOOKS[..1]), false).unwrap();
     assert_eq!(off.pack, pack);
     assert_eq!(s.in_use(&pack), order[..2]);
+    store.switch(&pack.id, &owned(&LOOKS[2..]), false).unwrap();
+    assert!(!s.options(&pack).contains("c.zip"));
 }
 
 #[tokio::test]

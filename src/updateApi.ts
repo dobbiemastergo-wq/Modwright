@@ -39,6 +39,8 @@ export interface Backup {
   /** Seconds since 1970. */
   created: number;
   reason: string;
+  /** What the player calls it. */
+  name: string | null;
   worlds: string[];
   /** Null for older backups. */
   minecraft: string | null;
@@ -73,6 +75,9 @@ export const lastRun = (id: string) => invoke<LastRun | null>("last_run", { id }
 export const listBackups = (id: string) => invoke<Backup[]>("list_backups", { id });
 export const backUp = (id: string, onStep: (step: Step) => void) =>
   invoke<Backup>("back_up", { id, progress: reporting(onStep) });
+/** An empty name takes it away. */
+export const nameBackup = (id: string, backup: string, name: string) =>
+  invoke<void>("name_backup", { id, backup, name });
 export const restoreBackup = (
   id: string,
   backup: string,

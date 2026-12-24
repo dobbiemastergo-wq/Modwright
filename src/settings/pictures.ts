@@ -4,6 +4,7 @@ import type { Look } from "../covers/looks";
 import {
   type PackCover,
   packCover,
+  ownPicture,
   packPicture,
   removePackPicture,
   setPackCover,
@@ -37,6 +38,8 @@ async function load(id: string) {
     packCover(id).catch(() => null),
   ]);
   keep(id, { picture: picture && `data:image/jpeg;base64,${picture}`, cover });
+  // Without a connection, a modpack gets its own picture another time.
+  if (!picture && !cover) await giveOwnPicture(id).catch(() => {});
 }
 
 function subscribe(listener: () => void) {
@@ -61,6 +64,58 @@ function draw(image: ImageBitmap | HTMLImageElement, width: number, height: numb
   const [w, h] = [image.width * scale, image.height * scale];
   context.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
   return canvas.toDataURL(type, 0.88);
+}
+
+const MODPACK_WIDTH = 1600;
+const MODPACK_HEIGHT = 680;
+
+/** Gives a pack from Modrinth the picture it has there, unless the player chose something. */
+async function giveOwnPicture(id: string) {
+  const own = await ownPicture(id);
+  if (!own) return;
+  const read = async (data: string) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    return createImageBitmap(new Blob([bytes]));
+  };
+  const icon = await read(own.icon);
+  const behind = own.behind ? await read(own.behind).catch(() => null) : null;
+  const picture = drawModpack(icon, behind);
+  const now = arts.get(id);
+  if (now?.picture || now?.cover) return;
+  const small = draw(icon, ICON_SIZE, ICON_SIZE, "image/png");
+  await setPackPicture(id, picture.split(",")[1], small.split(",")[1]);
+  keep(id, { picture, cover: null });
+}
+
+/**
+ * The icon in the middle, where every size of the picture shows it, on a picture from the
+ * gallery or on its own colours.
+ */
+function drawModpack(icon: ImageBitmap, behind: ImageBitmap | null) {
+  const canvas = document.createElement("canvas");
+  canvas.width = MODPACK_WIDTH;
+  canvas.height = MODPACK_HEIGHT;
+  const context = canvas.getContext("2d")!;
+  const back = behind ?? icon;
+  // A little larger than the canvas, because a blur fades out at the edges.
+  const scale = 1.12 * Math.max(MODPACK_WIDTH / back.width, MODPACK_HEIGHT / back.height);
+  const [w, h] = [back.width * scale, back.height * scale];
+  context.fillStyle = "#16292d";
+  context.fillRect(0, 0, MODPACK_WIDTH, MODPACK_HEIGHT);
+  context.filter = behind ? "blur(5px) brightness(0.8)" : "blur(50px) brightness(0.7)";
+  context.drawImage(back, (MODPACK_WIDTH - w) / 2, (MODPACK_HEIGHT - h) / 2, w, h);
+  context.filter = "none";
+
+  const size = 0.46 * MODPACK_HEIGHT;
+  const [x, y] = [(MODPACK_WIDTH - size) / 2, 0.44 * MODPACK_HEIGHT - size / 2];
+  context.save();
+  context.beginPath();
+  context.roundRect(x, y, size, size, 0.2 * size);
+  context.clip();
+  context.imageSmoothingQuality = "high";
+  context.drawImage(icon, x, y, size, size);
+  context.restore();
+  return canvas.toDataURL("image/jpeg", 0.88);
 }
 
 export async function changePicture(id: string, file: Blob) {

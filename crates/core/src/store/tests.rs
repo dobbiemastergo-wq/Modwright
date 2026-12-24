@@ -37,6 +37,7 @@ mod mod_settings;
 mod modpacks;
 mod moving;
 mod origin;
+mod pages;
 mod repairing;
 mod server_pack;
 mod servers;

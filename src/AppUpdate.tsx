@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import * as api from "./api";
+import { askToUpdate, findUpdate, useAppUpdate } from "./updateCheck";
 import { useJobs } from "./downloads/downloads";
 import { isActive } from "./downloads/queue";
 import { Glyph } from "./icons";
@@ -10,19 +11,15 @@ const CHECK_EVERY = 6 * 60 * 60 * 1000;
 
 /** A button that appears once a newer Packyard is downloaded and ready to install. */
 export function AppUpdate({ onError }: { onError: (error: unknown) => void }) {
-  const [found, setFound] = useState<Awaited<ReturnType<typeof api.findAppUpdate>>>(null);
+  const { found, asking } = useAppUpdate();
   const busy = useJobs().some(isActive);
-  const [asking, setAsking] = useState(false);
   const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
-    async function check() {
-      // Being offline is no reason to bother the player. The next check tries again.
-      const update = await api.findAppUpdate().catch(() => null);
-      if (update) setFound(update);
-    }
-    void check();
-    const timer = setInterval(() => void check(), CHECK_EVERY);
+    // Being offline is no reason to bother the player. The next check tries again.
+    const check = () => void findUpdate().catch(() => {});
+    check();
+    const timer = setInterval(check, CHECK_EVERY);
     return () => clearInterval(timer);
   }, []);
 
@@ -33,7 +30,7 @@ export function AppUpdate({ onError }: { onError: (error: unknown) => void }) {
       await api.installAppUpdate();
     } catch (error) {
       updateFailed();
-      setAsking(false);
+      askToUpdate(false);
       onError(error);
     } finally {
       setInstalling(false);
@@ -43,20 +40,20 @@ export function AppUpdate({ onError }: { onError: (error: unknown) => void }) {
   if (!found) return null;
   return (
     <>
-      <button className="app-update" onClick={() => setAsking(true)}>
+      <button className="app-update" onClick={() => askToUpdate(true)}>
         <Glyph name="import" />
         Update Packyard
       </button>
       {asking && (
         <Dialog
           title={`Packyard ${found.version} is ready`}
-          onClose={() => !installing && setAsking(false)}
+          onClose={() => !installing && askToUpdate(false)}
         >
           {found.notes && <p className="release-notes">{found.notes}</p>}
           <p>Packyard closes for a moment and opens again. Your packs stay as they are.</p>
           {busy && <p>What is under Downloads isn't finished yet, and stops if you update now.</p>}
           <div className="buttons">
-            <button disabled={installing} onClick={() => setAsking(false)}>
+            <button disabled={installing} onClick={() => askToUpdate(false)}>
               Later
             </button>
             <button className="primary" disabled={installing} onClick={() => void install()}>

@@ -114,6 +114,16 @@ function page(p) {
   return { ...p, members: [], gallery: [], donations: [], body: "", source_url: null, issues_url: null, wiki_url: null, discord_url: null };
 }
 
+/** A modpack as it is on Modrinth, with what is in its newest full release. */
+const modpack = await modrinth("project/fabulously-optimized");
+const modpackVersions = (await modrinth(`project/${modpack.id}/version?include_changelog=false`)).filter(
+  (v) => v.version_type === "release",
+);
+const inModpack = modpackVersions[0].dependencies.flatMap((d) => d.project_id ?? []);
+const contained = (await modrinth(`projects?ids=${encodeURIComponent(JSON.stringify(inModpack))}`))
+  .map((p) => ({ project: p.id, title: p.title, icon_url: p.icon_url, kind: p.project_type }))
+  .sort((a, b) => a.title.localeCompare(b.title));
+
 const skins = await Promise.all(
   (await readdir(new URL("skins/", here))).map(async (name) => ({
     id: name,
@@ -237,6 +247,8 @@ const answers = {
       },
     ]),
   ),
+  play_times: { valley: 41 * HOUR, trains: 28 * HOUR, far: 12 * HOUR, sky: 7 * HOUR, winter: 35 * HOUR },
+  check_memory: { needs: 4, free: 9 * 1024 ** 3, enough: true },
   recent_servers: [],
   recent_worlds: [],
   list_worlds: worlds,
@@ -258,6 +270,7 @@ const answers = {
   contents: { in_use: [], groups: [], added: {}, schematics: null },
   newer_versions: null,
   pack_picture: null,
+  own_picture: null,
   list_backups: [],
   search_content: { hits: [{ ...projects.get("betterend"), project_id: projects.get("betterend").id, author: "" }], offset: 0, total_hits: 1 },
   project_page: page(projects.get("betterend")),
@@ -539,6 +552,26 @@ const pictures = {
       await button(tab, "From a collection").click();
       await tab.getByLabel("Link to a collection").fill("https://modrinth.com/collection/Ab12Cd34");
       await button(tab, /^Make pack with/).waitFor();
+    },
+  },
+  modpack: {
+    width: 1080,
+    height: 800,
+    answers: {
+      search_modpacks: { hits: [{ ...modpack, project_id: modpack.id, author: "" }], offset: 0, total_hits: 1 },
+      project_page: {
+        ...page(modpack),
+        gallery: modpack.gallery,
+        organization: { id: modpack.organization, name: modpack.title, icon_url: null },
+      },
+      modpack_versions: modpackVersions,
+      modpack_contents: { items: contained, elsewhere: [] },
+    },
+    go: async (tab) => {
+      await button(tab, "Find packs").click();
+      await button(tab, `About ${modpack.title}`).click();
+      await button(tab, "What's in it").click();
+      await tab.locator(".contained").first().waitFor();
     },
   },
   quick: {

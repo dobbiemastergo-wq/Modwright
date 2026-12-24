@@ -144,6 +144,10 @@ fn change(game: &Path, pack: &Pack, edit: impl FnOnce(&mut ResourcePacks)) -> Re
     let before = ResourcePacks::read(options.as_deref().unwrap_or_default());
     let mut packs = before.clone();
     edit(&mut packs);
+    let used = &packs.used;
+    packs
+        .accepted
+        .retain(|name| used.contains(name) || find(pack, name).is_none());
     // The game drops packs for another version, unless they are in this list. It
     // also drops the ones that are in it and fit.
     for name in &packs.used {

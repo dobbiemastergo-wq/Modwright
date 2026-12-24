@@ -10,7 +10,7 @@ A free, open-source launcher for Minecraft: Java Edition on Windows, to build, u
 
 [**Download**](https://github.com/dobbiemastergo-wq/Packyard/releases/latest) · [Website](https://dobbiemastergo-wq.github.io/Packyard/) · [Report a problem in Packyard](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose)
 
-<img src="docs/img/library.webp" width="820" alt="Packyard's library: the pack Cosy Valley with a Play button, and more packs below it.">
+<img src="docs/img/library.webp" width="820" alt="Packyard's library: the pack Cosy Valley with a Play button, and more packs below it that each have one too.">
 
 </div>
 
@@ -26,6 +26,14 @@ Packyard has no sign-in of its own and never asks for your Minecraft account. Yo
 
 Packyard is new. It backs up your packs and worlds before it updates them, but keep your own copy of a world you would hate to lose.
 
+## Look before you install
+
+<img src="docs/img/modpack.webp" width="820" alt="The page of the modpack Fabulously Optimized: a choice of versions, a button to install it, and every mod that is in it.">
+
+Every modpack has a page with its description, its pictures, every version with what changed, and all the mods in it. A pack you install keeps the picture that the modpack has on Modrinth.
+
+Click the name of who made a mod or a modpack to see everything else they made. And when you press install on modrinth.com, Packyard can open and show it. If another app opens those links now, you can change that in the settings under **General**.
+
 ## Packs from mods you like
 
 <img src="docs/img/collection.webp" width="820" alt="A pack made from the collection Cosy building: 9 of its 11 mods work with Fabric 1.21.1, and each has a checkbox.">
@@ -38,7 +46,7 @@ Press the heart next to a mod to make it a favourite. A new pack can start with 
 
 <img src="docs/img/updates.webp" width="720" alt="A list of updates. Sodium goes to the newest version that works, because Iris Shaders needs an older one than the very newest.">
 
-Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. If the newest version of a mod would, you get the newest one that works. If one mod holds back the updates of others, Packyard shows which, and lets you choose what to switch off to update the rest. Every update can be undone. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
+Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. If the newest version of a mod would, you get the newest one that works. If one mod holds back the updates of others, Packyard shows which, and lets you choose what to switch off to update the rest. Every update can be undone. Give a backup a name to keep it for good, or delete the ones you don't need. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
 
 ## What a mod brings along
 
@@ -117,7 +125,7 @@ Packyard is dark unless you choose the light theme, or let it follow Windows. Pi
 ## Everything else
 
 **Making packs**
-- Fabric, NeoForge, Forge and Quilt packs, or Minecraft without mods.
+- Fabric, NeoForge, Forge and Quilt packs, or Minecraft without mods. Snapshots too, if you ask for them.
 - Mods, resource packs and shaders from Modrinth. What a mod needs is added by itself.
 - Your own files: drag them onto a pack.
 - Mod pages with descriptions, pictures, changelogs and a choice of version.
@@ -135,6 +143,9 @@ Packyard is dark unless you choose the light theme, or let it follow Windows. Pi
 - Export a server pack for any host, without the mods that only players need. Packyard can also make it ready to host on your own PC.
 
 **Playing**
+- Play any pack straight from the library, and see how long you have played them all.
+- On a PC with two graphics cards, such as many laptops, Minecraft gets the fast one.
+- A warning when your PC has too little free memory for a pack.
 - See each pack's screenshots and logs.
 - RAM, window size and Java, for all packs or for one. Copy your Minecraft options and keybinds between packs.
 - Desktop shortcuts that play a pack or go straight to a world.

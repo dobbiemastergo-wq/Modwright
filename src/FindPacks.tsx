@@ -1,43 +1,40 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "./api";
 import "./findPacks.css";
 import type { ExpectPack } from "./App";
-import { downloads, useJobs } from "./downloads/downloads";
-import { isActive } from "./downloads/queue";
+import { type Run, runWith, useInstalls } from "./downloads/newPacks";
 import { FromCollection } from "./favourites/FromCollection";
 import { Glyph } from "./icons";
+import { FoundPage } from "./modPage/FoundPage";
+import { HitFacts } from "./modPage/MakerLink";
+import { MakerPage } from "./modPage/MakerPage";
+import type { Viewing } from "./modPage/ModPage";
+import { OpenPage } from "./modPage/OpenPage";
+import { type Destination, titleOf } from "./modPage/pages";
 import * as packsApi from "./packsApi";
 import { JobProgress } from "./downloads/DownloadList";
 import { FilterChoices, SearchTools } from "./search/FilterTools";
 import { useFilter } from "./search/filters";
 import { Icon } from "./ui";
 
-const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-
-/** Starts something that ends in a new pack. */
-type Run = (task: {
-  label: string;
-  key: string;
-  icon?: string | null;
-  work: (onStep: (step: api.Step) => void) => Promise<api.Pack>;
-}) => void;
-
-/** The unfinished install with this key. */
-function useInstalls() {
-  const jobs = useJobs().filter((job) => isActive(job) && !job.task.pack);
-  return (key: string) => jobs.find((job) => job.task.key === key);
-}
-
 /** Where to start looking, when the player already said what for. */
 export interface FindStart {
   text?: string;
   /** A collection on Modrinth. */
   link?: string;
+  /** Something whose page opens first. */
+  page?: Destination;
+  /** The pack that it was opened from, to go back to. */
+  from?: api.Pack;
 }
 
 export function FindPacks(props: {
   start: FindStart;
+  packs: api.Pack[];
   onBack: () => void;
+  onOpenPack: (id: string) => void;
+  /** Opens the page of a mod in a pack. */
+  onVisit: (pack: string, page: Viewing) => void;
   expectPack: ExpectPack;
   onError: (error: unknown) => void;
 }) {
@@ -54,16 +51,46 @@ export function FindPacks(props: {
     api.minecraftVersions().then(setVersions, () => {});
   }, [onError]);
 
-  const run: Run = (task) => {
-    const arrived = props.expectPack();
-    downloads.run({
-      ...task,
-      done: (pack) => arrived(pack, { text: `${pack.name} was added to your packs` }),
-    });
+  const run = runWith(props.expectPack);
+
+  // Pages lead to other pages, and going back leads to the one before.
+  const { page, from } = props.start;
+  const [pages, setPages] = useState<Destination[]>(page ? [page] : []);
+  const viewing = pages.at(-1);
+  const scrolled = useRef(0);
+  function go(to: Destination) {
+    if (pages.length === 0) scrolled.current = window.scrollY;
+    setPages([...pages, to]);
+  }
+  // A page starts at its top, and going back returns to the same place in the list.
+  useLayoutEffect(() => {
+    window.scrollTo(0, viewing ? 0 : scrolled.current);
+  }, [viewing]);
+  const before = pages.at(-2);
+  const toPack = !before && from;
+  const opened = {
+    back: before ? titleOf(before) : toPack ? toPack.name : "Find packs",
+    onBack: () => (toPack ? props.onOpenPack(toPack.id) : setPages(pages.slice(0, -1))),
+    onGo: go,
+    onError,
   };
 
   return (
-    <>
+    // The rest is hidden behind a page, not gone, so a search is still there afterwards.
+    <div className={viewing ? "behind-page" : undefined}>
+      {viewing &&
+        ("maker" in viewing ? (
+          <MakerPage key={pages.length} maker={viewing.maker} {...opened} />
+        ) : (
+          <FoundPage
+            key={pages.length}
+            subject={viewing}
+            packs={props.packs}
+            run={run}
+            onVisit={props.onVisit}
+            {...opened}
+          />
+        ))}
       <button className="quiet back" onClick={props.onBack}>
         <Glyph name="back" />
         Your packs
@@ -88,6 +115,7 @@ export function FindPacks(props: {
           run={run}
           versions={versions}
           text={props.start.text ?? ""}
+          onGo={go}
           onError={onError}
         />
       </div>
@@ -99,7 +127,7 @@ export function FindPacks(props: {
         />
       )}
       {tab === "app" && <FromApp packs={appPacks} run={run} />}
-    </>
+    </div>
   );
 }
 
@@ -108,6 +136,7 @@ function OnModrinth(props: {
   versions: string[];
   /** What to search for at first. */
   text: string;
+  onGo: (to: Destination) => void;
   onError: (error: unknown) => void;
 }) {
   const installing = useInstalls();
@@ -187,13 +216,18 @@ function OnModrinth(props: {
             <li key={hit.project_id}>
               <Icon url={hit.icon_url} title={hit.title} />
               <div className="what">
-                <strong>{hit.title}</strong>
+                <OpenPage
+                  title={hit.title}
+                  onOpen={() =>
+                    props.onGo({ ...hit, project: hit.project_id, kind: "modpack", minecraft })
+                  }
+                />
                 <span className="description">{hit.description}</span>
                 {job ? (
                   <JobProgress job={job} />
                 ) : (
                   <span>
-                    {hit.author} · {count.format(hit.downloads)} downloads
+                    <HitFacts hit={hit} onMaker={(maker) => props.onGo({ maker })} />
                   </span>
                 )}
               </div>
@@ -206,7 +240,7 @@ function OnModrinth(props: {
                     label: `Installing ${hit.title}`,
                     key: hit.project_id,
                     icon: hit.icon_url,
-                    work: (onStep) => packsApi.installModpack(hit.project_id, minecraft, onStep),
+                    work: (onStep) => packsApi.installModpack(hit.project_id, minecraft, null, onStep),
                   })
                 }
               >

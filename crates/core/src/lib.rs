@@ -18,6 +18,7 @@ mod file_type;
 mod friends;
 mod game;
 mod game_options;
+mod graphics;
 mod halt;
 mod halving;
 mod handoff;
@@ -27,7 +28,10 @@ mod java;
 mod join;
 mod kind;
 mod level;
+#[cfg(windows)]
+mod link_type;
 mod loaders;
+mod minecraft;
 mod model;
 mod modpacks;
 mod modrinth_app;
@@ -35,6 +39,7 @@ mod mrpack;
 mod nbt;
 mod other_packs;
 mod pack_format;
+mod pages;
 mod paths;
 mod players;
 mod privacy;
@@ -62,6 +67,7 @@ pub use extras::Extra;
 pub use file_type::FileType;
 pub use friends::{E4MC, Friend, FriendList};
 pub use game::{playing, stop};
+pub use graphics::cards as graphics_cards;
 pub use halt::Stop;
 pub use halving::Answer;
 pub use handoff::{Launcher, UnusedVersion, can_close_launcher, close_launcher, open_launcher};
@@ -69,16 +75,24 @@ pub use home::data_folder;
 pub use java::Java;
 pub use join::{Address, Destination};
 pub use kind::Kind;
+#[cfg(windows)]
+pub use link_type::LinkType;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
 pub use mrpack::{Preview, preview};
+pub use pages::{
+    Contained, Found, InstallLink, LINKS, Made, Maker, MakerKind, ModpackContents, ModpackVersion,
+    PageKind,
+};
 pub use players::{Players, WornSkin};
-pub use project_page::{Donation, Member, PageLicense, Picture, ProjectPage, VersionChoice};
+pub use project_page::{
+    Donation, Member, Organization, PageLicense, Picture, ProjectPage, VersionChoice,
+};
 pub use resolve::Wanted;
 pub use search::{Filter, Sort};
 pub use server_pack::ServerPack;
 pub use server_status::{ServerStatus, server_status};
-pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
+pub use settings::{Defaults, LaunchOptions, MemoryAdvice, MemoryCheck, PackSettings, Window};
 pub use shortcut::{Desktop, PLAY, PLAY_WORLD, Shortcut};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
@@ -87,11 +101,11 @@ pub use store::{
     ConfigUndo, Contents, CopyTarget, Cover, Crash, CrashMod, DataPack, Faster, Fate, FriendsMod,
     HeldBack, Imported, Land, LandChoice, LastRun, LeftOut, Listed, LogFile, LogKind, LogText, Map,
     Missing, ModGroup, MoveReport, MovedMod, NewPack, NewPackSettings, NewerVersion, NewerVersions,
-    Origin, PackChange, PackInfo, PackList, PackScreenshot, PackSettingsPage, PackVersion,
-    PlayTime, PlayedWorld, Problem, RecentServer, RecentWorld, Removal, Repaired, Risk, RuleChange,
-    RunState, Schematic, Screenshot, Search, SearchStep, SearchedMod, Server, SettingsCopy,
-    ShaderMod, ShareCode, SharedPack, Snapshot, Sorted, Source, StartFrom, Started, Store,
-    StoredBackup, StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked, Update,
+    Origin, OwnPicture, PackChange, PackInfo, PackList, PackScreenshot, PackSettingsPage,
+    PackVersion, PlayTime, PlayedWorld, Problem, RecentServer, RecentWorld, Removal, Repaired,
+    Risk, RuleChange, RunState, Schematic, Screenshot, Search, SearchStep, SearchedMod, Server,
+    SettingsCopy, ShaderMod, ShareCode, SharedPack, Snapshot, Sorted, Source, StartFrom, Started,
+    Store, StoredBackup, StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked, Update,
     UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldChanges,
     WorldDetails, WorldInfo, WorldRule,
 };

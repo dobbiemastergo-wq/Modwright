@@ -17,6 +17,8 @@ export interface Waiting {
 
 /** By the id of each pack. */
 export const library = () => invoke<Record<string, PackInfo>>("library");
+/** How long each pack was played, in seconds. */
+export const playTimes = () => invoke<Record<string, number>>("play_times");
 export const setGroup = (id: string, group: string | null) =>
   invoke<void>("set_group", { id, group });
 export const copyPack = (

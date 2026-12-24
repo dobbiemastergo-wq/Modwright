@@ -6,6 +6,7 @@ import { Cover } from "./Cover";
 import { CrashReport, offersSearch, useCrash } from "./crash/Crash";
 import { CulpritOffer, CulpritSearch, StartSearch, useSearch } from "./culprit/FindCulprit";
 import { ExportPack } from "./ExportPack";
+import type { FindStart } from "./FindPacks";
 import { DropFiles } from "./files/DropFiles";
 import { useAddFiles, useByHand } from "./files/useFiles";
 import { FindMods } from "./FindMods";
@@ -15,7 +16,10 @@ import { rememberPack } from "./lastPack";
 import { DeletePack } from "./library/DeletePack";
 import { MakeFaster } from "./MakeFaster";
 import { MissingFiles } from "./MissingFiles";
-import { ModPage, type Viewing } from "./modPage/ModPage";
+import type { MakerRef } from "./modPage/api";
+import { MakerPage } from "./modPage/MakerPage";
+import { ModPage, type Tab, type Viewing } from "./modPage/ModPage";
+import { type Destination, inPack, keyOf, titleOf } from "./modPage/pages";
 import { ModSettings } from "./modSettings/ModSettings";
 import { PackContents } from "./PackContents";
 import { PlayButton } from "./PlayButton";
@@ -41,6 +45,7 @@ export function PackPage(props: {
   onChange: (pack: api.Pack) => void;
   onBack: () => void;
   onDeleted: () => void;
+  onFindPacks: (start: FindStart) => void;
   expectPack: ExpectPack;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
@@ -55,13 +60,20 @@ export function PackPage(props: {
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
 
-  // Pages of mods lead to those of other mods, and going back leads to the one before.
-  const [pages, setPages] = useState<Viewing[]>([]);
+  // Pages of mods lead to those of other mods and of makers, and going back leads to the one before.
+  const [pages, setPages] = useState<(Viewing | { maker: MakerRef })[]>([]);
   const viewing = pages.at(-1);
   const scrolled = useRef(0);
-  function open(page: Viewing) {
+  function open(page: Viewing | { maker: MakerRef }) {
     scrolled.current = window.scrollY;
     setPages([page]);
+  }
+  /** `tab` is the one to show when the player comes back to this page. */
+  function go(to: Destination, tab?: Tab) {
+    const page = "maker" in to ? to : inPack(to);
+    if (!page) return props.onFindPacks({ page: to, from: pack });
+    const here = viewing && !("maker" in viewing) ? { ...viewing, add: false, tab } : viewing;
+    setPages([...pages.slice(0, -1), ...(here ? [here] : []), page]);
   }
   const { visit, onVisited } = props;
   useEffect(() => {
@@ -69,6 +81,11 @@ export function PackPage(props: {
     open(visit);
     onVisited();
   }, [visit]);
+  const before = pages.at(-2);
+  const pageBefore = {
+    back: before ? titleOf(before) : pack.name,
+    onBack: () => setPages(pages.slice(0, -1)),
+  };
   // A page starts at its top, and going back returns to the same place in the list.
   useLayoutEffect(() => {
     window.scrollTo(0, viewing ? 0 : scrolled.current);
@@ -110,20 +127,29 @@ export function PackPage(props: {
   return (
     // The rest is hidden behind a mod's page, not gone, so a search is still there afterwards.
     <div className={viewing ? "behind-page" : undefined}>
-      {viewing && (
-        <ModPage
-          key={`${pages.length} ${viewing.project}`}
-          pack={pack}
-          viewing={viewing}
-          onChange={props.onChange}
-          onRemove={setRemoving}
-          back={pages.at(-2)?.title ?? pack.name}
-          onBack={() => setPages(pages.slice(0, -1))}
-          onOpen={(page, tab) => setPages([...pages.slice(0, -1), { ...viewing, tab }, page])}
-          onNotice={props.onNotice}
-          onError={props.onError}
-        />
-      )}
+      {viewing &&
+        ("maker" in viewing ? (
+          <MakerPage
+            key={`${pages.length} ${keyOf(viewing)}`}
+            maker={viewing.maker}
+            inPack={{ ...props, onRemove: setRemoving }}
+            {...pageBefore}
+            onGo={go}
+            onError={props.onError}
+          />
+        ) : (
+          <ModPage
+            key={`${pages.length} ${keyOf(viewing)}`}
+            pack={pack}
+            viewing={viewing}
+            onChange={props.onChange}
+            onRemove={setRemoving}
+            {...pageBefore}
+            onGo={go}
+            onNotice={props.onNotice}
+            onError={props.onError}
+          />
+        ))}
       <button className="quiet back" onClick={props.onBack}>
         <Glyph name="back" />
         Your packs
@@ -259,6 +285,7 @@ export function PackPage(props: {
           onChange={props.onChange}
           onRemove={setRemoving}
           onOpen={open}
+          onMaker={(maker) => open({ maker })}
           onNotice={props.onNotice}
           onError={props.onError}
         />

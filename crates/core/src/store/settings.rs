@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::{Store, read_pack, write_pack};
 use crate::{
-    Defaults, Error, LaunchOptions, MemoryAdvice, Pack, PackSettings, Result, java,
+    Defaults, Error, LaunchOptions, MemoryAdvice, MemoryCheck, Pack, PackSettings, Result, java,
     settings::{java_args, needed_memory},
 };
 
@@ -23,7 +23,7 @@ pub(super) const PICTURE: &str = "picture.jpg";
 pub(super) const ICON: &str = "icon.png";
 /// The landscape the player chose instead of a picture.
 pub(super) const COVER: &str = "cover.json";
-const MAX_PICTURE_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const MAX_PICTURE_BYTES: usize = 8 * 1024 * 1024;
 const JPEG: &[u8] = b"\xff\xd8\xff";
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 const MAX_NAME: usize = 80;
@@ -93,6 +93,11 @@ impl Store {
         Ok(memory.unwrap_or(page.suggested))
     }
 
+    /// Compares it with what is free on this PC now.
+    pub fn check_memory(&self, id: &str) -> Result<MemoryCheck> {
+        Ok(MemoryCheck::now(self.memory(id)?))
+    }
+
     /// Changes only how much memory a pack may use, in GB.
     pub fn give_memory(&self, id: &str, memory: u32) -> Result<()> {
         let mut own = self.settings(id)?.own;
@@ -117,6 +122,7 @@ impl Store {
             java: own.java,
             window: all.window,
             icon: read_bytes(&folder.join(ICON))?,
+            fast_card: !all.windows_chooses_card,
         })
     }
 

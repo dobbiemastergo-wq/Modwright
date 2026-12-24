@@ -12,7 +12,7 @@ use sha1::Sha1;
 use sha2::{Digest, Sha512};
 use tokio::io::AsyncWriteExt;
 
-use crate::{Dependency, Error, Filter, Kind, Loader, PackFile, Result};
+use crate::{Dependency, Error, Filter, Kind, Loader, PackFile, Result, minecraft::is_snapshot};
 
 const USER_AGENT: &str = concat!("Packyard/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
@@ -74,6 +74,13 @@ pub struct SearchHit {
     pub title: String,
     pub description: String,
     pub author: String,
+    #[serde(default)]
+    pub author_id: Option<String>,
+    /// The group that it belongs to, if it isn't only from its author.
+    #[serde(default)]
+    pub organization: Option<String>,
+    #[serde(default)]
+    pub organization_id: Option<String>,
     pub downloads: u64,
     pub icon_url: Option<String>,
 }
@@ -248,6 +255,27 @@ impl Api {
             .into_iter()
             .filter(|v| v.version_type == "release")
             .map(|v| v.version)
+            .collect())
+    }
+
+    /// Also snapshots, newest first. From Mojang itself, because these have to be
+    /// the names that the official launcher knows.
+    pub async fn minecraft_snapshots_too(&self) -> Result<Vec<String>> {
+        #[derive(Deserialize)]
+        struct Manifest {
+            versions: Vec<Entry>,
+        }
+        #[derive(Deserialize)]
+        struct Entry {
+            id: String,
+            r#type: String,
+        }
+        let manifest: Manifest = self.get(self.endpoints.minecraft.clone(), &[]).await?;
+        Ok(manifest
+            .versions
+            .into_iter()
+            .filter(|v| v.r#type == "release" || is_snapshot(&v.id))
+            .map(|v| v.id)
             .collect())
     }
 

@@ -18,7 +18,9 @@ use super::{
     bring_over::{LEFT_BEHIND, copy_game},
     download_all,
     mod_groups::MOD_GROUPS,
-    origin, read_pack, resource_packs,
+    origin,
+    own_picture::LOOKED,
+    read_pack, resource_packs,
     settings::{COVER, ICON, PICTURE, SETTINGS},
     updates::{CACHE, cached, installed, is_release},
     write_pack,
@@ -29,6 +31,7 @@ use crate::{
     content::{hash_content, recognise, unknown},
     jar::{self, Mod},
     kind::{Kind, OFF},
+    minecraft::is_older,
     paths::{safe_file_name, safe_relative},
     resolve::{self, Wanted, plan_all, required},
     rules::{Installed, Problem, ProblemId, Setup},
@@ -39,7 +42,7 @@ const PLAN: &str = "plan.json";
 const MODS: &str = "mods";
 /// What a copy takes along from beside the game folder: how the pack looks, how
 /// it is started and the groups of its mods.
-pub(super) const BESIDE: [&str; 5] = [SETTINGS, PICTURE, ICON, COVER, MOD_GROUPS];
+pub(super) const BESIDE: [&str; 6] = [SETTINGS, PICTURE, ICON, COVER, LOOKED, MOD_GROUPS];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -177,7 +180,8 @@ impl Store {
         mods.sort_by_key(|m| m.title.to_lowercase());
         let extras = extras(movers.iter().filter(|m| m.out.is_none()));
         Ok(MoveReport {
-            older: is_newer(&plan.before.minecraft, &plan.after.minecraft),
+            older: is_older(&plan.after.minecraft, &plan.before.minecraft)
+                .unwrap_or_else(|| is_newer(&plan.before.minecraft, &plan.after.minecraft)),
             worlds: folders_in(&game.join(WORLDS))?,
             mods,
             also_adds: extras.into_iter().map(|f| f.title.clone()).collect(),
