@@ -7,6 +7,7 @@
   --text: #f0f6f2;
   --muted: #a6bebe;
   --accent: #ffcf5a;
+  --mark: #ffcf5a;
   --on-accent: #2a1e00;
   /* What the update check found. Always shown with a symbol and words too. */
   --safe: #86ddf0;

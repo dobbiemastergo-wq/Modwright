@@ -1,21 +1,22 @@
 import { type FormEvent, useEffect, useState } from "react";
+import type { ExpectPack } from "./App";
 import * as api from "./api";
+import { useFavourites } from "./favourites/favourites";
+import { fitWords } from "./favourites/words";
+import { startPack, useFit } from "./favourites/start";
 import { Dialog } from "./ui";
+import { loaderChoices, useLoaders } from "./useLoaders";
 
-export const loaderChoices: { loader: api.Loader; hint: string }[] = [
-  { loader: "fabric", hint: "Light and quick to update" },
-  { loader: "neoforge", hint: "Many big content mods" },
-  { loader: "forge", hint: "Best for older versions" },
-  { loader: "quilt", hint: "Runs most Fabric mods too" },
-  { loader: "vanilla", hint: "Just the game, without mods" },
-];
-
-export function CreatePack(props: { onClose: () => void; onCreated: (pack: api.Pack) => void }) {
+export function CreatePack(props: {
+  onClose: () => void;
+  onCreated: (pack: api.Pack) => void;
+  expectPack: ExpectPack;
+}) {
   const [name, setName] = useState("");
   const [versions, setVersions] = useState<string[]>([]);
   const [minecraft, setMinecraft] = useState("");
   const [picked, setPicked] = useState<api.Loader>("fabric");
-  const [found, setFound] = useState<{ minecraft: string; loaders: api.Loader[] } | null>(null);
+  const [withFavourites, setWithFavourites] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -29,27 +30,20 @@ export function CreatePack(props: { onClose: () => void; onCreated: (pack: api.P
     );
   }, []);
 
-  useEffect(() => {
-    if (!minecraft) return;
-    let current = true;
-    const show = (loaders: api.Loader[]) => current && setFound({ minecraft, loaders });
-    // If this can't be checked, creating the pack still explains what is wrong.
-    api.availableLoaders(minecraft).then(show, () => show(loaderChoices.map((c) => c.loader)));
-    return () => {
-      current = false;
-    };
-  }, [minecraft]);
-
-  // Nothing while the answer for this Minecraft version is on its way.
-  const loaders = found?.minecraft === minecraft ? found.loaders : null;
-  const exists = (loader: api.Loader) =>
-    loader === "vanilla" || !loaders || loaders.includes(loader);
-  // What the player picked comes back when they choose a version that has it.
-  const loader = exists(picked) ? picked : (loaderChoices.find((c) => exists(c.loader))?.loader ?? picked);
-  const checking = minecraft !== "" && !loaders && loader !== "vanilla";
+  const { loader, exists, checking } = useLoaders(minecraft, picked);
+  const favourites = useFavourites();
+  const { fit, error: fitError } = useFit(favourites, minecraft, loader);
+  const fitting = fit && favourites.filter((f) => fit.has(f.project_id));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    // If it isn't known what fits, making the pack leaves out what doesn't.
+    const items = withFavourites ? (fitting ?? favourites) : [];
+    if (items.length) {
+      startPack(props.expectPack, name, minecraft, loader, items);
+      props.onClose();
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -93,6 +87,21 @@ export function CreatePack(props: { onClose: () => void; onCreated: (pack: api.P
             ))}
           </div>
         </fieldset>
+        {favourites.length > 0 && (
+          <label className="add-favourites">
+            <input
+              type="checkbox"
+              checked={withFavourites}
+              onChange={(e) => setWithFavourites(e.target.checked)}
+            />
+            Add my favourites
+            <span>
+              {fitError
+                ? "What doesn't fit is left out"
+                : fitWords(favourites, fit, `${api.loaderNames[loader]} ${minecraft}`)}
+            </span>
+          </label>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}

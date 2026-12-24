@@ -5,12 +5,15 @@ import { CreatePack } from "./CreatePack";
 import { Downloads } from "./downloads/DownloadList";
 import { downloads } from "./downloads/downloads";
 import { isActive } from "./downloads/queue";
-import { FindPacks } from "./FindPacks";
+import { loadFavourites } from "./favourites/favourites";
+import { FindPacks, type FindStart } from "./FindPacks";
 import { Logo } from "./icons";
 import { Library } from "./Library";
+import type { Viewing } from "./modPage/ModPage";
 import { PackPage } from "./PackPage";
 import { OpenedFile } from "./OpenedFile";
 import { importedNotice, importPack } from "./packFilesApi";
+import { type Place, QuickSearch } from "./quick/QuickSearch";
 import { SettingsPage } from "./settings/SettingsPage";
 import { ScreenshotsPage } from "./storage/ScreenshotsPage";
 import { StoragePage } from "./storage/StoragePage";
@@ -38,11 +41,13 @@ export function App() {
   const [packs, setPacks] = useState<api.Pack[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [page, setPage] = useState<Page>("packs");
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState<FindStart | null>(null);
   const [creating, setCreating] = useState(false);
   const [usingCode, setUsingCode] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
+  /** A mod that the quick search found, until the page of its pack shows it. */
+  const [toVisit, setToVisit] = useState<Viewing | null>(null);
   /** The pack that a shortcut wants to play, until its page starts it. */
   const [toPlay, setToPlay] = useState<string | null>(null);
   const [shortcuts, setShortcuts] = useState(0);
@@ -71,6 +76,7 @@ export function App() {
 
   useEffect(() => {
     downloads.onFailure = fail;
+    loadFavourites().catch(fail);
   }, [fail]);
 
   // Counts what the player does, to know if they are only waiting.
@@ -94,7 +100,7 @@ export function App() {
       await reload();
       const show = () => {
         setPage("packs");
-        setFinding(false);
+        setFinding(null);
         setOpenId(pack.id);
       };
       const more = downloads.jobs.filter((job) => isActive(job) && !job.task.pack).length > 1;
@@ -133,16 +139,41 @@ export function App() {
   function go(to: Page) {
     setPage(to);
     setOpenId(null);
-    setFinding(false);
+    setFinding(null);
   }
+
+  function openPack(id: string) {
+    go("packs");
+    setOpenId(id);
+  }
+
+  function playPack(id: string) {
+    openPack(id);
+    setToPlay(id);
+    setShortcuts((count) => count + 1);
+  }
+
+  function findPacks(start: FindStart) {
+    go("packs");
+    setFinding(start);
+  }
+
+  const places: Place[] = [
+    { title: "Packs", also: "library home", icon: "folder", go: () => go("packs") },
+    { title: "New pack", also: "create make", icon: "plus", go: () => setCreating(true) },
+    { title: "Find packs", also: "modpacks modrinth", icon: "search", go: () => findPacks({}) },
+    { title: "Import a pack", also: "file zip mrpack curseforge", icon: "import", go: chooseImport },
+    { title: "Use a code", also: "share friend", icon: "share", go: () => setUsingCode(true) },
+    { title: "Skins", icon: "player", go: () => go("skins") },
+    { title: "Screenshots", also: "pictures", icon: "copy", go: () => go("screenshots") },
+    { title: "Settings", also: "options ram memory java", icon: "filter", go: () => go("settings") },
+    { title: "Storage", also: "space backups clean", icon: "folder", go: () => go("storage") },
+  ];
 
   const trials = useTrials(packs, fail);
   useOpened((opened) => {
     if (opened.kind === "play") {
-      go("packs");
-      setOpenId(opened.id);
-      setToPlay(opened.id);
-      setShortcuts((count) => count + 1);
+      playPack(opened.id);
     } else {
       setFiles((all) => (all.includes(opened.path) ? all : [...all, opened.path]));
     }
@@ -180,13 +211,22 @@ export function App() {
             Settings
           </button>
         </nav>
+        <QuickSearch
+          packs={packs ?? []}
+          open={page === "packs" ? open : undefined}
+          places={places}
+          onOpen={openPack}
+          onPlay={playPack}
+          onVisit={(id, viewing) => {
+            openPack(id);
+            setToVisit(viewing);
+          }}
+          onFindPacks={findPacks}
+        />
         <AppUpdate onError={fail} />
         <Downloads
           packs={packs ?? []}
-          onOpen={(id) => {
-            go("packs");
-            setOpenId(id);
-          }}
+          onOpen={openPack}
         />
       </header>
       <main>
@@ -207,6 +247,8 @@ export function App() {
             trials={trials}
             play={toPlay === open.id}
             onPlay={() => setToPlay(null)}
+            visit={toVisit}
+            onVisited={() => setToVisit(null)}
             onChange={update}
             onBack={() => setOpenId(null)}
             onDeleted={() => {
@@ -219,7 +261,9 @@ export function App() {
           />
         ) : finding ? (
           <FindPacks
-            onBack={() => setFinding(false)}
+            key={`${finding.text} ${finding.link}`}
+            start={finding}
+            onBack={() => setFinding(null)}
             expectPack={expectPack}
             onError={fail}
           />
@@ -229,7 +273,7 @@ export function App() {
               packs={packs}
               onOpen={setOpenId}
               onCreate={() => setCreating(true)}
-              onFind={() => setFinding(true)}
+              onFind={() => setFinding({})}
               onUseCode={() => setUsingCode(true)}
               onImport={chooseImport}
               onCopied={async (pack) => {
@@ -245,6 +289,7 @@ export function App() {
       {creating && (
         <CreatePack
           onClose={() => setCreating(false)}
+          expectPack={expectPack}
           onCreated={async (pack) => {
             setCreating(false);
             await reload();

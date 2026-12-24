@@ -101,6 +101,7 @@ const update = (slug, to, risk, ...reasons) => ({
   newer: null,
 });
 const related = (slug) => ({ ...named(slug), id: projects.get(slug).id, kind: "mod", available: true });
+const item = (slug) => ({ ...named(slug), project_id: projects.get(slug).id, kind: "mod" });
 const link = (from, to, kind) => ({ from: projects.get(from).id, to: projects.get(to).id, kind });
 
 function page(p) {
@@ -187,6 +188,11 @@ const answers = {
     unchecked: [],
   },
   list_skins: { skins, unreadable: [] },
+  favourites: ["sodium", "jade", "appleskin", "mouse-tweaks", "betterend"].map(item),
+  minecraft_versions: ["1.21.4", "1.21.1", "1.20.1"],
+  available_loaders: ["fabric", "neoforge", "forge", "quilt"],
+  modrinth_app_packs: [],
+  search_modpacks: { hits: [], offset: 0, total_hits: 0 },
 };
 const search = {
   step: "halve",
@@ -210,6 +216,9 @@ const servers = await Promise.all([
   server("trains", "Tom's railway", "trains", 26),
   server("sky", "Skyblock", "sky", 75),
 ]);
+
+const cosy = ["supplementaries", "farmers-delight", "terralith", "waystones", "jade", "appleskin", "sodium", "iris", "mouse-tweaks", "create", "jei"];
+const hit = (slug) => ({ ...projects.get(slug), project_id: projects.get(slug).id, author: "" });
 
 const button = (tab, name) => tab.getByRole("button", { name });
 
@@ -299,6 +308,43 @@ const pictures = {
       return tab.locator(".dependencies .mod-panel").first();
     },
   },
+  collection: {
+    width: 1000,
+    height: 760,
+    answers: {
+      find_collection: {
+        name: "Cosy building",
+        description: "Everything I use for a calm building world.",
+        icon_url: null,
+        items: cosy.map(item),
+        others: 0,
+        suggested: ["1.21.1", "fabric"],
+      },
+      which_fit: cosy.slice(0, -2).map((slug) => projects.get(slug).id),
+    },
+    go: async (tab) => {
+      await button(tab, "Find packs").click();
+      await button(tab, "From a collection").click();
+      await tab.getByLabel("Link to a collection").fill("https://modrinth.com/collection/Ab12Cd34");
+      await button(tab, /^Make pack with/).waitFor();
+    },
+  },
+  quick: {
+    width: 1000,
+    height: 900,
+    answers: {
+      search_content: null,
+      search_modpacks: { hits: [], offset: 0, total_hits: 0 },
+      search_by_kind: { mod: ["farmers-delight", "distanthorizons"].map(hit) },
+    },
+    go: async (tab) => {
+      await button(tab, "Quick search").waitFor();
+      await tab.keyboard.press("Control+k");
+      await tab.getByRole("combobox", { name: "Quick search" }).fill("far");
+      await tab.getByText("Searching Modrinth").waitFor({ state: "detached" });
+      return tab.getByRole("dialog");
+    },
+  },
   editor: {
     go: async (tab) => {
       await button(tab, "Skins").click();
@@ -321,6 +367,10 @@ function pretend({ answers, looks, waiting }) {
       if (command === "pack_cover") return { look: looks[args.id], seed: 3 };
       if (command === "waiting_updates") {
         return { modpack: args.id === "sky" ? "2.0" : null, files: waiting[args.id] ?? 0 };
+      }
+      if (command === "search_content" && answers.search_by_kind) {
+        const hits = answers.search_by_kind[args.kind] ?? [];
+        return { hits, offset: 0, total_hits: hits.length };
       }
       if (!(command in answers)) console.error(`no answer for ${command}`);
       return answers[command] ?? null;

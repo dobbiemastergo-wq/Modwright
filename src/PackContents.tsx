@@ -3,6 +3,7 @@ import type { Notice } from "./App";
 import type { Pack, PackFile } from "./api";
 import "./content.css";
 import * as content from "./contentApi";
+import { Heart } from "./favourites/Heart";
 import { Glyph } from "./icons";
 import type { Viewing } from "./modPage/ModPage";
 import { OpenPage } from "./modPage/OpenPage";
@@ -126,6 +127,12 @@ export function PackContents(props: Props) {
                       {file.pinned && " · won't be updated"}
                     </span>
                   </div>
+                  {kind && file.project_id && (
+                    <Heart
+                      item={{ ...file, project_id: file.project_id, kind }}
+                      onError={props.onError}
+                    />
+                  )}
                   <input
                     type="checkbox"
                     role="switch"

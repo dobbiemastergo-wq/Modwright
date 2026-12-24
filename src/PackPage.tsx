@@ -33,6 +33,9 @@ export function PackPage(props: {
   /** Play it right away. */
   play: boolean;
   onPlay: () => void;
+  /** Show the page of this mod right away. */
+  visit: Viewing | null;
+  onVisited: () => void;
   onChange: (pack: api.Pack) => void;
   onBack: () => void;
   onDeleted: () => void;
@@ -58,6 +61,12 @@ export function PackPage(props: {
     scrolled.current = window.scrollY;
     setPages([page]);
   }
+  const { visit, onVisited } = props;
+  useEffect(() => {
+    if (!visit) return;
+    open(visit);
+    onVisited();
+  }, [visit]);
   // A page starts at its top, and going back returns to the same place in the list.
   useLayoutEffect(() => {
     window.scrollTo(0, viewing ? 0 : scrolled.current);
