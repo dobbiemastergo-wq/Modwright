@@ -51,7 +51,7 @@ Installed copies update themselves from this repository's releases. [RELEASING.m
 
 Packyard has no sign-in of its own. It adds each pack to the official Minecraft Launcher as an installation with its own game folder, and you sign in and press Play there. Game files are never included in this repository.
 
-Packs are kept in the `Packyard` folder in your user folder, or in `Modwright` if you made packs when the app still had that name.
+Packs are kept in the `Packyard` folder in your user folder. Packs from when the app was called Modwright move there when you open Packyard.
 
 ## Licence
 

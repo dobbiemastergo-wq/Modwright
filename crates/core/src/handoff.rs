@@ -194,6 +194,30 @@ impl Launcher {
         Ok(())
     }
 
+    /// Whether installations still look in `old` for what is in `new` now.
+    pub(crate) fn points_into(&self, old: &Path, new: &Path) -> bool {
+        self.lists().iter().any(|list| {
+            let text = fs::read(list).unwrap_or_default();
+            let root: Value = serde_json::from_slice(&text).unwrap_or_default();
+            let mut profiles = root["profiles"].as_object().into_iter().flatten();
+            profiles.any(|(_, profile)| moved(profile, old, new).is_some())
+        })
+    }
+
+    /// Lets installations find their game folder again after `old` became `new`.
+    pub(crate) fn follow_move(&self, old: &Path, new: &Path) -> Result<()> {
+        for list in self.lists() {
+            edit(&list, |profiles| {
+                for (_, profile) in profiles {
+                    if let Some(game) = moved(profile, old, new) {
+                        profile["gameDir"] = json!(game);
+                    }
+                }
+            })?;
+        }
+        Ok(())
+    }
+
     fn lists(&self) -> Vec<PathBuf> {
         PROFILE_FILES
             .iter()
@@ -314,23 +338,33 @@ impl Launcher {
     }
 }
 
-fn is_running() -> bool {
+/// Where the game folder of an installation is after `old` became `new`. Nothing
+/// if it wasn't in there.
+fn moved(profile: &Value, old: &Path, new: &Path) -> Option<PathBuf> {
+    let inside = Path::new(profile["gameDir"].as_str()?);
+    let game = new.join(inside.strip_prefix(old).ok()?);
+    game.exists().then_some(game)
+}
+
+pub(crate) fn is_running() -> bool {
     !processes().is_empty()
 }
 
 fn processes() -> Vec<Pid> {
+    processes_named(&LAUNCHER_PROCESSES)
+}
+
+pub(crate) fn processes_named(names: &[&str]) -> Vec<Pid> {
     let Ok(mut system) = System::new() else {
         return Vec::new();
     };
     system.refresh_processes(ProcessesToUpdate::All, true);
-    let is_launcher = |p: &&Process| {
+    let is_one = |p: &&Process| {
         let name = p.name().to_string_lossy();
-        LAUNCHER_PROCESSES
-            .iter()
-            .any(|l| l.eq_ignore_ascii_case(&name))
+        names.iter().any(|n| n.eq_ignore_ascii_case(&name))
     };
     let all = system.processes().values();
-    all.filter(is_launcher).map(Process::pid).collect()
+    all.filter(is_one).map(Process::pid).collect()
 }
 
 /// Whether the official launcher is open and may be closed. While any Minecraft

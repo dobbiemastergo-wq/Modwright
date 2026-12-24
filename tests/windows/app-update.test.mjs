@@ -23,7 +23,11 @@ const IDENTIFIER = "io.github.dobbiemastergo-wq.";
 const UNINSTALL = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
 const oldExe = join(LOCALAPPDATA, "Modwright", "modwright.exe");
 const exe = join(LOCALAPPDATA, "Packyard", "packyard.exe");
-const keepsake = join(homedir(), "Modwright", "packs", "keepsake.txt");
+const oldHome = join(homedir(), "Modwright");
+const home = join(homedir(), "Packyard");
+const minecraft = join(APPDATA, ".minecraft");
+const launcherList = join(minecraft, "launcher_profiles.json");
+const WORLD = join("packs", "old-pack", "files", "saves", "World", "level.dat");
 const screenshots = "test-screenshots";
 
 let app, browser, page;
@@ -61,6 +65,17 @@ function install(folder) {
   execFileSync(join(folder, setup), ["/S"]);
 }
 
+const gameIn = (folder) => join(folder, "packs", "old-pack", "files");
+
+/** The packs are in this folder and not in the other, and the launcher knows. */
+function packsAreIn(folder) {
+  assert.equal(readFileSync(join(folder, WORLD), "utf8"), "still here");
+  assert.ok(!existsSync(folder === home ? oldHome : home), "the packs are in one place");
+  const { profiles } = JSON.parse(readFileSync(launcherList, "utf8"));
+  assert.equal(profiles["modwright-old-pack"].gameDir, gameIn(folder));
+  assert.equal(profiles.own.gameDir, "C:\\Games\\Mine");
+}
+
 /** Whether Windows lists the app, and has shortcuts to it. */
 function traces(name) {
   const desktop = powershell("[Environment]::GetFolderPath('Desktop')");
@@ -96,8 +111,14 @@ async function connect() {
 
 before(async () => {
   mkdirSync(screenshots, { recursive: true });
-  mkdirSync(join(keepsake, ".."), { recursive: true });
-  writeFileSync(keepsake, "still here");
+  mkdirSync(join(oldHome, WORLD, ".."), { recursive: true });
+  writeFileSync(join(oldHome, WORLD), "still here");
+  mkdirSync(minecraft, { recursive: true });
+  const profiles = {
+    "modwright-old-pack": { name: "Old pack", gameDir: gameIn(oldHome) },
+    own: { name: "Mine", gameDir: "C:\\Games\\Mine" },
+  };
+  writeFileSync(launcherList, JSON.stringify({ profiles, version: 3 }));
   await new Promise((resolve) => server.listen(9444, "127.0.0.1", resolve));
   install("modwright");
   assert.deepEqual(traces("Modwright"), EVERYWHERE);
@@ -172,6 +193,7 @@ test("Modwright becomes Packyard, and Packyard updates itself", async (t) => {
     await page.evaluate(() => localStorage.setItem("update-test", "remembered"));
     await sleep(2000);
     await close("modwright");
+    packsAreIn(oldHome);
     tamper = false;
   });
 
@@ -183,6 +205,7 @@ test("Modwright becomes Packyard, and Packyard updates itself", async (t) => {
     assert.ok(!existsSync(join(LOCALAPPDATA, `${IDENTIFIER}modwright`)));
     const known = await page.evaluate(() => localStorage.getItem("update-test"));
     assert.equal(known, "remembered");
+    packsAreIn(home);
   });
 
   await t.test("update Packyard to a newer version", async () => {
@@ -191,8 +214,6 @@ test("Modwright becomes Packyard, and Packyard updates itself", async (t) => {
     await open(exe);
     await update(NEW);
     onlyPackyard();
-    assert.equal(readFileSync(keepsake, "utf8"), "still here");
-    assert.deepEqual(readdirSync(join(homedir(), "Modwright")).sort(), ["packs", "skins"]);
-    assert.ok(!existsSync(join(homedir(), "Packyard")), "the packs stay in one place");
+    packsAreIn(home);
   });
 });
