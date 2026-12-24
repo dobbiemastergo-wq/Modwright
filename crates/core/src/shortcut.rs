@@ -1,17 +1,38 @@
-//! Shortcuts on the desktop that open Packyard and play a pack.
+//! Shortcuts on the desktop that open Packyard and play a pack or a world in it.
 
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
-use crate::{Error, Pack, Result, paths::file_name_for};
+use crate::{Error, Result, paths::file_name_for};
 
 /// What a shortcut starts Packyard with, followed by the pack's id. It is also how
 /// a shortcut is recognised later, so it stays the same, and no other app uses it.
 pub const PLAY: &str = "--play-pack=";
+/// The same for a world, followed by the pack's id, a slash and the world's folder.
+pub const PLAY_WORLD: &str = "--play-world=";
 /// Real ones are a few kilobytes.
 const MAX_BYTES: u64 = 1024 * 1024;
+
+/// What a shortcut plays.
+#[derive(Debug, Clone, Copy)]
+pub struct Shortcut<'a> {
+    pub pack_id: &'a str,
+    /// The folder of a world.
+    pub world: Option<&'a str>,
+}
+
+impl Shortcut<'_> {
+    fn arguments(self) -> String {
+        match self.world {
+            None => format!("{PLAY}{}", self.pack_id),
+            // The quotes keep a name with spaces together. The last one also tells
+            // it apart from a longer name, and no folder has one in its name.
+            Some(world) => format!("\"{PLAY_WORLD}{}/{world}\"", self.pack_id),
+        }
+    }
+}
 
 /// The player's desktop, wherever Windows or OneDrive keeps it.
 pub struct Desktop(PathBuf);
@@ -40,31 +61,38 @@ impl Desktop {
         Err(Error::msg("Desktop shortcuts only work on Windows for now"))
     }
 
-    /// Does nothing if the pack has a shortcut already, whatever it is called now.
-    pub fn add(&self, program: &Path, pack: &Pack) -> Result<()> {
-        if self.has(&pack.id) {
+    /// Does nothing if there is one already, whatever it is called now.
+    pub fn add(&self, program: &Path, shortcut: Shortcut, name: &str) -> Result<()> {
+        if self.has(shortcut) {
             return Ok(());
         }
-        let name = file_name_for(&pack.name);
+        let name = file_name_for(name);
         let mut link = self.0.join(format!("{name}.lnk"));
         let mut number = 2;
         while link.exists() {
             link = self.0.join(format!("{name} ({number}).lnk"));
             number += 1;
         }
-        write(&link, program, &format!("{PLAY}{}", pack.id))
+        write(&link, program, &shortcut.arguments())
     }
 
-    pub fn has(&self, pack_id: &str) -> bool {
-        !self.with(&format!("{PLAY}{pack_id}")).is_empty()
+    pub fn has(&self, shortcut: Shortcut) -> bool {
+        !self.with(&shortcut.arguments()).is_empty()
     }
 
-    pub fn remove(&self, pack_id: &str) -> Result<()> {
-        self.remove_with(&format!("{PLAY}{pack_id}"))
+    pub fn remove(&self, shortcut: Shortcut) -> Result<()> {
+        self.remove_with(&shortcut.arguments())
+    }
+
+    /// The pack's own shortcut and those of its worlds.
+    pub fn remove_pack(&self, pack_id: &str) -> Result<()> {
+        self.remove_with(&format!("{PLAY}{pack_id}"))?;
+        self.remove_with(&format!("{PLAY_WORLD}{pack_id}/"))
     }
 
     pub fn remove_all(&self) -> Result<()> {
-        self.remove_with(PLAY)
+        self.remove_with(PLAY)?;
+        self.remove_with(PLAY_WORLD)
     }
 
     fn remove_with(&self, text: &str) -> Result<()> {
@@ -142,18 +170,11 @@ fn write(link: &Path, program: &Path, arguments: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Loader;
 
-    fn pack(id: &str, name: &str) -> Pack {
-        Pack {
-            id: id.into(),
-            name: name.into(),
-            version: "1.0.0".into(),
-            minecraft: "1.21.1".into(),
-            loader: Loader::Fabric,
-            loader_version: "0.16.14".into(),
-            files: Vec::new(),
-            origin: None,
+    fn pack(pack_id: &str) -> Shortcut<'_> {
+        Shortcut {
+            pack_id,
+            world: None,
         }
     }
 
@@ -173,9 +194,9 @@ mod tests {
         let theirs = folder.path().join("Other game.lnk");
         fs::write(&theirs, "someone else's").unwrap();
 
-        desktop.add(&program, &pack("a", "Zoë: 🎮?")).unwrap();
-        desktop.add(&program, &pack("a", "Another name")).unwrap();
-        desktop.add(&program, &pack("b", "Zoë: 🎮?")).unwrap();
+        desktop.add(&program, pack("a"), "Zoë: 🎮?").unwrap();
+        desktop.add(&program, pack("a"), "Another name").unwrap();
+        desktop.add(&program, pack("b"), "Zoë: 🎮?").unwrap();
         assert_eq!(
             names(),
             ["Other game.lnk", "Zoë- 🎮- (2).lnk", "Zoë- 🎮-.lnk"]
@@ -186,11 +207,24 @@ mod tests {
             folder.path().join("Mine.lnk"),
         )
         .unwrap();
-        assert!(desktop.has("a") && desktop.has("b") && !desktop.has("c"));
+        assert!(desktop.has(pack("a")) && desktop.has(pack("b")) && !desktop.has(pack("c")));
 
-        desktop.remove("a").unwrap();
-        assert!(!desktop.has("a") && desktop.has("b"));
+        desktop.remove(pack("a")).unwrap();
+        assert!(!desktop.has(pack("a")) && desktop.has(pack("b")));
         desktop.remove_all().unwrap();
+        assert_eq!(names(), ["Other game.lnk"]);
+
+        let world = |folder| Shortcut {
+            pack_id: "a",
+            world: Some(folder),
+        };
+        desktop.add(&program, world("Home 2"), "Home 2").unwrap();
+        assert!(desktop.has(world("Home 2")) && !desktop.has(world("Home")));
+        assert!(!desktop.has(pack("a")));
+        desktop.add(&program, world("Home"), "Home").unwrap();
+        desktop.remove(world("Home")).unwrap();
+        assert_eq!(names(), ["Home 2.lnk", "Other game.lnk"]);
+        desktop.remove_pack("a").unwrap();
         assert_eq!(names(), ["Other game.lnk"]);
     }
 }

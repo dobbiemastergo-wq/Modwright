@@ -14,7 +14,7 @@ import { PackPage } from "./PackPage";
 import { OpenedFile } from "./OpenedFile";
 import { importedNotice, importPack } from "./packFilesApi";
 import { type Place, QuickSearch } from "./quick/QuickSearch";
-import { SettingsPage } from "./settings/SettingsPage";
+import { SettingsPage, type SettingsTab } from "./settings/SettingsPage";
 import { ScreenshotsPage } from "./storage/ScreenshotsPage";
 import { StoragePage } from "./storage/StoragePage";
 import { TrialQuestion, useTrials } from "./trying/Trials";
@@ -35,6 +35,12 @@ export interface Notice {
 /** See `expectPack` in the app. */
 export type ExpectPack = () => (pack: api.Pack, notice: Notice) => Promise<void>;
 
+/** A pack, or one world in it by the name of its folder. */
+export interface ToPlay {
+  id: string;
+  world: string | null;
+}
+
 type Page = "packs" | "skins" | "screenshots" | "settings" | "storage";
 
 export function App() {
@@ -42,14 +48,15 @@ export function App() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [page, setPage] = useState<Page>("packs");
   const [finding, setFinding] = useState<FindStart | null>(null);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("minecraft");
   const [creating, setCreating] = useState(false);
   const [usingCode, setUsingCode] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   /** A mod that the quick search found, until the page of its pack shows it. */
   const [toVisit, setToVisit] = useState<Viewing | null>(null);
-  /** The pack that a shortcut wants to play, until its page starts it. */
-  const [toPlay, setToPlay] = useState<string | null>(null);
+  /** What a shortcut wants to play, until its page starts it. */
+  const [toPlay, setToPlay] = useState<ToPlay | null>(null);
   const [shortcuts, setShortcuts] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
 
@@ -147,9 +154,9 @@ export function App() {
     setOpenId(id);
   }
 
-  function playPack(id: string) {
-    openPack(id);
-    setToPlay(id);
+  function playPack(wanted: ToPlay) {
+    openPack(wanted.id);
+    setToPlay(wanted);
     setShortcuts((count) => count + 1);
   }
 
@@ -167,20 +174,29 @@ export function App() {
     { title: "Skins", icon: "player", go: () => go("skins") },
     { title: "Screenshots", also: "pictures", icon: "copy", go: () => go("screenshots") },
     { title: "Settings", also: "options ram memory java", icon: "filter", go: () => go("settings") },
+    {
+      title: "Look",
+      also: "theme light dark colour",
+      icon: "fill",
+      go: () => {
+        setSettingsTab("look");
+        go("settings");
+      },
+    },
     { title: "Storage", also: "space backups clean", icon: "folder", go: () => go("storage") },
   ];
 
   const trials = useTrials(packs, fail);
   useOpened((opened) => {
     if (opened.kind === "play") {
-      playPack(opened.id);
+      playPack(opened);
     } else {
       setFiles((all) => (all.includes(opened.path) ? all : [...all, opened.path]));
     }
   });
 
   useEffect(() => {
-    if (!packs || !toPlay || packs.some((p) => p.id === toPlay)) return;
+    if (!packs || !toPlay || packs.some((p) => p.id === toPlay.id)) return;
     setToPlay(null);
     fail("That pack isn't on this PC any more. You can delete its shortcut.");
   }, [packs, toPlay, fail]);
@@ -216,7 +232,7 @@ export function App() {
           open={page === "packs" ? open : undefined}
           places={places}
           onOpen={openPack}
-          onPlay={playPack}
+          onPlay={(id) => playPack({ id, world: null })}
           onVisit={(id, viewing) => {
             openPack(id);
             setToVisit(viewing);
@@ -239,13 +255,18 @@ export function App() {
         ) : page === "storage" ? (
           <StoragePage onBack={() => go("settings")} onNotice={setNotice} onError={fail} />
         ) : page === "settings" ? (
-          <SettingsPage onStorage={() => go("storage")} onError={fail} />
+          <SettingsPage
+            tab={settingsTab}
+            onTab={setSettingsTab}
+            onStorage={() => go("storage")}
+            onError={fail}
+          />
         ) : open ? (
           <PackPage
             key={`${open.id} ${shortcuts}`}
             pack={open}
             trials={trials}
-            play={toPlay === open.id}
+            play={toPlay?.id === open.id ? toPlay : null}
             onPlay={() => setToPlay(null)}
             visit={toVisit}
             onVisited={() => setToVisit(null)}

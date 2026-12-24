@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ExpectPack, Notice } from "./App";
+import type { ExpectPack, Notice, ToPlay } from "./App";
 import * as api from "./api";
 import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
@@ -31,7 +31,7 @@ export function PackPage(props: {
   pack: api.Pack;
   trials: Trials;
   /** Play it right away. */
-  play: boolean;
+  play: ToPlay | null;
   onPlay: () => void;
   /** Show the page of this mod right away. */
   visit: Viewing | null;
@@ -152,7 +152,7 @@ export function PackPage(props: {
             <ExportPack pack={pack} onNotice={props.onNotice} onError={props.onError} />
             <PlayButton
               pack={pack}
-              play={play && searching.search === null}
+              play={searching.search === null ? play : null}
               onPlay={onPlay}
               onNotice={props.onNotice}
               onError={props.onError}
@@ -220,7 +220,12 @@ export function PackPage(props: {
       ) : tab === "servers" ? (
         <PackServers pack={pack} onNotice={props.onNotice} onError={props.onError} />
       ) : tab === "history" ? (
-        <HistoryPage pack={pack} onNotice={props.onNotice} onError={props.onError} />
+        <HistoryPage
+          pack={pack}
+          onChange={props.onChange}
+          onNotice={props.onNotice}
+          onError={props.onError}
+        />
       ) : tab === "updates" ? (
         <>
           <WholePack

@@ -1,11 +1,19 @@
 //! Reads NBT, which is Minecraft's own data format.
 
+use std::{fs::File, io::Read, path::Path};
+
+use flate2::read::GzDecoder;
+
+/// Far more than a real `level.dat` has.
+const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_DEPTH: usize = 64;
 const LIST: u8 = 9;
 const COMPOUND: u8 = 10;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Nbt {
+    /// Also how yes and no are written.
+    Byte(i8),
     Number(i64),
     Text(String),
     List(Vec<Nbt>),
@@ -15,6 +23,15 @@ pub enum Nbt {
 }
 
 impl Nbt {
+    /// Reads a gzipped file, such as a world's `level.dat`. Returns nothing if it
+    /// isn't there or is damaged.
+    pub fn read(file: &Path) -> Option<Self> {
+        let mut data = Vec::new();
+        let unzipped = GzDecoder::new(File::open(file).ok()?);
+        unzipped.take(MAX_FILE_BYTES).read_to_end(&mut data).ok()?;
+        Self::parse(&data)
+    }
+
     /// Returns nothing if the data is damaged.
     pub fn parse(data: &[u8]) -> Option<Self> {
         let mut reader = Reader(data);
@@ -37,8 +54,16 @@ impl Nbt {
         }
     }
 
+    pub fn number(&self, name: &str) -> Option<i64> {
+        match self.get(name)? {
+            Self::Byte(n) => Some((*n).into()),
+            Self::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+
     pub fn is_true(&self, name: &str) -> bool {
-        matches!(self.get(name), Some(Self::Number(n)) if *n != 0)
+        self.number(name).is_some_and(|n| n != 0)
     }
 }
 
@@ -122,7 +147,8 @@ impl<'a> Reader<'a> {
             return None;
         }
         Some(match kind {
-            1..=4 => Nbt::Number(self.number(1 << (kind - 1))?),
+            1 => Nbt::Byte(self.byte()? as i8),
+            2..=4 => Nbt::Number(self.number(1 << (kind - 1))?),
             5 => self.bytes(4).map(|_| Nbt::Other)?,
             6 => self.bytes(8).map(|_| Nbt::Other)?,
             7 => self.array(1)?,

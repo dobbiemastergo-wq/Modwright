@@ -1,11 +1,12 @@
-//! What the player opened Packyard with: a shortcut to a pack, or a pack file.
+//! What the player opened Packyard with: a shortcut to a pack or a world, or
+//! a pack file.
 
 use std::{
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
 };
 
-use modwright_core::{Error, Imported, PLAY, Preview, Result, preview};
+use modwright_core::{Error, Imported, PLAY, PLAY_WORLD, Preview, Result, preview};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, ipc::Channel};
 
@@ -14,8 +15,14 @@ use crate::{App, Step, game_settings, reporter};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Request {
-    Play { id: String },
-    File { path: PathBuf },
+    Play {
+        id: String,
+        /// The folder of a world in the pack.
+        world: Option<String>,
+    },
+    File {
+        path: PathBuf,
+    },
 }
 
 /// Kept until the window asks for it, as it may still be starting.
@@ -65,7 +72,15 @@ pub fn ask(handle: &AppHandle, arguments: impl Iterator<Item = String>, folder: 
 
 fn read(argument: &str, folder: &Path) -> Option<Request> {
     if let Some(id) = argument.strip_prefix(PLAY) {
-        return Some(Request::Play { id: id.to_owned() });
+        let id = id.to_owned();
+        return Some(Request::Play { id, world: None });
+    }
+    if let Some(place) = argument.strip_prefix(PLAY_WORLD) {
+        let (id, world) = place.split_once('/')?;
+        return Some(Request::Play {
+            id: id.to_owned(),
+            world: Some(world.to_owned()),
+        });
     }
     let path = folder.join(argument);
     let ending = path.extension()?;
@@ -114,7 +129,17 @@ mod tests {
         let id = "6f1c1f0e-0f43-4b4c-9d3b-1f1f6a1f0a11";
         assert_eq!(
             read(&format!("--play-pack={id}"), folder),
-            Some(Request::Play { id: id.into() })
+            Some(Request::Play {
+                id: id.into(),
+                world: None
+            })
+        );
+        assert_eq!(
+            read(&format!("--play-world={id}/New World"), folder),
+            Some(Request::Play {
+                id: id.into(),
+                world: Some("New World".into())
+            })
         );
         assert_eq!(
             read("My pack.MRPACK", folder),

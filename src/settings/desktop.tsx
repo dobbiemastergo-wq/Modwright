@@ -15,19 +15,32 @@ function useFromWindows(ask: () => Promise<boolean>) {
   return [answer, refresh] as const;
 }
 
-export function ShortcutSetting(props: { id: string; onError: (error: unknown) => void }) {
-  const { id } = props;
-  const [has, refresh] = useFromWindows(useCallback(() => desktop.hasShortcut(id), [id]));
-
+/** Adds or removes a shortcut to a pack, or to one world in it. */
+export function ShortcutButton(props: {
+  id: string;
+  world?: string;
+  onError: (error: unknown) => void;
+}) {
+  const { id, world } = props;
+  const [has, refresh] = useFromWindows(
+    useCallback(() => desktop.hasShortcut(id, world), [id, world]),
+  );
   const change = () =>
-    (has ? desktop.removeShortcut(id) : desktop.addShortcut(id)).catch(props.onError).then(refresh);
+    (has ? desktop.removeShortcut(id, world) : desktop.addShortcut(id, world))
+      .catch(props.onError)
+      .then(refresh);
+  return (
+    <button disabled={has === null} onClick={() => void change()}>
+      {has ? "Remove from desktop" : "Add to desktop"}
+    </button>
+  );
+}
 
+export function ShortcutSetting(props: { id: string; onError: (error: unknown) => void }) {
   return (
     <Setting title="Desktop shortcut" text="Opens Packyard and plays this pack.">
       <div className="buttons">
-        <button disabled={has === null} onClick={() => void change()}>
-          {has ? "Remove from desktop" : "Add to desktop"}
-        </button>
+        <ShortcutButton {...props} />
       </div>
     </Setting>
   );
