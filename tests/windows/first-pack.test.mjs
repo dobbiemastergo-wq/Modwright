@@ -535,12 +535,14 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
         theme,
       );
     await shows("dark");
+    await button("Look").click();
     await button("Light").click();
     await button("Blue").click();
     await shows("light");
     await page.reload();
     await shows("light");
     await button("Settings").click();
+    await button("Look").click();
     assert.equal(await button("Blue").getAttribute("aria-pressed"), "true");
     await page.screenshot({ path: join(screenshots, "light.png"), fullPage: true });
     await button("Yellow").click();
@@ -816,6 +818,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     const backups = join(packs, id, "world-backups");
     assert.ok(readdirSync(backups).length > 0);
     await button("Settings").click();
+    await button("General").click();
     await button("Open storage").click();
     const pack = page.getByRole("region", { name: "First pack" });
     await pack.locator("summary").click();
@@ -941,6 +944,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
     const explain = async (on) => {
       await button("Settings").click();
+      await button("General").click();
       const box = page.getByRole("checkbox", { name: "Explain crashes" });
       await box.setChecked(on);
       await until("the setting to be saved", () => {
@@ -1185,6 +1189,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.equal(packIds().length, count + 1);
 
     await button("Settings").click();
+    await button("General").click();
     await page.getByText("Packyard opens them", { exact: false }).waitFor();
     await button("Packs").click();
   });

@@ -19,7 +19,7 @@ export function LookSettings() {
 
   return (
     <>
-      <Setting title="Theme" text="How Packyard looks.">
+      <Setting title="Theme" text="Dark, light, or what Windows uses.">
         <div className="tabs">
           {themes.map(([theme, name]) => (
             <button key={theme} aria-pressed={look.theme === theme} onClick={() => change({ theme })}>

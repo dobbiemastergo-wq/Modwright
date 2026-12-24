@@ -1,6 +1,7 @@
 .settings { display: grid; gap: 10px; }
 .settings-heading { margin: 26px 0 20px; }
-.settings-heading p { margin-top: 8px; color: var(--muted); font-size: 16px; }
+.settings-heading .tabs { gap: 4px; margin: 14px 0 12px; }
+.settings-heading p { color: var(--muted); font-size: 16px; }
 
 .setting {
   display: grid;

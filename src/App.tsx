@@ -11,7 +11,7 @@ import { Library } from "./Library";
 import { PackPage } from "./PackPage";
 import { OpenedFile } from "./OpenedFile";
 import { importedNotice, importPack } from "./packFilesApi";
-import { SettingsPage } from "./settings/SettingsPage";
+import { SettingsPage, type SettingsTab } from "./settings/SettingsPage";
 import { ScreenshotsPage } from "./storage/ScreenshotsPage";
 import { StoragePage } from "./storage/StoragePage";
 import { TrialQuestion, useTrials } from "./trying/Trials";
@@ -38,6 +38,7 @@ export function App() {
   const [packs, setPacks] = useState<api.Pack[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [page, setPage] = useState<Page>("packs");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("minecraft");
   const [finding, setFinding] = useState(false);
   const [creating, setCreating] = useState(false);
   const [usingCode, setUsingCode] = useState(false);
@@ -199,7 +200,12 @@ export function App() {
         ) : page === "storage" ? (
           <StoragePage onBack={() => go("settings")} onNotice={setNotice} onError={fail} />
         ) : page === "settings" ? (
-          <SettingsPage onStorage={() => go("storage")} onError={fail} />
+          <SettingsPage
+            tab={settingsTab}
+            onTab={setSettingsTab}
+            onStorage={() => go("storage")}
+            onError={fail}
+          />
         ) : open ? (
           <PackPage
             key={`${open.id} ${shortcuts}`}
