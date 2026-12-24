@@ -2,6 +2,8 @@
 //! pack files and links from Modrinth. The uninstaller takes it all away again.
 
 use modwright_core::{Desktop, Error, Result, Shortcut};
+#[cfg(windows)]
+use modwright_core::{FileType, LinkType};
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
@@ -11,10 +13,11 @@ use crate::App;
 pub fn clean_up() {
     let _ = Desktop::find().and_then(|desktop| desktop.remove_all());
     #[cfg(windows)]
-    {
-        let _ = modwright_core::FileType::default().clean_up();
-        let _ = modwright_core::LinkType::default().clean_up();
+    for kind in [FileType::modrinth(), FileType::packyard()] {
+        let _ = kind.clean_up();
     }
+    #[cfg(windows)]
+    let _ = LinkType::default().clean_up();
 }
 
 /// Not while developing, because that program is gone after the next build.
@@ -22,8 +25,9 @@ pub fn offer_to_open() {
     #[cfg(all(windows, not(debug_assertions)))]
     if let Ok(program) = std::env::current_exe() {
         // Packs can always be imported and found in the app itself.
-        let _ = modwright_core::FileType::default().offer(&program);
-        let _ = modwright_core::LinkType::default().offer(&program);
+        let _ = FileType::modrinth().offer(&program);
+        let _ = FileType::packyard().offer(&program);
+        let _ = LinkType::default().offer(&program);
     }
 }
 
@@ -60,7 +64,7 @@ fn shortcut<'a>(pack_id: &'a str, world: &'a Option<String>) -> Shortcut<'a> {
 #[tauri::command(async)]
 pub fn opens_pack_files() -> bool {
     #[cfg(windows)]
-    return modwright_core::FileType::default().is_ours();
+    return FileType::modrinth().is_ours();
     #[cfg(not(windows))]
     false
 }
@@ -69,7 +73,7 @@ pub fn opens_pack_files() -> bool {
 #[tauri::command(async)]
 pub fn open_pack_files(handle: AppHandle) -> Result<bool> {
     #[cfg(windows)]
-    let done = modwright_core::FileType::default().take()?;
+    let done = FileType::modrinth().take()?;
     #[cfg(not(windows))]
     let done = false;
     if !done {
@@ -82,7 +86,7 @@ pub fn open_pack_files(handle: AppHandle) -> Result<bool> {
 #[tauri::command(async)]
 pub fn opens_links() -> bool {
     #[cfg(windows)]
-    return modwright_core::LinkType::default().is_ours();
+    return LinkType::default().is_ours();
     #[cfg(not(windows))]
     false
 }
@@ -91,7 +95,7 @@ pub fn opens_links() -> bool {
 #[tauri::command(async)]
 pub fn open_links(handle: AppHandle) -> Result<bool> {
     #[cfg(windows)]
-    let done = modwright_core::LinkType::default().take(&std::env::current_exe()?)?;
+    let done = LinkType::default().take(&std::env::current_exe()?)?;
     #[cfg(not(windows))]
     let done = false;
     if !done {

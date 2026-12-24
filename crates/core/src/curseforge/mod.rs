@@ -158,14 +158,22 @@ fn read_loader(all: &[ModLoader], minecraft: &str) -> Result<(Loader, Option<Str
     let Some(main) = main else {
         return Ok((Loader::Vanilla, None));
     };
-    let (name, version) = main.id.split_once('-').unwrap_or((&main.id, ""));
-    let loader = Loader::ALL
-        .into_iter()
-        .find(|l| l.name().eq_ignore_ascii_case(name))
+    let (loader, version) = loader_named(&main.id, minecraft)
         .ok_or_else(|| Error::msg("This pack uses a mod loader Packyard doesn't know"))?;
-    let version = forge::build_number(minecraft, version);
     let fixed = !matches!(version, "" | "recommended" | "latest");
     Ok((loader, fixed.then(|| version.to_owned())))
+}
+
+/// A loader the way CurseForge writes it, with the version as other launchers have
+/// it too. The app itself also puts the Minecraft version behind Fabric's.
+pub fn loader_named<'a>(id: &'a str, minecraft: &str) -> Option<(Loader, &'a str)> {
+    let (name, version) = id.split_once('-').unwrap_or((id, ""));
+    let mut all = Loader::ALL.into_iter();
+    let loader = all.find(|l| l.name().eq_ignore_ascii_case(name))?;
+    let version = forge::build_number(minecraft, version);
+    let behind = version.strip_suffix(minecraft);
+    let version = behind.and_then(|v| v.strip_suffix('-')).unwrap_or(version);
+    Some((loader, version))
 }
 
 #[cfg(test)]

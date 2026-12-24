@@ -13,6 +13,7 @@ mod curseforge;
 mod dependencies;
 mod error;
 mod extras;
+mod file_id;
 #[cfg(windows)]
 mod file_type;
 mod friends;
@@ -37,7 +38,10 @@ mod modpacks;
 mod modrinth_app;
 mod mrpack;
 mod nbt;
+mod other_apps;
 mod other_packs;
+mod pack_format;
+mod packs_folder;
 mod pages;
 mod paths;
 mod players;
@@ -77,8 +81,10 @@ pub use kind::Kind;
 #[cfg(windows)]
 pub use link_type::LinkType;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
-pub use modrinth_app::{AppPack, ModrinthApp};
+pub use modrinth_app::ModrinthApp;
 pub use mrpack::{Preview, preview};
+pub use other_apps::{App, AppPack, OtherApps};
+pub use packs_folder::{NewPlace, PacksFolder};
 pub use pages::{
     Contained, Found, InstallLink, LINKS, Made, Maker, MakerKind, ModpackContents, ModpackVersion,
     PageKind,
@@ -97,16 +103,16 @@ pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, AddedDataPack, AddedFiles, Adding, AddingDataPack, Applied, Basics, Broken, ByHand,
     Carried, Cause, Change, ChangeKind, Claimed, Collected, ConfigChanged, ConfigFile, ConfigPage,
-    ConfigUndo, Cover, Crash, CrashMod, DataPack, Faster, Fate, FriendsMod, HeldBack, Imported,
-    Land, LandChoice, LastRun, LeftOut, Listed, LogFile, LogKind, LogText, Map, Missing,
-    MoveReport, MovedMod, NewPack, NewPackSettings, NewerVersion, NewerVersions, Origin,
-    OwnPicture, PackChange, PackInfo, PackList, PackScreenshot, PackSettingsPage, PackVersion,
-    PlayTime, PlayedWorld, Problem, RecentServer, RecentWorld, Removal, Repaired, Risk, RuleChange,
-    RunState, Screenshot, Search, SearchStep, SearchedMod, Server, SettingsCopy, ShaderMod,
-    ShareCode, SharedPack, Snapshot, Sorted, Source, StartFrom, Started, Store, StoredBackup,
-    StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked, Update, UpdateReport, Waiting,
-    WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldChanges, WorldDetails, WorldInfo,
-    WorldRule,
+    ConfigUndo, Contents, CopyTarget, Cover, Crash, CrashMod, DataPack, Faster, Fate, FriendsMod,
+    HeldBack, Imported, Land, LandChoice, LastRun, LeftOut, Listed, LogFile, LogKind, LogText, Map,
+    Missing, ModGroup, MoveReport, MovedMod, NewPack, NewPackSettings, NewerVersion, NewerVersions,
+    Origin, OwnPicture, PackChange, PackInfo, PackList, PackScreenshot, PackSettingsPage,
+    PackVersion, PlayTime, PlayedWorld, Problem, RecentServer, RecentWorld, Removal, Repaired,
+    Risk, RuleChange, RunState, Schematic, Screenshot, Search, SearchStep, SearchedMod, Server,
+    SettingsCopy, ShaderMod, ShareCode, SharedPack, Snapshot, Sorted, Source, StartFrom, Started,
+    Store, StoredBackup, StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked, Update,
+    UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldChanges,
+    WorldDetails, WorldInfo, WorldRule,
 };
 
 /// Called with (files finished, files in total) while downloads run.

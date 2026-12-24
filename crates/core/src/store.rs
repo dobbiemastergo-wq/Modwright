@@ -17,6 +17,7 @@ mod bring_over;
 mod by_hand;
 mod choosing;
 mod claims;
+mod contents;
 mod crashed;
 mod culprit;
 mod data_packs;
@@ -32,14 +33,18 @@ mod library;
 mod logs;
 mod maps;
 mod merge;
+mod mod_groups;
 mod mod_settings;
 mod modpacks;
 mod moving;
+mod once;
 mod origin;
 mod own_picture;
 mod play_time;
 mod removing;
 mod repairing;
+mod resource_packs;
+mod schematics;
 mod screenshots;
 mod servers;
 mod settings;
@@ -63,6 +68,7 @@ pub use backups::{Change, Snapshot};
 pub(crate) use bring_over::LEFT_BEHIND;
 pub use by_hand::{AddedFiles, ByHand, Listed};
 pub use claims::Claimed;
+pub use contents::Contents;
 pub use crashed::{Cause, Crash, CrashMod};
 pub use culprit::{Search, SearchStep, SearchedMod};
 pub use data_packs::{AddedDataPack, AddingDataPack, DataPack};
@@ -75,13 +81,16 @@ pub use library::PackInfo;
 pub use logs::{LogFile, LogKind, LogText};
 pub use maps::{Map, Sorted};
 pub use merge::{ChangeKind, PackChange};
+pub use mod_groups::ModGroup;
 pub use mod_settings::{ConfigChanged, ConfigFile, ConfigPage, ConfigUndo};
 pub use moving::{Fate, MoveReport, MovedMod};
+pub(crate) use once::is_packed;
 pub use origin::{Origin, Source};
 pub use own_picture::OwnPicture;
 pub use play_time::PlayTime;
 pub use removing::{PlayedWorld, Removal};
 pub use repairing::{Broken, Problem, Repaired};
+pub use schematics::{CopyTarget, Schematic};
 pub use screenshots::{PackScreenshot, Screenshot};
 pub(crate) use servers::plain;
 pub use servers::{RecentServer, Server};
@@ -92,6 +101,7 @@ pub(crate) use storage::folder_size;
 pub use storage::{StoredBackup, StoredPack};
 pub use switching::Switched;
 pub use trying::Trial;
+pub(crate) use updates::CACHE;
 pub use updates::{
     Applied, Faster, HeldBack, LeftOut, NewerVersion, Risk, Suggestion, Unchecked, Update,
     UpdateReport, Waiting,
@@ -103,13 +113,14 @@ pub use with_friends::FriendsMod;
 pub use world_details::{WorldDetails, WorldRule};
 pub use world_settings::{RuleChange, WorldChanges};
 pub use worlds::{RecentWorld, WorldBackup, WorldInfo};
+pub(crate) use zipping::{ABOUT, preview as preview_own};
 
 const PARALLEL_DOWNLOADS: usize = 6;
 /// Unfinished work lives in folders with this prefix, so that a crash never
 /// leaves a half-made pack in the list.
 const TEMP_PREFIX: &str = ".tmp-";
 
-/// The folder that holds every pack:
+/// The folder that holds every pack, see [`crate::PacksFolder`]:
 /// `<root>/<pack id>/pack.json` plus the game folder `<root>/<pack id>/files`.
 ///
 /// Calls that change a pack must not overlap. The app runs them one at a time, and
@@ -117,6 +128,9 @@ const TEMP_PREFIX: &str = ".tmp-";
 #[derive(Clone)]
 pub struct Store {
     root: PathBuf,
+    /// Where Packyard keeps what isn't in a pack, such as the settings for all of
+    /// them. The packs themselves can be somewhere else.
+    beside: PathBuf,
     claims: claims::Claims,
     /// The pack this copy has claimed, if any.
     held: Option<String>,
@@ -130,10 +144,28 @@ pub struct PackList {
 }
 
 impl Store {
+    /// Packs in Packyard's own folder.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
         fs::create_dir_all(&root)?;
-        for entry in fs::read_dir(&root)? {
+        let beside = root.parent().unwrap_or(&root).to_owned();
+        Self::open_in(beside, root)
+    }
+
+    /// Packs that the player keeps somewhere else. That can be on a drive that isn't
+    /// there now, and then they are still on it.
+    pub(crate) fn open_in(beside: PathBuf, root: PathBuf) -> Result<Self> {
+        let store = Self {
+            root,
+            beside,
+            claims: claims::Claims::default(),
+            held: None,
+        };
+        if store.is_away() {
+            return Ok(store);
+        }
+        let root = &store.root;
+        for entry in fs::read_dir(root)? {
             let entry = entry?;
             let name = entry.file_name();
             if name.to_string_lossy().starts_with(TEMP_PREFIX) || name == updates::CACHE {
@@ -143,14 +175,33 @@ impl Store {
                 let _ = backups::recover(&entry.path());
             }
         }
-        Ok(Self {
-            root,
-            claims: claims::Claims::default(),
-            held: None,
-        })
+        Ok(store)
+    }
+
+    /// Whether the folder with the packs is gone, such as with the drive it is on.
+    pub fn is_away(&self) -> bool {
+        !self.root.is_dir()
+    }
+
+    fn check_there(&self) -> Result<()> {
+        if self.is_away() {
+            return Err(Error::msg(format!(
+                "Your packs are in {}, and that folder isn't there now. If it's on another drive, connect that first.",
+                self.root.display()
+            )));
+        }
+        Ok(())
+    }
+
+    /// Whether a new pack is being made.
+    fn has_unfinished(&self) -> bool {
+        let all = fs::read_dir(&self.root).into_iter().flatten().flatten();
+        let mut names = all.map(|e| e.file_name());
+        names.any(|name| name.to_string_lossy().starts_with(TEMP_PREFIX))
     }
 
     pub fn list(&self) -> Result<PackList> {
+        self.check_there()?;
         let mut list = PackList {
             packs: Vec::new(),
             unreadable: Vec::new(),
@@ -239,14 +290,15 @@ impl Store {
         let missing = || Error::msg("That pack no longer exists");
         // Ids are always UUIDs, which also keeps paths out of here.
         Uuid::try_parse(id).map_err(|_| missing())?;
+        self.check_there()?;
         let folder = self.root.join(id);
         folder.is_dir().then_some(folder).ok_or_else(missing)
     }
 
     /// A work folder that is deleted unless it is turned into a pack.
     fn temp(&self) -> Result<WorkFolder> {
-        let path = self.root.join(format!("{TEMP_PREFIX}{}", Uuid::new_v4()));
-        WorkFolder::new(path)
+        self.check_there()?;
+        self.work_folder(self.root.join(format!("{TEMP_PREFIX}{}", Uuid::new_v4())))
     }
 }
 
@@ -286,6 +338,10 @@ fn write_pack(folder: &Path, pack: &Pack) -> Result<()> {
     fs::rename(temp, folder.join("pack.json"))?;
     // Without this the pack still works. There may be a warning too many later.
     let _ = since::note(folder, before.as_ref(), pack);
+    // The same goes for a resource pack that has to be switched on again.
+    if let Some(before) = &before {
+        let _ = resource_packs::follow(&folder.join("files"), before, pack);
+    }
     Ok(())
 }
 

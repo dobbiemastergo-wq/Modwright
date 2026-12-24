@@ -15,7 +15,9 @@ import type { Viewing } from "./modPage/ModPage";
 import { PackPage } from "./PackPage";
 import { OpenedFile } from "./OpenedFile";
 import { importedNotice, importPack } from "./packFilesApi";
+import { PacksAway } from "./PacksAway";
 import { type Place, QuickSearch } from "./quick/QuickSearch";
+import { packsFolder } from "./settings/packsFolderApi";
 import { SettingsPage, type SettingsTab } from "./settings/SettingsPage";
 import { ScreenshotsPage } from "./storage/ScreenshotsPage";
 import { StoragePage } from "./storage/StoragePage";
@@ -47,6 +49,8 @@ type Page = "packs" | "skins" | "screenshots" | "settings" | "storage";
 
 export function App() {
   const [packs, setPacks] = useState<api.Pack[] | null>(null);
+  /** The folder with the packs, if it isn't there now. */
+  const [away, setAway] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [page, setPage] = useState<Page>("packs");
   const [finding, setFinding] = useState<FindStart | null>(null);
@@ -70,14 +74,17 @@ export function App() {
     try {
       const list = await api.listPacks();
       setPacks(list.packs);
+      setAway(null);
       if (list.unreadable.length) {
         fail(
           `${list.unreadable.length} pack(s) couldn't be read and aren't shown. Their files are still on your PC.`,
         );
       }
     } catch (error) {
+      const place = await packsFolder().catch(() => null);
+      setAway(place?.away ? place.folder : null);
       setPacks([]);
-      fail(error);
+      if (!place?.away) fail(error);
     }
   }, [fail]);
 
@@ -197,7 +204,7 @@ export function App() {
     { title: "Packs", also: "library home", icon: "folder", go: () => go("packs") },
     { title: "New pack", also: "create make", icon: "plus", go: () => setCreating(true) },
     { title: "Find packs", also: "modpacks modrinth", icon: "search", go: () => findPacks({}) },
-    { title: "Import a pack", also: "file zip mrpack curseforge", icon: "import", go: chooseImport },
+    { title: "Import a pack", also: "file zip mrpack packyard curseforge", icon: "import", go: chooseImport },
     { title: "Use a code", also: "share friend", icon: "share", go: () => setUsingCode(true) },
     { title: "Skins", icon: "player", go: () => go("skins") },
     { title: "Screenshots", also: "pictures", icon: "copy", go: () => go("screenshots") },
@@ -208,6 +215,15 @@ export function App() {
       icon: "fill",
       go: () => {
         setSettingsTab("look");
+        go("settings");
+      },
+    },
+    {
+      title: "Where your packs are",
+      also: "folder drive disk move location",
+      icon: "folder",
+      go: () => {
+        setSettingsTab("general");
         go("settings");
       },
     },
@@ -286,6 +302,10 @@ export function App() {
             tab={settingsTab}
             onTab={setSettingsTab}
             onStorage={() => go("storage")}
+            onMoved={async (text) => {
+              await reload();
+              setNotice({ text });
+            }}
             onError={fail}
           />
         ) : open ? (
@@ -315,6 +335,15 @@ export function App() {
             onVisit={visit}
             expectPack={expectPack}
             onError={fail}
+          />
+        ) : away ? (
+          <PacksAway
+            folder={away}
+            onRetry={() => void reload()}
+            onSettings={() => {
+              setSettingsTab("general");
+              go("settings");
+            }}
           />
         ) : (
           packs && (

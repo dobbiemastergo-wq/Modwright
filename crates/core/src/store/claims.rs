@@ -9,7 +9,10 @@ use std::{
 };
 
 use super::Store;
-use crate::{Error, Result};
+use crate::{Error, Result, halt::WorkFolder};
+
+/// Stands for every pack there is, and those that would be made.
+const ALL: &str = "all";
 
 /// Ids of the packs that are held, shared by every copy of a store.
 #[derive(Clone, Default)]
@@ -46,7 +49,8 @@ impl Store {
     /// Takes hold of a pack for a long change.
     pub fn claim(&self, id: &str) -> Result<Claimed> {
         self.free(id)?;
-        if !self.claims.with(|all| all.insert(id.to_owned())) {
+        let claim = |all: &mut HashSet<String>| !all.contains(ALL) && all.insert(id.to_owned());
+        if !self.claims.with(claim) {
             return Err(busy());
         }
         Ok(Claimed(Self {
@@ -55,12 +59,54 @@ impl Store {
         }))
     }
 
+    /// Takes hold of every pack, so that none can be changed or made.
+    pub fn claim_all(&self) -> Result<Claimed> {
+        let busy = || {
+            Error::msg(
+                "Something is still busy with your packs. Wait until it's done, or cancel it under Downloads.",
+            )
+        };
+        self.claims.with(|all| {
+            if !all.is_empty() || self.has_unfinished() {
+                return Err(busy());
+            }
+            all.insert(ALL.to_owned());
+            Ok(())
+        })?;
+        Ok(Claimed(Self {
+            held: Some(ALL.to_owned()),
+            ..self.clone()
+        }))
+    }
+
+    pub(crate) fn has_all(&self) -> bool {
+        self.held.as_deref() == Some(ALL)
+    }
+
+    /// Makes a work folder, unless someone has hold of every pack.
+    pub(super) fn work_folder(&self, path: PathBuf) -> Result<WorkFolder> {
+        // Together, so that `claim_all` sees the folder or this sees that claim.
+        self.claims.with(|all| {
+            if all.contains(ALL) {
+                return Err(moving());
+            }
+            WorkFolder::new(path)
+        })
+    }
+
     /// The pack's folder, unless something else is busy with the pack.
     pub(super) fn free(&self, id: &str) -> Result<PathBuf> {
         let folder = self.folder(id)?;
-        if self.held.as_deref() != Some(id) && self.claims.with(|all| all.contains(id)) {
-            return Err(busy());
-        }
+        let held = self.held.as_deref();
+        self.claims.with(|all| {
+            if held != Some(ALL) && all.contains(ALL) {
+                return Err(moving());
+            }
+            if held != Some(id) && all.contains(id) {
+                return Err(busy());
+            }
+            Ok(())
+        })?;
         Ok(folder)
     }
 
@@ -68,6 +114,10 @@ impl Store {
     pub fn check_free(&self, id: &str) -> Result<()> {
         self.free(id).map(drop)
     }
+}
+
+fn moving() -> Error {
+    Error::msg("Your packs are being moved to another folder. Wait until that's done.")
 }
 
 fn busy() -> Error {

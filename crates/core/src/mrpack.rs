@@ -19,7 +19,7 @@ use crate::{
     extras::{OPTIONS, without_server},
     loaders::forge,
     paths::safe_relative,
-    store::download_all,
+    store::{ABOUT, download_all, preview_own},
 };
 
 pub(crate) const INDEX: &str = "modrinth.index.json";
@@ -92,6 +92,9 @@ pub struct Preview {
 
 pub fn preview(file: &Path) -> Result<Preview> {
     let mut zip = Archive::open(file)?;
+    if let Some(root) = zip.folder_with(ABOUT) {
+        return preview_own(&mut zip, &root);
+    }
     let root = zip.folder_with(INDEX).unwrap_or_default();
     let index = read_index(&mut zip, &root)?;
     let (minecraft, loader, _) = needs(&index)?;
@@ -249,7 +252,15 @@ async fn identify(api: &Api, files: &mut [PackFile]) -> Result<()> {
 }
 
 /// `extras` are what goes in besides [`SHARED_FOLDERS`], see [`crate::extras`].
-pub fn export(api: &Api, pack: &Pack, game: &Path, extras: &[String], to: &Path) -> Result<()> {
+/// `beside` is for Packyard itself, and other launchers skip it.
+pub fn export(
+    api: &Api,
+    pack: &Pack,
+    game: &Path,
+    extras: &[String],
+    beside: Vec<(String, Vec<u8>)>,
+    to: &Path,
+) -> Result<()> {
     let mut linked = HashSet::new();
     let mut files = Vec::new();
     for file in &pack.files {
@@ -288,7 +299,8 @@ pub fn export(api: &Api, pack: &Pack, game: &Path, extras: &[String], to: &Path)
         dependencies,
     };
 
-    let texts = [(INDEX, serde_json::to_vec_pretty(&index)?)];
+    let mut texts = vec![(INDEX.to_owned(), serde_json::to_vec_pretty(&index)?)];
+    texts.extend(beside);
     write_zip(
         &texts,
         "overrides/",
@@ -302,7 +314,7 @@ pub fn export(api: &Api, pack: &Pack, game: &Path, extras: &[String], to: &Path)
 /// Writes a pack file with these texts, and the shared files and extras that `keep`
 /// accepts in the folder `inside`.
 pub(crate) fn write_zip(
-    texts: &[(&str, Vec<u8>)],
+    texts: &[(String, Vec<u8>)],
     inside: &str,
     game: &Path,
     extras: &[String],
@@ -322,7 +334,7 @@ pub(crate) fn write_zip(
 }
 
 fn fill_zip(
-    texts: &[(&str, Vec<u8>)],
+    texts: &[(String, Vec<u8>)],
     inside: &str,
     game: &Path,
     extras: &[String],
@@ -332,7 +344,7 @@ fn fill_zip(
     let mut zip = ZipWriter::new(File::create(to)?);
     let options = SimpleFileOptions::default();
     for (name, text) in texts {
-        zip.start_file(*name, options)?;
+        zip.start_file(name.as_str(), options)?;
         zip.write_all(text)?;
     }
     for name in SHARED_FOLDERS

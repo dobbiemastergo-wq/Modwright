@@ -124,6 +124,12 @@ function chooseFile(path) {
   });
 }
 
+/** What a double click does: Windows finds the app and opens the file or shortcut. */
+const doubleClick = (path) =>
+  execFileSync("powershell", ["-NoProfile", "-Command", "Invoke-Item -LiteralPath $env:OPEN"], {
+    env: { ...process.env, OPEN: path },
+  });
+
 function install() {
   const folder = "target/release/bundle/nsis";
   const setup = readdirSync(folder).find((name) => name.endsWith("-setup.exe"));
@@ -237,6 +243,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Add Faithful 32x").click();
     await button("Remove Faithful 32x").waitFor();
     assert.equal(files("resourcepacks").length, 1);
+    const options = () => readFileSync(join(packs, id, "files", "options.txt"), "utf8");
+    assert.match(options(), /^resourcePacks:.*"file\/[^"]*\.zip"\]/m);
 
     await button("Shaders").click();
     await page.getByRole("searchbox").fill("BSL Shaders");
@@ -269,6 +277,33 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       }
     }
     assert.deepEqual(modsIn(id), before);
+  });
+
+  await t.test("group mods, and switch a resource pack in the game's settings", async () => {
+    const options = () => readFileSync(join(packs, id, "files", "options.txt"), "utf8");
+    const look = page.getByRole("switch", { name: "Use Faithful 32x" });
+    await look.click();
+    await until("the resource pack to be off", () => !options().includes('"file/'));
+    await page.locator('[role=switch][aria-label="Use Faithful 32x"]:not(:checked)').waitFor();
+    await look.click();
+    await until("the resource pack to be on", () => options().includes('"file/'));
+
+    await button("More for this list").click();
+    await button("Make a group of mods").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name").fill("Menus");
+    await dialog.getByRole("checkbox", { name: "Mod Menu" }).check();
+    await button("Make the group").click();
+    const all = page.getByRole("switch", { name: "Use all of Menus" });
+    await all.click();
+    await until("the group to be off", () => modsIn(id).some((m) => /^modmenu.*disabled$/.test(m)));
+    await page.locator('[role=switch][aria-label="Use all of Menus"]:not(:checked)').waitFor();
+    await page.screenshot({ path: join(screenshots, "group.png"), fullPage: true });
+    await all.click();
+    await until("the group to be on", () => !modsIn(id).some((m) => /^modmenu.*disabled$/.test(m)));
+    await button("Change Menus").click();
+    await button("Ungroup").click();
+    await all.waitFor({ state: "detached" });
   });
 
   await t.test("find a file that was put in the folder by hand", async () => {
@@ -343,7 +378,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await library.click();
     await page.locator(".mod-page").getByRole("button", { name: "Remove", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByText("Mod Menu won't work without it.").waitFor();
+    await dialog.getByRole("checkbox", { name: /^Also remove Mod Menu, which won't/ }).uncheck();
     await dialog.getByRole("button", { name: "Remove", exact: true }).click();
     await page.locator(".mod-in-pack").waitFor({ state: "detached" });
     await page.locator(".mod-page .back", { hasText: "Mod Menu" }).click();
@@ -481,6 +516,38 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByText("First pack was added", { exact: false }).waitFor();
     const copy = packIds().find((name) => name !== id);
     assert.deepEqual(modsIn(copy), modsIn(id));
+
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
+    await button("Open pack").click();
+  });
+
+  await t.test("share the pack as a small file, with its settings and picture", async () => {
+    const file = join(shared, "First pack.packyard");
+    const game = join(packs, id, "files");
+    mkdirSync(join(game, "config"), { recursive: true });
+    writeFileSync(join(game, "config", "shared.txt"), "my setting");
+    const picture = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    assert.ok(!existsSync(join(packs, id, "picture.jpg")));
+    writeFileSync(join(packs, id, "picture.jpg"), picture);
+    await button("Share").click();
+    await button("Save as a file").click();
+    chooseFile(file);
+    await button("Saved").waitFor();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    rmSync(join(packs, id, "picture.jpg"));
+
+    doubleClick(file);
+    await page.getByRole("heading", { name: /^First pack /, level: 3 }).waitFor();
+    await page.screenshot({ path: join(screenshots, "opened-small-file.png") });
+    await button("Import pack").click();
+    await page.getByText("First pack was imported").waitFor();
+    const copy = packIds().find((name) => name !== id);
+    assert.deepEqual(modsIn(copy), modsIn(id));
+    const setting = join(packs, copy, "files", "config", "shared.txt");
+    assert.equal(readFileSync(setting, "utf8"), "my setting");
+    assert.deepEqual(readFileSync(join(packs, copy, "picture.jpg")), picture);
 
     await button("Delete").click();
     await button("Delete pack").click();
@@ -1397,12 +1464,6 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.equal(app.exitCode, null);
   });
 
-  /** What a double click does: Windows finds the app and opens the file or shortcut. */
-  const doubleClick = (path) =>
-    execFileSync("powershell", ["-NoProfile", "-Command", "Invoke-Item -LiteralPath $env:OPEN"], {
-      env: { ...process.env, OPEN: path },
-    });
-
   await t.test("play a pack from its desktop shortcut", async () => {
     await button("Packs").click();
     await button("Open pack").click();
@@ -1659,7 +1720,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
   });
 
-  await t.test("copy a pack from the Modrinth App", async () => {
+  await t.test("copy packs from the Modrinth App and CurseForge", async () => {
     const theirs = join(process.env.APPDATA, "ModrinthApp");
     const world = join("saves", "World", "level.dat");
     mkdirSync(join(theirs, "profiles", "Mine", "saves", "World"), { recursive: true });
@@ -1674,11 +1735,33 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       INSERT INTO instances VALUES ('i', 'Mine', 's', 'My old pack', 1);
       INSERT INTO instance_content_sets VALUES ('s', '1.21.1', 'fabric', '0.16.14');
     `);
+    const cursed = join(homedir(), "curseforge", "minecraft", "Instances", "Cursed");
+    mkdirSync(join(cursed, "config"), { recursive: true });
+    writeFileSync(join(cursed, "config", "test.txt"), "my setting");
+    const about = {
+      name: "My CurseForge pack",
+      gameVersion: "1.21.1",
+      baseModLoader: { name: "fabric-0.16.14-1.21.1" },
+    };
+    writeFileSync(join(cursed, "minecraftinstance.json"), JSON.stringify(about));
     // The database stays open here, as it does while the Modrinth App runs.
     await button("Packyard").click();
     await button("Find packs").click();
-    await button("From the Modrinth App (1)").click();
-    await page.screenshot({ path: join(screenshots, "modrinth-app.png") });
+    await button("From other launchers (2)").click();
+    await page.screenshot({ path: join(screenshots, "other-launchers.png") });
+    await button("Copy My CurseForge pack").click();
+    await page.getByText("My CurseForge pack was added", { exact: false }).waitFor();
+    const settings = packIds().map((pack) => join(packs, pack, "files", "config", "test.txt"));
+    const [setting] = settings.filter((file) => existsSync(file));
+    assert.equal(readFileSync(setting, "utf8"), "my setting");
+    assert.ok(existsSync(join(cursed, "config", "test.txt")));
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await until("that pack to be deleted", () => !existsSync(setting));
+
+    await button("Packyard").click();
+    await button("Find packs").click();
+    await button("From other launchers (2)").click();
     await button("Copy My old pack").click();
     await page.getByText("My old pack was added", { exact: false }).waitFor();
     db.close();
@@ -1817,6 +1900,58 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("New pack").waitFor();
   });
 
+  await t.test("keep the packs on another drive, and move them back", async (t) => {
+    const drive = "D:\\";
+    const other = existsSync(drive) ? join(drive, "Games") : join(shared, "Games");
+    t.diagnostic(`The packs go to ${other}`);
+    mkdirSync(other, { recursive: true });
+    const moved = join(other, "Packyard packs");
+    const before = packIds().sort();
+    const gameOf = (packsFolder) => join(packsFolder, id, "files");
+    const known = () => entries()[`modwright-${id}`].gameDir;
+    assert.equal(known(), gameOf(packs));
+
+    const settings = async () => {
+      await button("Settings").click();
+      await button("General").click();
+    };
+    const move = async (to) => {
+      const dialog = page.getByRole("dialog");
+      await dialog.getByText(to, { exact: false }).waitFor();
+      await page.screenshot({ path: join(screenshots, "move-packs.png") });
+      await dialog.getByRole("button", { name: "Move them" }).click();
+      await page
+        .getByText(`Your packs are in ${to} now`, { exact: false })
+        .waitFor({ timeout: 300_000 });
+    };
+    await settings();
+    await button("Move them").click();
+    chooseFile(other);
+    await move(moved);
+    await page.screenshot({ path: join(screenshots, "moved-packs.png") });
+    assert.deepEqual(readdirSync(moved).filter((n) => !n.startsWith(".")).sort(), before);
+    assert.ok(!existsSync(packs), "nothing is left in the old folder");
+    assert.equal(known(), gameOf(moved));
+
+    // It still knows after a restart, and says so when the drive is gone.
+    await close();
+    const unplugged = join(other, "unplugged");
+    renameSync(moved, unplugged);
+    await open();
+    await page.getByText("Your packs aren't here now").waitFor();
+    await page.screenshot({ path: join(screenshots, "packs-away.png") });
+    renameSync(unplugged, moved);
+    await button("Try again").click();
+    await button("Open pack").waitFor();
+
+    await settings();
+    await button("Move them back").click();
+    await move(packs);
+    assert.deepEqual(packIds().sort(), before);
+    assert.ok(!existsSync(moved));
+    assert.equal(known(), gameOf(packs));
+  });
+
   await t.test("uninstall, and keep the packs and skins", async () => {
     await close();
     // This is what puts Packyard in the list of apps in the Windows settings.
@@ -1826,12 +1961,10 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await until("the uninstall", () => !existsSync(join(installed, "packyard.exe")));
     assert.ok(!existsSync(shortcut), "the shortcut is gone");
     assert.ok(!existsSync(worldShortcut), "the shortcut to a world is gone");
-    assert.throws(() =>
-      execFileSync("reg", ["query", "HKCU\\Software\\Classes\\Packyard.mrpack"], { stdio: "ignore" }),
-    );
-    assert.throws(() =>
-      execFileSync("reg", ["query", "HKCU\\Software\\Classes\\modrinth"], { stdio: "ignore" }),
-    );
+    for (const kind of ["Packyard.mrpack", "Packyard.packyard", "modrinth"]) {
+      const key = `HKCU\\Software\\Classes\\${kind}`;
+      assert.throws(() => execFileSync("reg", ["query", key], { stdio: "ignore" }), kind);
+    }
     assert.ok(existsSync(join(packs, id, "pack.json")));
     assert.equal(readdirSync(skins).length, 2);
   });

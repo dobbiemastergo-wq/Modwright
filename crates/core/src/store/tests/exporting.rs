@@ -243,7 +243,7 @@ async fn a_plain_zip_brings_everything_back() {
     assert!(!record.contains_key("../../evil"));
 
     let newer = rezip(&w, &out, |about| {
-        *about = json!({ "format": 2, "loader": "something new" });
+        *about = json!({ "format": 99, "loader": "something new" });
     });
     let error = w.store.import(&w.api, &newer, &quiet).await.unwrap_err();
     assert!(error.to_string().contains("newer Packyard"), "{error}");

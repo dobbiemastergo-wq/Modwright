@@ -2,8 +2,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { type Loader, type Pack, reporting, type SearchPage, type Step } from "./api";
 import type { Filter } from "./search/filters";
 
-/** A pack in the Modrinth App. */
+/** The launchers that packs can be copied from. */
+export const otherApps = {
+  modrinth: "Modrinth App",
+  curseforge: "CurseForge",
+  prism: "Prism Launcher",
+  multimc: "MultiMC",
+  atlauncher: "ATLauncher",
+  gdlauncher: "GDLauncher",
+};
+export type OtherApp = keyof typeof otherApps;
+
+/** A pack in another launcher. */
 export interface AppPack {
+  app: OtherApp;
   folder: string;
   name: string;
   minecraft: string;
@@ -24,6 +36,6 @@ export const installModpack = (
   version: string | null,
   onStep: (step: Step) => void,
 ) => invoke<Pack>("install_modpack", { project, minecraft, version, progress: reporting(onStep) });
-export const modrinthAppPacks = () => invoke<AppPack[]>("modrinth_app_packs");
-export const bringOver = (folder: string, onStep: (step: Step) => void) =>
-  invoke<Pack>("bring_over", { folder, progress: reporting(onStep) });
+export const otherPacks = () => invoke<AppPack[]>("other_packs");
+export const bringOver = ({ app, folder }: AppPack, onStep: (step: Step) => void) =>
+  invoke<Pack>("bring_over", { from: app, folder, progress: reporting(onStep) });

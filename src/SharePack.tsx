@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Pack } from "./api";
+import { exportPack } from "./packFilesApi";
 import "./share.css";
 import { type ShareCode, sharePack } from "./shareApi";
 import { Dialog, Progress } from "./ui";
@@ -7,6 +8,7 @@ import { Dialog, Progress } from "./ui";
 export function SharePack({ pack, onClose }: { pack: Pack; onClose: () => void }) {
   const [shared, setShared] = useState<ShareCode | null>(null);
   const [copied, setCopied] = useState(false);
+  const [saving, setSaving] = useState<"busy" | "done" | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -19,6 +21,19 @@ export function SharePack({ pack, onClose }: { pack: Pack; onClose: () => void }
       current = false;
     };
   }, [pack.id]);
+
+  async function save() {
+    setSaving("busy");
+    setError("");
+    try {
+      const gone = await exportPack(pack.id, "packyard", null);
+      setSaving(gone ? "done" : null);
+      if (gone?.length) setError(`The pack itself doesn't have ${gone.join(", ")}.`);
+    } catch (e) {
+      setSaving(null);
+      setError(String(e));
+    }
+  }
 
   async function copy(code: string) {
     try {
@@ -54,9 +69,20 @@ export function SharePack({ pack, onClose }: { pack: Pack; onClose: () => void }
             </>
           )}
           {shared.off > 0 && (
-            <p>What you switched off isn't in the code either, so your friend gets what you play.</p>
+            <p>What you switched off is left out, so your friend gets what you play.</p>
           )}
-          <p>Settings and worlds aren't in the code. To share settings too, use Export.</p>
+          <div className="share-file">
+            <div>
+              <strong>Or send a small file</strong>
+              <p>
+                It also has the settings of your mods, the pack's own picture, and mods that aren't
+                on Modrinth. Your worlds and keys aren't in it.
+              </p>
+            </div>
+            <button disabled={saving === "busy"} onClick={() => void save()}>
+              {saving === "busy" ? "Saving…" : saving ? "Saved" : "Save as a file"}
+            </button>
+          </div>
         </div>
       )}
       {error && (

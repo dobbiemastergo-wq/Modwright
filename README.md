@@ -54,6 +54,14 @@ Before a pack changes, Packyard checks what every new version needs and what it 
 
 Every mod has a map of the mods it needs, and of what those need. Packyard adds what is needed, and leaves the optional ones to you.
 
+## Large packs, kept tidy
+
+<img src="docs/img/contents.webp" width="820" alt="What is in Cosy Valley: the groups Building and Looks, each with one switch, three resource packs with arrows to move them, and two schematics.">
+
+Put mods in groups of your own, fold them, and switch a whole group on or off. Filter and sort what is in a pack, and copy the list as text.
+
+Switch resource packs on and put them in order without starting the game. If a pack has a mod such as Litematica, WorldEdit or Create, drag your schematics onto it, and copy them to other packs.
+
 ## Find anything with Ctrl+K
 
 <img src="docs/img/quick.webp" width="680" alt="Quick search for far: the pack Far horizons, a way to play it, and two mods on Modrinth.">
@@ -119,16 +127,19 @@ Packyard is dark unless you choose the light theme, or let it follow Windows. Pi
 **Making packs**
 - Fabric, NeoForge, Forge and Quilt packs, or Minecraft without mods. Snapshots too, if you ask for them.
 - Mods, resource packs and shaders from Modrinth. What a mod needs is added by itself.
+- Copy your packs straight from the Modrinth App, CurseForge, Prism Launcher, MultiMC, ATLauncher or GDLauncher, with their worlds and settings.
 - Your own files: drag them onto a pack.
 - Mod pages with descriptions, pictures, changelogs and a choice of version.
+- Remove a mod together with the mods that need it.
 - **Make it faster** suggests performance mods that fit the pack.
 - Try a mod, then keep it, or undo it with everything it brought along.
 - Check a pack for damaged or missing files, and download those again.
 - Copy a pack, put it in a group, or delete it. A deleted pack moves to the Recycle Bin, with the worlds in it.
 
 **Sharing**
-- A code that holds the mod list itself, so it needs no server or account. Settings, and mods that aren't on Modrinth, are left out.
+- A code that holds the mod list itself, so it needs no server or account.
 - Compare your mods with a friend's, and match them in one go.
+- Or send a small file (`.packyard`) that also has the settings of your mods, the pack's own picture, and mods that aren't on Modrinth. Your worlds and keys aren't in it.
 - Import and export Modrinth packs (`.mrpack`) and CurseForge packs (`.zip`), and import from Prism Launcher, MultiMC or a zip with mods. You download mods that are only on CurseForge yourself, and Packyard adds them.
 - Export a pack as a plain zip that also works without Packyard. Import it again, and the name, cover and settings come back too.
 - Export a server pack for any host, without the mods that only players need. Packyard can also make it ready to host on your own PC.
@@ -140,7 +151,8 @@ Packyard is dark unless you choose the light theme, or let it follow Windows. Pi
 - See each pack's screenshots and logs.
 - RAM, window size and Java, for all packs or for one. Copy your Minecraft options and keybinds between packs.
 - Desktop shortcuts that play a pack or go straight to a world.
-- See how much space packs and backups take, and clear out what you don't use.
+- See how much space packs and backups take, and clear out what you don't use. A mod that is in more than one backup is stored once.
+- Keep your packs on another drive.
 
 **Looks**
 - A skin library with a 3D preview and a built-in editor. You add the finished skin in the official launcher.
@@ -150,7 +162,7 @@ Packyard is only a launcher. In-game features such as a HUD come from the mods y
 
 ## Where your packs are
 
-In the `Packyard` folder in your user folder. Packs from when the app was called Modwright move there when you open Packyard. Each pack is an installation in the official Minecraft Launcher, with its own game folder.
+In the `Packyard` folder in your user folder, unless you choose another place under Settings, General. Then Packyard moves them, and the official launcher finds them there. Packs from when the app was called Modwright move there when you open Packyard. Each pack is an installation in the official Minecraft Launcher, with its own game folder.
 
 ## Development
 

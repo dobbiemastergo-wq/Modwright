@@ -33,10 +33,10 @@ pub async fn choose_files(
     app: App<'_>,
     id: String,
 ) -> Result<Option<AddedFiles>> {
-    let picker = handle
-        .dialog()
-        .file()
-        .add_filter("Mods, resource packs and shaders", &["jar", "zip"]);
+    let picker = handle.dialog().file().add_filter(
+        "Mods, resource packs, shaders and schematics",
+        &["jar", "zip", "litematic", "schem", "schematic", "nbt"],
+    );
     let Some(files) = picker.blocking_pick_files() else {
         return Ok(None);
     };

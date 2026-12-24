@@ -111,7 +111,7 @@ impl Store {
     pub fn skip_missing(&self, id: &str, page: &str) -> Result<Vec<Missing>> {
         let mut missing = self.missing(id)?;
         missing.retain(|m| m.page != page);
-        write_missing(&self.folder(id)?, &missing)?;
+        write_missing(&self.free(id)?, &missing)?;
         Ok(missing)
     }
 
@@ -229,9 +229,11 @@ pub(super) async fn unpack(
         manifest = curseforge::read_manifest(&mut zip, &root)?.map(|m| (root, m));
     }
     let mut imported = if let Some(root) = ours {
-        zipping::unpack(api, &mut zip, &root, folder, id).await?
+        zipping::unpack(api, &mut zip, &root, folder, id, progress).await?
     } else if let Some(root) = zip.folder_with(mrpack::INDEX) {
-        whole(mrpack::import(api, &mut zip, &root, &game, id, progress).await?)
+        let pack = mrpack::import(api, &mut zip, &root, &game, id, progress).await?;
+        zipping::unpack_looks(&mut zip, &root, folder)?;
+        whole(pack)
     } else if let Some((root, mut manifest)) = manifest {
         if manifest.name.trim().is_empty() {
             manifest.name = name.into_owned();

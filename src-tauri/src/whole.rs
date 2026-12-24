@@ -37,7 +37,10 @@ pub async fn check_whole(
         From::Modrinth { version } => NewPack::Modrinth(version),
         From::Code { code } => NewPack::Code(code),
         From::File => {
-            let picker = handle.dialog().file().add_filter("Modpack", &["mrpack"]);
+            let picker = handle
+                .dialog()
+                .file()
+                .add_filter("Modpack", &["mrpack", "packyard"]);
             match picker.blocking_pick_file() {
                 Some(file) => NewPack::File(local(file)?),
                 None => return Ok(None),

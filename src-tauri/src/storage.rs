@@ -1,6 +1,14 @@
-use modwright_core::{Launcher, PackScreenshot, Result, StoredPack, UnusedVersion};
+use modwright_core::{Launcher, PackScreenshot, Result, Store, StoredPack, UnusedVersion};
 
 use crate::App;
+
+/// Makes backups from before Packyard kept a mod only once smaller, while the
+/// player goes on.
+pub fn tidy(store: &Store) {
+    let store = store.clone();
+    // If it fails the backups are still fine, and the next start tries it again.
+    std::thread::spawn(move || drop(store.store_once()));
+}
 
 #[tauri::command]
 pub async fn storage(app: App<'_>) -> Result<Vec<StoredPack>> {

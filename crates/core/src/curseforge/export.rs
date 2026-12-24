@@ -112,8 +112,11 @@ pub async fn export(
         overrides: super::overrides(),
     };
     let texts = [
-        (MANIFEST, serde_json::to_vec_pretty(&manifest)?),
-        (MOD_LIST, format!("<ul>\n{list}</ul>\n").into_bytes()),
+        (MANIFEST.to_owned(), serde_json::to_vec_pretty(&manifest)?),
+        (
+            MOD_LIST.to_owned(),
+            format!("<ul>\n{list}</ul>\n").into_bytes(),
+        ),
     ];
     // Extra folders such as global_packs hold other people's packs too. Nobody
     // looked up whether those may be shared.

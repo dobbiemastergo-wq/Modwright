@@ -16,11 +16,13 @@ export interface Trial {
 
 /** What to know before a file is removed. */
 export interface Removal {
-  /** Paths of what was added for this file and that nothing else needs. */
+  /** Paths of what doesn't work without the file, also through each other. */
+  dependents: string[];
+  /** Paths of what was added for what is removed and that nothing else needs. */
   extras: string[];
-  /** With the paths of the file and extras that each world was played with. */
+  /** With the paths of what is removed that each world was played with. */
   worlds: (World & { with: string[] })[];
-  /** Paths of the file and extras that put their own things in worlds. */
+  /** Paths of what is removed that puts its own things in worlds. */
   adds_things: string[];
 }
 
@@ -34,8 +36,9 @@ export const tryMod = (id: string, project: string, onStep: (step: Step) => void
 /** The mods on trial in all packs. */
 export const listTrials = () => invoke<Trial[]>("list_trials");
 export const keepMod = (id: string, project: string) => invoke<void>("keep_mod", { id, project });
-export const checkRemoval = (id: string, path: string) =>
-  invoke<Removal>("check_removal", { id, path });
+/** `along` also removes what doesn't work without the file. */
+export const checkRemoval = (id: string, path: string, along: boolean) =>
+  invoke<Removal>("check_removal", { id, path, along });
 /** Makes a backup of these worlds first. */
 export const removeFiles = (
   id: string,

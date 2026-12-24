@@ -9,7 +9,7 @@ use walkdir::WalkDir;
 
 use super::{Store, write_pack};
 use crate::{
-    Api, Error, Loader, ModrinthApp, Pack, Progress, Result,
+    Api, AppPack, Error, Loader, Pack, Progress, Result,
     content::{hash_content, recognise},
 };
 
@@ -18,15 +18,14 @@ const PARALLEL_COPIES: usize = 6;
 pub(crate) const LEFT_BEHIND: [&str; 4] = ["logs", "crash-reports", ".mixin.out", ".fabric"];
 
 impl Store {
-    /// Copies a pack from the Modrinth App, with its worlds and settings.
+    /// Copies a pack from another launcher, with its worlds and settings.
     pub async fn bring_over(
         &self,
         api: &Api,
-        app: &ModrinthApp,
-        folder: &str,
+        found: AppPack,
         progress: Progress<'_>,
     ) -> Result<Pack> {
-        let (found, source) = app.pack(folder)?;
+        let source = found.game;
         let loader = found.loader.ok_or_else(|| {
             Error::msg(format!(
                 "{} uses a mod loader Packyard doesn't know",
@@ -34,8 +33,9 @@ impl Store {
             ))
         })?;
         let loader_version = match found.loader_version {
-            Some(version) if loader != Loader::Vanilla => version,
-            _ => api.loader_version(loader, &found.minecraft).await?,
+            _ if loader == Loader::Vanilla => String::new(),
+            Some(version) => version,
+            None => api.loader_version(loader, &found.minecraft).await?,
         };
 
         // Before copying, because this needs the internet and copying can take long.
@@ -58,14 +58,16 @@ impl Store {
         };
 
         let temp = self.temp()?;
-        copy_game(&source, &temp.path.join("files"), &LEFT_BEHIND, progress).await?;
+        let game = temp.path.join("files");
+        let skip = [&LEFT_BEHIND[..], found.app.own_files()].concat();
+        copy_game(&source, &game, &skip, progress).await?;
         write_pack(&temp.path, &pack)?;
         temp.keep_as(&self.root.join(&pack.id))?;
         Ok(pack)
     }
 }
 
-/// Copies a game folder, except for what is called one of `skip` at the top of it.
+/// Copies a game folder, except for the files and folders in `skip`.
 pub(super) async fn copy_game(
     from: &Path,
     to: &Path,
@@ -79,7 +81,10 @@ pub(super) async fn copy_game(
         .follow_links(true)
         .min_depth(1)
         .into_iter()
-        .filter_entry(|e| e.depth() != 1 || !skip.iter().any(|name| e.file_name() == *name));
+        .filter_entry(|e| {
+            let inside = e.path().strip_prefix(from).unwrap_or(e.path());
+            !skip.iter().any(|name| inside == Path::new(name))
+        });
     for entry in entries {
         let entry = entry.map_err(io::Error::from)?;
         let Ok(relative) = entry.path().strip_prefix(from) else {

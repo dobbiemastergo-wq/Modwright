@@ -4,6 +4,7 @@
 mod app_update;
 mod by_hand;
 mod content;
+mod contents;
 mod crashed;
 mod culprit;
 mod desktop;
@@ -19,6 +20,7 @@ mod modpacks;
 mod moving;
 mod opened;
 mod pack_files;
+mod packs_folder;
 mod repairing;
 mod server_pack;
 mod servers;
@@ -35,7 +37,8 @@ mod worlds;
 use downloads::Downloads;
 use friends::Friends;
 use modwright_core::{
-    Api, Desktop, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
+    Api, Desktop, Endpoints, Error, Launcher, Loader, Pack, PackList, PacksFolder, Result, Store,
+    open_launcher,
 };
 use serde::Serialize;
 use skins::Skins;
@@ -50,6 +53,7 @@ struct Packyard {
     /// Such work uses a copy of the store: as it is to make a new pack or only read
     /// one, or a claimed one to change a pack.
     store: Mutex<Store>,
+    folder: PacksFolder,
     /// Locked while the official launcher's files change.
     launcher: Mutex<()>,
     downloads: Downloads,
@@ -191,9 +195,13 @@ fn main() {
             let data = modwright_core::data_folder(&app.path().home_dir()?);
             app.manage(Skins::open(data.join("skins"))?);
             app.manage(Friends::open(data.join("friends.json"))?);
+            let folder = PacksFolder::new(&data);
+            let store = folder.open()?;
+            storage::tidy(&store);
             app.manage(Packyard {
                 api: Api::new(Endpoints::default())?,
-                store: Mutex::new(Store::open(data.join("packs"))?),
+                store: Mutex::new(store),
+                folder,
                 launcher: Mutex::default(),
                 downloads: Downloads::default(),
             });
@@ -235,6 +243,12 @@ fn main() {
             content::apply_version,
             content::pin_file,
             content::open_link,
+            contents::contents,
+            contents::order_resource_packs,
+            contents::save_mod_group,
+            contents::remove_schematic,
+            contents::schematic_targets,
+            contents::copy_schematic,
             by_hand::find_by_hand,
             by_hand::add_files,
             by_hand::choose_files,
@@ -242,6 +256,10 @@ fn main() {
             library::set_group,
             library::copy_pack,
             library::waiting_updates,
+            packs_folder::packs_folder,
+            packs_folder::choose_packs_folder,
+            packs_folder::usual_packs_folder,
+            packs_folder::move_packs,
             pack_files::import_pack,
             pack_files::export_extras,
             pack_files::export_pack,
@@ -295,10 +313,10 @@ fn main() {
             mod_settings::undo_mod_settings,
             modpacks::search_modpacks,
             modpacks::install_modpack,
+            modpacks::other_packs,
             modpacks::modpack_versions,
             modpacks::modpack_contents,
             modpacks::maker,
-            modpacks::modrinth_app_packs,
             modpacks::bring_over,
             servers::list_servers,
             servers::recent_servers,

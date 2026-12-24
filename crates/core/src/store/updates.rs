@@ -35,7 +35,7 @@ use older::{Outcome, Passed};
 pub use waiting::Waiting;
 
 /// Downloaded updates that haven't been applied, in the folder with all packs.
-pub(super) const CACHE: &str = ".updates";
+pub(crate) const CACHE: &str = ".updates";
 const PLAN: &str = "plan.json";
 const MODS: &str = "mods";
 

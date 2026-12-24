@@ -22,7 +22,7 @@ public static class Picker {
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 
     const uint EM_SETSEL = 0x00B1, WM_CHAR = 0x0102, BM_CLICK = 0x00F5;
-    const int IDOK = 1;
+    const int IDOK = 1, FOLDER_NAME = 1152;
 
     static string ClassOf(IntPtr window) {
         var name = new StringBuilder(64);
@@ -43,8 +43,11 @@ public static class Picker {
         return found;
     }
 
+    /// The picker for a folder has it right in the dialog.
     static IntPtr NameBox(IntPtr picker) {
-        var found = IntPtr.Zero;
+        var found = GetDlgItem(picker, FOLDER_NAME);
+        if (found != IntPtr.Zero && ClassOf(found) == "Edit" && IsWindowVisible(found)) return found;
+        found = IntPtr.Zero;
         EnumChildWindows(picker, (window, _) => {
             if (ClassOf(window) == "Edit" && IsWindowVisible(window) && ClassOf(GetParent(window)) == "ComboBox")
                 found = window;

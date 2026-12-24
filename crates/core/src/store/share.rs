@@ -7,12 +7,19 @@ use std::{
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::{Origin, Source, Store, culprit::is_searching, download_all, write_pack};
+use super::{
+    Origin, Source, Store,
+    culprit::is_searching,
+    download_all, write_pack,
+    zipping::{ABOUT, Shared, about_shared, looks},
+};
 use crate::{
     Api, Loader, Pack, PackFile, Progress, Result, Version,
     api::IDS_PER_REQUEST,
-    content::hash_content,
+    content::{hash_content, is_content},
+    extras,
     kind::OFF,
+    mrpack::write_zip,
     paths::safe_file_name,
     share_code::{self, Contents, Entry},
 };
@@ -39,9 +46,62 @@ pub struct SharedPack {
     pub missing: usize,
 }
 
+/// Something that a code can't hold.
+struct LeftOut {
+    title: String,
+    /// Nothing if the pack doesn't have the file itself.
+    path: Option<String>,
+}
+
+/// A code, with what else there is to know to make a file of the pack.
+struct Written {
+    pack: Pack,
+    code: String,
+    left_out: Vec<LeftOut>,
+    off: usize,
+    /// Names and sizes of the files that the code does hold.
+    holds: Vec<(String, u64)>,
+}
+
 impl Store {
     /// Makes a code that holds the pack's mods, but none of its settings.
     pub async fn share(&self, api: &Api, id: &str) -> Result<ShareCode> {
+        let written = self.write_code(api, id).await?;
+        Ok(ShareCode {
+            code: written.code,
+            left_out: written.left_out.into_iter().map(|f| f.title).collect(),
+            off: written.off,
+        })
+    }
+
+    /// Makes a small file with the code and what it can't hold: the settings of the
+    /// mods, files that aren't on Modrinth, and how the pack looks. Returns the names
+    /// of files that aren't in it because the pack doesn't have them.
+    pub async fn share_file(&self, api: &Api, id: &str, to: &Path) -> Result<Vec<String>> {
+        let written = self.write_code(api, id).await?;
+        let mut extras = extras::choose(&self.game_folder(id)?, None)?;
+        // The keys and video settings are the player's own, not the pack's.
+        extras.retain(|name| !name.to_lowercase().starts_with("options"));
+        let (_, game, extras) = self.parts(id, Some(&extras))?;
+        let shared = Shared {
+            code: written.code,
+            size: written.holds.iter().map(|(_, size)| size).sum(),
+            files: written.holds.into_iter().map(|(title, _)| title).collect(),
+        };
+        let mut texts = vec![(ABOUT.to_owned(), about_shared(&written.pack, shared)?)];
+        texts.extend(looks(&self.folder(id)?)?);
+        let (inside, gone): (Vec<_>, Vec<_>) =
+            written.left_out.into_iter().partition(|f| f.path.is_some());
+        let inside: HashSet<String> = inside.into_iter().filter_map(|f| f.path).collect();
+        let keep = |path: &Path| {
+            let path = path.to_string_lossy().replace('\\', "/");
+            !is_content(&path) || inside.contains(&path)
+        };
+        write_zip(&texts, "", &game, &extras, keep, to)?;
+        Ok(gone.into_iter().map(|f| f.title).collect())
+    }
+
+    async fn write_code(&self, api: &Api, id: &str) -> Result<Written> {
         let pack = self.get(id)?;
         if is_searching(&self.folder(id)?) {
             self.ready(id)?;
@@ -68,6 +128,7 @@ impl Store {
             pack.files.iter().map(|f| (f.path.as_str(), f)).collect();
         let mut files: Vec<Entry> = Vec::new();
         let mut left_out = Vec::new();
+        let mut holds = Vec::new();
         for (path, hash) in &hashed {
             let (folder, name) = path.split_once('/').unwrap_or_default();
             let known = listed.get(path.as_str());
@@ -78,14 +139,22 @@ impl Store {
                     v.main_file()
                         .is_some_and(|f| f.hashes.sha512.eq_ignore_ascii_case(hash))
                 })
-                .and_then(|v| Entry::new(folder, known.is_some_and(|f| f.automatic), &v.id));
+                .and_then(|v| {
+                    let automatic = known.is_some_and(|f| f.automatic);
+                    Some((Entry::new(folder, automatic, &v.id)?, v.main_file()?.size))
+                });
+            let title = known.map_or(name.to_owned(), |f| f.title.clone());
             match entry {
-                Some(entry) => {
+                Some((entry, size)) => {
                     if !files.iter().any(|f| f.version_id == entry.version_id) {
+                        holds.push((title, size));
                         files.push(entry);
                     }
                 }
-                None => left_out.push(known.map_or(name.to_owned(), |f| f.title.clone())),
+                None => left_out.push(LeftOut {
+                    title,
+                    path: Some(path.clone()),
+                }),
             }
         }
         let seen: HashSet<&str> = hashed.iter().map(|(path, _)| path.as_str()).collect();
@@ -93,19 +162,24 @@ impl Store {
             .files
             .iter()
             .filter(|f| f.is_on() && !seen.contains(f.path.as_str()));
-        left_out.extend(unseen.map(|f| f.title.clone()));
+        left_out.extend(unseen.map(|f| LeftOut {
+            title: f.title.clone(),
+            path: None,
+        }));
 
         let code = share_code::write(&Contents {
-            name: pack.name,
-            minecraft: pack.minecraft,
+            name: pack.name.clone(),
+            minecraft: pack.minecraft.clone(),
             loader: pack.loader,
-            loader_version: pack.loader_version,
+            loader_version: pack.loader_version.clone(),
             files,
         })?;
-        Ok(ShareCode {
+        Ok(Written {
+            pack,
             code,
             left_out,
             off,
+            holds,
         })
     }
 

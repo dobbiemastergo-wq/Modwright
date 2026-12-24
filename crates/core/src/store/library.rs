@@ -118,7 +118,7 @@ impl Store {
 
     /// Next to the folder of all packs, because everything in there is a pack.
     fn groups_file(&self) -> PathBuf {
-        self.root.with_file_name(GROUPS)
+        self.beside.join(GROUPS)
     }
 
     /// Group names by pack. If they can't be read, the packs are still there.

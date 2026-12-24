@@ -28,10 +28,10 @@ pub async fn keep_mod(app: App<'_>, id: String, project: String) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn check_removal(app: App<'_>, id: String, path: String) -> Result<Removal> {
+pub async fn check_removal(app: App<'_>, id: String, path: String, along: bool) -> Result<Removal> {
     // Reads all mods of the pack, which takes a while in a large one.
     let store = app.store.lock().await.clone();
-    store.check_removal(&id, &path)
+    store.check_removal(&id, &path, along)
 }
 
 /// Makes a backup of these worlds first.
