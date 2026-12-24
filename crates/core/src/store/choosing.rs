@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use super::{
     Store, read_pack,
-    updates::{Applied, Update, candidate, examine, why_not},
+    updates::{Applied, Pick, Update, candidate, examine, why_not},
     write_pack,
 };
 use crate::{Api, Error, Kind, Pack, Progress, Result};
@@ -56,7 +56,7 @@ impl Store {
         let again = "The pack has changed since the check. Check it again.";
         self.apply(
             id,
-            &[path.to_owned()],
+            Pick::Keys(&[path.to_owned()]),
             &self.version_cache(id),
             "changing",
             again,

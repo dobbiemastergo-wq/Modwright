@@ -29,6 +29,18 @@ pub async fn apply_updates(
     app.downloads.change(&progress, store, work).await
 }
 
+#[tauri::command]
+pub async fn apply_held_back(
+    app: App<'_>,
+    id: String,
+    group: usize,
+    progress: Channel<Step>,
+) -> Result<Applied> {
+    let store = app.store.lock().await.claim(&id)?;
+    let work = move |store: &Store| store.apply_held_back(&id, group);
+    app.downloads.change(&progress, store, work).await
+}
+
 /// Nothing if the pack wasn't updated, or something else changed since.
 #[tauri::command]
 pub async fn last_run(app: App<'_>, id: String) -> Result<Option<LastRun>> {

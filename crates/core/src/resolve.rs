@@ -77,7 +77,7 @@ pub async fn plan_all(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Pla
 
 /// Picks a file for each wanted project that isn't in the pack yet, and for
 /// everything those need in turn.
-async fn plan(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Plan> {
+pub async fn plan(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Plan> {
     let mut queue = VecDeque::from(wanted);
     let mut chosen: Vec<(Version, Kind, bool)> = Vec::new();
     let mut notes = Vec::new();

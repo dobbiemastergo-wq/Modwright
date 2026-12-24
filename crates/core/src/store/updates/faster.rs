@@ -119,7 +119,11 @@ impl Store {
             .await?;
         let (candidates, abouts): (Vec<_>, Vec<_>) = found.into_iter().flatten().unzip();
         download_all(api, &to_download(&candidates), &cache, progress).await?;
-        let plan = Plan { pack, candidates };
+        let plan = Plan {
+            pack,
+            candidates,
+            groups: Vec::new(),
+        };
         fs::write(cache.join(PLAN), serde_json::to_vec(&plan)?)?;
 
         let check = Check::new(plan, &game, &cache)?;
@@ -170,7 +174,13 @@ impl Store {
     /// Either all of them are added or nothing changes.
     pub fn add_faster_mods(&self, id: &str, keys: &[String]) -> Result<Applied> {
         let again = "The pack has changed in the meantime. Press Make it faster again.";
-        self.apply(id, keys, &self.faster_cache(id), "updating", again)
+        self.apply(
+            id,
+            Pick::Keys(keys),
+            &self.faster_cache(id),
+            "updating",
+            again,
+        )
     }
 
     /// Apart from the updates, so that one doesn't throw away the other.
@@ -253,6 +263,7 @@ async fn find<'a>(api: &Api, pack: &Pack, job: &'a Job) -> Result<Option<(Candid
             loader_version: None,
             extras: plan.files,
             blocked: None,
+            absent: None,
             test_version: false,
         };
         return Ok(Some((candidate, job.about)));

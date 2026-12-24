@@ -46,11 +46,29 @@ impl Range {
 
 fn describe_fabric(predicate: &str) -> String {
     let terms: Vec<&str> = predicate.split_whitespace().collect();
-    let [term] = terms[..] else {
-        return predicate.trim().to_owned();
-    };
-    // A trailing "-" only means that test versions count too.
-    let tidy = |v: &str| v.trim_end_matches('-').to_owned();
+    match terms[..] {
+        [term] => describe_term(term),
+        [low, high] => {
+            let from = low.strip_prefix(">=").map(tidy);
+            let exact = from.filter(|low| high.strip_prefix("<=").map(tidy) == Some(*low));
+            exact.map_or_else(
+                || format!("{} and {}", describe_term(low), describe_term(high)),
+                str::to_owned,
+            )
+        }
+        _ => {
+            let all: Vec<String> = terms.iter().map(|t| describe_term(t)).collect();
+            all.join(" and ")
+        }
+    }
+}
+
+/// A trailing "-" only means that test versions count too.
+fn tidy(version: &str) -> &str {
+    version.trim_end_matches('-')
+}
+
+fn describe_term(term: &str) -> String {
     if let Some(v) = term.strip_prefix(">=") {
         format!("{} or newer", tidy(v))
     } else if let Some(v) = term.strip_prefix("<=") {
@@ -61,8 +79,25 @@ fn describe_fabric(predicate: &str) -> String {
         format!("older than {}", tidy(v))
     } else if let Some(v) = term.strip_prefix('=') {
         v.to_owned()
+    } else if let Some(v) = term.strip_prefix('~') {
+        describe_same(v, 2)
+    } else if let Some(v) = term.strip_prefix('^') {
+        describe_same(v, 1)
     } else {
         term.to_owned()
+    }
+}
+
+/// At least this version, with the same first numbers.
+fn describe_same(version: &str, same: usize) -> String {
+    let version = tidy(version);
+    let main = version.split(['-', '+']).next().unwrap_or_default();
+    let numbers: Vec<&str> = main.split('.').collect();
+    let start = numbers[..same.min(numbers.len())].join(".");
+    if main == version && numbers.iter().skip(same).all(|n| *n == "0") {
+        format!("{start}.x")
+    } else {
+        format!("{start}.x, from {version}")
     }
 }
 
@@ -82,6 +117,20 @@ fn describe_maven(range: &str) -> String {
         [low, ""] => format!("newer than {low}"),
         ["", high] if range.ends_with(']') => format!("{high} or older"),
         ["", high] => format!("older than {high}"),
+        [low, high] if low == high => low.to_owned(),
+        [low, high] => {
+            let low = if range.starts_with('[') {
+                format!("{low} or newer")
+            } else {
+                format!("newer than {low}")
+            };
+            let high = if range.ends_with(']') {
+                format!("{high} or older")
+            } else {
+                format!("older than {high}")
+            };
+            format!("{low} and {high}")
+        }
         _ => range.to_owned(),
     }
 }
@@ -584,12 +633,17 @@ mod tests {
         assert_eq!(fabric(">=1.2-"), "1.2 or newer");
         assert_eq!(fabric("<1.2"), "older than 1.2");
         assert_eq!(fabric("*"), "");
-        assert_eq!(fabric(">=1 <2"), ">=1 <2");
+        assert_eq!(fabric(">=1 <2"), "1 or newer and older than 2");
+        assert_eq!(fabric(">=0.9.4- <=0.9.4"), "0.9.4");
+        assert_eq!(fabric("~1.21"), "1.21.x");
+        assert_eq!(fabric("~1.21.1"), "1.21.x, from 1.21.1");
+        assert_eq!(fabric("^6.0"), "6.x");
+        assert_eq!(fabric("0.9.x"), "0.9.x");
         let maven = |r: &str| Range::Maven(r.into()).describe();
         assert_eq!(maven("[1.2,)"), "1.2 or newer");
         assert_eq!(maven("(,1.2]"), "1.2 or older");
         assert_eq!(maven("[1.2]"), "1.2");
-        assert_eq!(maven("[1,2)"), "[1,2)");
+        assert_eq!(maven("[1,2)"), "1 or newer and older than 2");
         assert_eq!(maven("1.2"), "");
     }
 }

@@ -14,13 +14,14 @@ use super::{
     Snapshot, Store,
     backups::{Change, Swap, clean_up, create, discard_snapshot, link},
     download_all, read_pack,
+    switching::switched,
 };
 use crate::{
     Api, Error, Kind, Pack, PackFile, Progress, Result, Version,
     api::hash_file,
     jar::{self, Mod},
     paths::{safe_file_name, safe_relative},
-    resolve::{Wanted, plan_all, required},
+    resolve::{self, Wanted, plan_all, required},
     rules::{Installed, LOADER_KEY, Problem, ProblemId, Setup},
     versions::is_newer,
 };
@@ -30,7 +31,7 @@ mod older;
 mod waiting;
 
 pub use faster::{Faster, LeftOut, Suggestion};
-use older::Passed;
+use older::{Outcome, Passed};
 pub use waiting::Waiting;
 
 /// Downloaded updates that haven't been applied, in the folder with all packs.
@@ -79,10 +80,25 @@ pub struct Unchecked {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateReport {
     pub updates: Vec<Update>,
+    pub held_back: Vec<HeldBack>,
     /// Broken rules in the pack as it is now, which no update is to blame for.
     pub already_broken: Vec<String>,
     /// Files that Packyard can't or shouldn't update.
     pub unchecked: Vec<Unchecked>,
+}
+
+/// Updates that work together, but not with one or more mods in the pack.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HeldBack {
+    /// Titles of the mods that hold them back.
+    pub by: Vec<String>,
+    pub icon_url: Option<String>,
+    pub reasons: Vec<String>,
+    /// What can be updated once those are switched off.
+    pub updates: Vec<Update>,
+    /// Whether Packyard can switch them off, which it can't for files that it
+    /// didn't put there.
+    pub can_switch_off: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -103,6 +119,10 @@ pub(super) struct Candidate {
     extras: Vec<PackFile>,
     /// Why it can't be used, if that is already certain.
     blocked: Option<String>,
+    /// What Modrinth says it needs and what can't be found. The file itself has the
+    /// last word on that.
+    #[serde(default)]
+    absent: Option<String>,
     /// It is a test version, and the current one isn't.
     pub(super) test_version: bool,
 }
@@ -112,6 +132,24 @@ struct Plan {
     /// The pack as it was when it was checked.
     pack: Pack,
     candidates: Vec<Candidate>,
+    #[serde(default)]
+    groups: Vec<Group>,
+}
+
+/// Updates to apply together, while some files are switched off.
+#[derive(Serialize, Deserialize)]
+struct Group {
+    off: Vec<String>,
+    candidates: Vec<Candidate>,
+}
+
+/// What to apply of a plan.
+#[derive(Clone, Copy)]
+pub(super) enum Pick<'a> {
+    /// The candidates with these keys.
+    Keys(&'a [String]),
+    /// A whole group, by its place in the list.
+    Group(usize),
 }
 
 type Selection = BTreeSet<usize>;
@@ -133,9 +171,20 @@ impl Store {
         let (candidates, sources) = found.into_iter().unzip();
         let cache = self.cache(id);
         let check = prepare(api, pack.clone(), candidates, &game, &cache, progress).await?;
-        let (check, chosen, mut passed) =
-            older::choose(api, check, sources, &cache, progress).await?;
+        let Outcome {
+            check,
+            chosen,
+            mut passed,
+            held_back,
+        } = older::choose(api, check, sources, &cache, progress).await?;
         let mut report = finish(&check, &chosen, &cache)?;
+        // Those are explained together.
+        report.updates.retain(|u| {
+            let is_held =
+                |g: &Group| g.off.contains(&u.key) || g.candidates.iter().any(|c| c.key == u.key);
+            u.risk != Risk::WouldBreak || !check.plan.groups.iter().any(is_held)
+        });
+        report.held_back = held_back;
         for update in &mut report.updates {
             match passed.remove(&update.key) {
                 Some(Passed::For(newer)) => update.newer = Some(newer),
@@ -157,7 +206,14 @@ impl Store {
     /// a backup. Either all of them are applied or nothing changes.
     pub fn apply_updates(&self, id: &str, keys: &[String]) -> Result<Applied> {
         let again = "The pack has changed since the check. Check for updates again.";
-        self.apply(id, keys, &self.cache(id), "updating", again)
+        self.apply(id, Pick::Keys(keys), &self.cache(id), "updating", again)
+    }
+
+    /// Switches off what holds back some updates, and applies those. `group` is the
+    /// place in the list that the last check gave.
+    pub fn apply_held_back(&self, id: &str, group: usize) -> Result<Applied> {
+        let again = "The pack has changed since the check. Check for updates again.";
+        self.apply(id, Pick::Group(group), &self.cache(id), "updating", again)
     }
 
     /// `doing` says in the name of the backup what is done to a single file, and
@@ -165,7 +221,7 @@ impl Store {
     pub(super) fn apply(
         &self,
         id: &str,
-        keys: &[String],
+        pick: Pick<'_>,
         cache: &Path,
         doing: &str,
         again: &str,
@@ -174,22 +230,35 @@ impl Store {
         let game = folder.join("files");
         let again = || Error::msg(again);
         let plan = fs::read(cache.join(PLAN)).map_err(|_| again())?;
-        let plan: Plan = serde_json::from_slice(&plan)?;
+        let mut plan: Plan = serde_json::from_slice(&plan)?;
         if plan.pack != read_pack(&folder)? {
             return Err(again());
         }
-        let position = |key: &String| plan.candidates.iter().position(|c| c.key == *key);
-        let chosen: Option<Selection> = keys.iter().map(position).collect();
+        let mut off = Vec::new();
+        let chosen: Option<Selection> = match pick {
+            Pick::Keys(keys) => {
+                let position = |key: &String| plan.candidates.iter().position(|c| c.key == *key);
+                keys.iter().map(position).collect()
+            }
+            Pick::Group(i) if i < plan.groups.len() => {
+                let group = plan.groups.swap_remove(i);
+                off = group.off;
+                plan.candidates = group.candidates;
+                Some((0..plan.candidates.len()).collect())
+            }
+            Pick::Group(_) => None,
+        };
         let chosen = chosen.filter(|c| !c.is_empty()).ok_or_else(again)?;
 
-        let check = Check::new(plan, &game, cache)?;
+        let mut check = Check::new(plan, &game, cache)?;
+        check.off = off.iter().cloned().collect();
         if let Some(reason) = check.refusal(&chosen) {
             return Err(Error::msg(format!(
                 "Nothing was changed, because the pack wouldn't start. {reason}"
             )));
         }
 
-        let (pack, changes, added) = check.outcome(&chosen);
+        let (mut pack, changes, added) = check.outcome(&chosen);
         let updated: Vec<&Change> = changes.iter().filter(|c| c.from.is_some()).collect();
         let reason = match &updated[..] {
             [] => "Before making it faster".into(),
@@ -204,8 +273,14 @@ impl Store {
             .iter()
             .filter(|f| !pack.files.contains(f));
         let old: Vec<&PackFile> = old.collect();
+        let goes_off = |f: &&PackFile| off.contains(&f.path);
+        let switched_off: Vec<PackFile> = pack.files.iter().filter(goes_off).cloned().collect();
+        if switched_off.len() < off.len() {
+            return Err(again());
+        }
         let mut staged = BTreeMap::new();
-        for kind in old.iter().copied().chain(&added).filter_map(Kind::of) {
+        let touched = old.iter().copied().chain(&added).chain(&switched_off);
+        for kind in touched.filter_map(Kind::of) {
             if !staged.contains_key(kind.folder()) {
                 let target = swap.stage(kind.folder())?;
                 link(&game.join(kind.folder()), &target)?;
@@ -228,6 +303,23 @@ impl Store {
                 )));
             }
             fs::copy(source, target)?;
+        }
+        for file in &switched_off {
+            let path = switched(&file.path, false);
+            let to = PackFile {
+                path: path.clone(),
+                ..file.clone()
+            };
+            let target = inside(&staged, &to)?;
+            if target.exists() {
+                return Err(Error::msg(format!(
+                    "Nothing was changed, because there is already another file called {path}"
+                )));
+            }
+            fs::rename(inside(&staged, file)?, target)?;
+            for listed in pack.files.iter_mut().filter(|f| f.path == file.path) {
+                listed.path = path.clone();
+            }
         }
         let backup = create(&folder, &reason, false, changes)?;
         if let Err(error) = swap.finish(&pack) {
@@ -272,7 +364,12 @@ async fn prepare(
     }
     fs::create_dir_all(cache)?;
     download_all(api, &to_download(&candidates), cache, progress).await?;
-    Check::new(Plan { pack, candidates }, game, cache)
+    let plan = Plan {
+        pack,
+        candidates,
+        groups: Vec::new(),
+    };
+    Check::new(plan, game, cache)
 }
 
 /// Saves the plan, so that it can be applied, and reports on it.
@@ -426,6 +523,7 @@ async fn find_candidates<'a>(
                 loader_version: Some(version),
                 extras: Vec::new(),
                 blocked: None,
+                absent: None,
             };
             candidates.push((candidate, None));
         }
@@ -462,10 +560,13 @@ pub(super) async fn candidate(
         .filter(|d| !known(d) && (d.project_id.is_some() || d.version_id.is_some()))
         .map(|d| Wanted::needed(d, &next.project_id, kind))
         .collect();
-    let (mut extras, mut blocked) = (Vec::new(), None);
+    let (mut extras, mut blocked, mut absent) = (Vec::new(), None, None);
     if !wanted.is_empty() {
-        match plan_all(api, pack, wanted).await {
-            Ok(plan) => extras = plan.files,
+        match resolve::plan(api, pack, wanted).await {
+            Ok(plan) => {
+                extras = plan.files;
+                absent = plan.absent.first().map(|a| format!("{}.", a.why));
+            }
             Err(Error::Message(reason)) => blocked = Some(format!("{reason}.")),
             Err(Error::Network(e)) if e.status().is_some_and(|s| s.as_u16() == 404) => {
                 blocked = Some("It needs something that is no longer on Modrinth.".into());
@@ -496,6 +597,7 @@ pub(super) async fn candidate(
         loader_version: None,
         extras,
         blocked,
+        absent,
         test_version: !is_release(next) && is_release(now),
     })
 }
@@ -522,20 +624,26 @@ struct Check {
     /// Rules of new files by their hash.
     new: HashMap<String, Option<Arc<Vec<Mod>>>>,
     known: HashSet<ProblemId>,
+    /// Keys of files to leave out, as if they were switched off.
+    off: HashSet<String>,
 }
 
 impl Check {
     fn new(plan: Plan, game: &Path, cache: &Path) -> Result<Self> {
         let now = mods_in(&plan.pack, game)?;
-        let Plan { pack, candidates } = plan;
+        let Plan {
+            pack, candidates, ..
+        } = plan;
         let mut check = Self {
             plan: Plan {
                 pack,
                 candidates: Vec::new(),
+                groups: Vec::new(),
             },
             now,
             new: HashMap::new(),
             known: HashSet::new(),
+            off: HashSet::new(),
         };
         for candidate in candidates {
             check.add(candidate, cache);
@@ -546,7 +654,7 @@ impl Check {
     }
 
     /// Adds a candidate whose files are in `cache`, and returns its place.
-    fn add(&mut self, candidate: Candidate, cache: &Path) -> usize {
+    fn add(&mut self, mut candidate: Candidate, cache: &Path) -> usize {
         if candidate.blocked.is_none() {
             let files = candidate.file.iter().chain(&candidate.extras);
             for file in files.filter(|f| is_mod(f)) {
@@ -555,6 +663,11 @@ impl Check {
                     self.new
                         .insert(file.sha512.clone(), rules.ok().map(Arc::new));
                 }
+            }
+            // Authors sometimes list what their mod needs for another mod loader.
+            let mut files = candidate.file.iter().chain(&candidate.extras);
+            if candidate.absent.is_some() && files.any(|f| !is_mod(f) || self.has_no_rules(f)) {
+                candidate.blocked = candidate.absent.take();
             }
         }
         self.plan.candidates.push(candidate);
@@ -579,7 +692,7 @@ impl Check {
         let picked: Vec<&Candidate> = chosen.iter().map(|i| &self.plan.candidates[*i]).collect();
         let rules = |file: &PackFile| self.new.get(file.sha512.as_str()).cloned().flatten();
         let mut all = Vec::new();
-        for old in &self.now {
+        for old in self.now.iter().filter(|o| !self.off.contains(&o.key)) {
             let update = picked.iter().find(|c| c.key == old.key);
             all.push(match update.and_then(|c| c.file.as_ref()) {
                 Some(file) => installed(&old.key, file, rules(file)),
@@ -689,17 +802,7 @@ impl Check {
                 }
                 Risk::WouldBreak
             };
-            updates.push(Update {
-                key: c.key.clone(),
-                title: self.title(c),
-                icon_url: c.file.as_ref().and_then(|f| f.icon_url.clone()),
-                from: self.old_version(c),
-                to: new_version(c),
-                risk,
-                reasons,
-                also_adds: c.extras.iter().map(|f| f.title.clone()).collect(),
-                newer: None,
-            });
+            updates.push(self.update(c, risk, reasons));
         }
         // The safe ones have to be safe without the others too.
         loop {
@@ -728,8 +831,23 @@ impl Check {
         let broken = setup.problems().into_iter().filter(|p| p.fatal);
         UpdateReport {
             updates,
+            held_back: Vec::new(),
             already_broken: broken.map(|p| p.text).collect(),
             unchecked: Vec::new(),
+        }
+    }
+
+    fn update(&self, c: &Candidate, risk: Risk, reasons: Vec<String>) -> Update {
+        Update {
+            key: c.key.clone(),
+            title: self.title(c),
+            icon_url: c.file.as_ref().and_then(|f| f.icon_url.clone()),
+            from: self.old_version(c),
+            to: new_version(c),
+            risk,
+            reasons,
+            also_adds: c.extras.iter().map(|f| f.title.clone()).collect(),
+            newer: None,
         }
     }
 

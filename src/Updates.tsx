@@ -72,6 +72,15 @@ export function useUpdates(props: {
   // While the pack is being changed, there is nothing useful to check.
   const job = changing(jobs, pack.id) ?? jobs.find(isCheck);
 
+  const updated = ({ pack: after }: { pack: Pack }) => {
+    onChange(after);
+    onNotice({
+      text: "Updated. Press Play to see if it starts. If it crashes, you can undo it here.",
+      stay: true,
+    });
+    return refresh();
+  };
+
   function work<T>(label: string, task: Pick<Task<T>, "work" | "done" | "check">) {
     downloads.run({ label, pack, ...task });
   }
@@ -106,16 +115,14 @@ export function useUpdates(props: {
       const keys = [...(found?.chosen ?? [])];
       work(`Updating ${pack.name}`, {
         work: (onStep) => api.applyUpdates(pack.id, keys, onStep),
-        done: ({ pack: updated }) => {
-          onChange(updated);
-          onNotice({
-            text: "Updated. Press Play to see if it starts. If it crashes, you can undo it here.",
-            stay: true,
-          });
-          return refresh();
-        },
+        done: updated,
       });
     },
+    applyHeldBack: (group: number) =>
+      work(`Updating ${pack.name}`, {
+        work: (onStep) => api.applyHeldBack(pack.id, group, onStep),
+        done: updated,
+      }),
     backUp: () =>
       work(`Backing up ${pack.name}`, {
         work: (onStep) => api.backUp(pack.id, onStep),
@@ -257,13 +264,54 @@ export function Updates({ pack, updates }: { pack: Pack; updates: Updating }) {
   );
 }
 
-function headline(updates: api.Update[]) {
+const names = (all: string[]) =>
+  all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+
+/** A mod that keeps others from being updated, with everything that waits for it. */
+function HeldBack(props: { held: api.HeldBack; onApply: () => void }) {
+  const { held, onApply } = props;
+  const by = names(held.by);
+  const one = held.by.length === 1;
+  return (
+    <section className="held-back">
+      <Icon url={held.icon_url} title={held.by[0] ?? ""} />
+      <div>
+        <h3>
+          {by} {one ? "holds" : "hold"} back {count(held.updates.length, "update")}
+        </h3>
+        {held.reasons.map((reason) => (
+          <p key={reason}>{reason}</p>
+        ))}
+        <p>
+          These work together, but not with {by}. You can wait for a new version of {by}, or play
+          without {one ? "it" : "them"} for now.
+        </p>
+        <ul className="plain">
+          {held.updates.map((u) => (
+            <li key={u.key}>
+              <strong>{u.title}</strong> {u.from ? `${u.from} to ${u.to}` : u.to}
+              {u.also_adds.length > 0 && ` · also adds ${u.also_adds.join(", ")}`}
+            </li>
+          ))}
+        </ul>
+        {held.can_switch_off && (
+          <button onClick={onApply}>
+            Switch {by} off and update {held.updates.length === 1 ? "it" : "these"}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function headline({ updates, held_back }: api.UpdateReport) {
   const of = (risk: api.Update["risk"]) => updates.filter((u) => u.risk === risk).length;
   const parts = [
     of("safe") && `${count(of("safe"), "update")} ${of("safe") === 1 ? "is" : "are"} safe`,
     of("needs_a_look") && `${of("needs_a_look")} ${of("needs_a_look") === 1 ? "needs" : "need"} a look`,
     of("would_break") && `${of("would_break")} would break your pack`,
   ].filter(Boolean);
+  if (parts.length === 0 && held_back.length > 0) return "Nothing to update for now";
   if (parts.length === 0) return "Everything is up to date";
   const text = parts.join(", ");
   return of("safe") ? text : text.replace(/^\d+/, (n) => count(Number(n), "update"));
@@ -278,7 +326,7 @@ function Report({ report, updates }: { report: api.UpdateReport; updates: Updati
     <>
       <div className="update-heading">
         <div>
-          <h2>{headline(report.updates)}</h2>
+          <h2>{headline(report)}</h2>
           <p>
             This is based on the mods' own rules. Some mods clash without saying so, and those only
             show when you play.
@@ -331,6 +379,13 @@ function Report({ report, updates }: { report: api.UpdateReport; updates: Updati
           ))}
         </ul>
       )}
+      {report.held_back.map((held, i) => (
+        <HeldBack
+          key={held.by.join()}
+          held={held}
+          onApply={() => updates.applyHeldBack(i)}
+        />
+      ))}
       {report.already_broken.length > 0 && (
         <details>
           <summary>{count(report.already_broken.length, "problem")} the pack already has</summary>

@@ -14,8 +14,18 @@ export interface Update {
   newer: { version: string; reason: string } | null;
 }
 
+/** Updates that work together, but not with the mods in `by`. */
+export interface HeldBack {
+  by: string[];
+  icon_url: string | null;
+  reasons: string[];
+  updates: Update[];
+  can_switch_off: boolean;
+}
+
 export interface UpdateReport {
   updates: Update[];
+  held_back: HeldBack[];
   already_broken: string[];
   unchecked: { title: string; reason: string }[];
 }
@@ -46,6 +56,13 @@ export const applyUpdates = (id: string, keys: string[], onStep: (step: Step) =>
   invoke<{ pack: Pack; backup: Backup }>("apply_updates", {
     id,
     keys,
+    progress: reporting(onStep),
+  });
+/** Switches off what holds back a group of updates, and applies those. */
+export const applyHeldBack = (id: string, group: number, onStep: (step: Step) => void) =>
+  invoke<{ pack: Pack; backup: Backup }>("apply_held_back", {
+    id,
+    group,
     progress: reporting(onStep),
   });
 export const lastRun = (id: string) => invoke<LastRun | null>("last_run", { id });

@@ -69,8 +69,8 @@ pub use storage::{StoredBackup, StoredPack};
 pub use switching::Switched;
 pub use trying::Trial;
 pub use updates::{
-    Applied, Faster, LeftOut, NewerVersion, Risk, Suggestion, Unchecked, Update, UpdateReport,
-    Waiting,
+    Applied, Faster, HeldBack, LeftOut, NewerVersion, Risk, Suggestion, Unchecked, Update,
+    UpdateReport, Waiting,
 };
 pub use whole::{
     Basics, NewPack, NewerVersions, PackVersion, WholeApplied, WholeChoices, WholeReport,
