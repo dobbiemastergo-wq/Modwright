@@ -44,6 +44,10 @@ export interface SearchHit {
   title: string;
   description: string;
   author: string;
+  author_id: string | null;
+  /** The group that it belongs to. */
+  organization: string | null;
+  organization_id: string | null;
   downloads: number;
   icon_url: string | null;
 }

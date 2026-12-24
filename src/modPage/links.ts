@@ -1,4 +1,4 @@
-import type { ProjectPage } from "./api";
+import type { MakerRef, ProjectPage } from "./api";
 import { webLink } from "./pictures";
 
 /**
@@ -16,7 +16,16 @@ export function linkAddress(address: string | null | undefined, source?: string 
 export function modrinthProject(link: string) {
   const { protocol, host, pathname, hash } = new URL(link);
   if (protocol !== "https:" || !/^(www\.)?modrinth\.com$/.test(host) || hash) return null;
-  return pathname.match(/^\/(?:mod|resourcepack|shader|project)\/([\w!@$()`.+,"\-']+)\/?$/)?.[1] ?? null;
+  return pathname.match(/^\/(?:mod|modpack|resourcepack|shader|project)\/([\w!@$()`.+,"\-']+)\/?$/)?.[1] ?? null;
+}
+
+/** The person or group whose page on Modrinth this is. */
+export function modrinthMaker(link: string): MakerRef | null {
+  const { protocol, host, pathname } = new URL(link);
+  if (protocol !== "https:" || !/^(www\.)?modrinth\.com$/.test(host)) return null;
+  const [, kind, name] = pathname.match(/^\/(user|organization)\/([\w!@$()`.+,'-]+)\/?$/) ?? [];
+  if (!name) return null;
+  return { kind: kind as MakerRef["kind"], id: name, name, icon_url: null };
 }
 
 /** What a link to a heading calls it, the way GitHub and Modrinth do. */

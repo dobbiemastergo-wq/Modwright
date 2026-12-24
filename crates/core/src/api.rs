@@ -74,6 +74,13 @@ pub struct SearchHit {
     pub title: String,
     pub description: String,
     pub author: String,
+    #[serde(default)]
+    pub author_id: Option<String>,
+    /// The group that it belongs to, if it isn't only from its author.
+    #[serde(default)]
+    pub organization: Option<String>,
+    #[serde(default)]
+    pub organization_id: Option<String>,
     pub downloads: u64,
     pub icon_url: Option<String>,
 }

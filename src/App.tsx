@@ -4,6 +4,7 @@ import { AppUpdate } from "./AppUpdate";
 import { CreatePack } from "./CreatePack";
 import { CloseQuestion } from "./downloads/CloseQuestion";
 import { Downloads } from "./downloads/DownloadList";
+import { followInstallLink, type InstallLink } from "./desktopApi";
 import { downloads } from "./downloads/downloads";
 import { isActive } from "./downloads/queue";
 import { loadFavourites } from "./favourites/favourites";
@@ -49,6 +50,8 @@ export function App() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [page, setPage] = useState<Page>("packs");
   const [finding, setFinding] = useState<FindStart | null>(null);
+  /** Goes up with every search, so that each starts anew. */
+  const [finds, setFinds] = useState(0);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("minecraft");
   const [creating, setCreating] = useState(false);
   const [usingCode, setUsingCode] = useState(false);
@@ -172,6 +175,22 @@ export function App() {
   function findPacks(start: FindStart) {
     go("packs");
     setFinding(start);
+    setFinds((count) => count + 1);
+  }
+
+  function visit(pack: string, page: Viewing) {
+    openPack(pack);
+    setToVisit(page);
+  }
+
+  async function followLink(link: InstallLink) {
+    try {
+      const page = await followInstallLink(link);
+      if (page) findPacks({ page });
+      else fail("Packyard can't install this from Modrinth. It may be gone, or only for servers.");
+    } catch (error) {
+      fail(error);
+    }
   }
 
   const places: Place[] = [
@@ -199,6 +218,8 @@ export function App() {
   useOpened((opened) => {
     if (opened.kind === "play") {
       playPack(opened);
+    } else if (opened.kind === "link") {
+      void followLink(opened.link);
     } else {
       setFiles((all) => (all.includes(opened.path) ? all : [...all, opened.path]));
     }
@@ -242,10 +263,7 @@ export function App() {
           places={places}
           onOpen={openPack}
           onPlay={(id) => playPack({ id, world: null })}
-          onVisit={(id, viewing) => {
-            openPack(id);
-            setToVisit(viewing);
-          }}
+          onVisit={visit}
           onFindPacks={findPacks}
         />
         <AppUpdate onError={fail} />
@@ -282,15 +300,19 @@ export function App() {
             onChange={update}
             onBack={() => setOpenId(null)}
             onDeleted={() => void deleted(open)}
+            onFindPacks={findPacks}
             expectPack={expectPack}
             onNotice={setNotice}
             onError={fail}
           />
         ) : finding ? (
           <FindPacks
-            key={`${finding.text} ${finding.link}`}
+            key={finds}
             start={finding}
+            packs={packs ?? []}
             onBack={() => setFinding(null)}
+            onOpenPack={openPack}
+            onVisit={visit}
             expectPack={expectPack}
             onError={fail}
           />

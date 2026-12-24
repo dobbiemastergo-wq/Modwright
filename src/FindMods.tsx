@@ -6,12 +6,12 @@ import * as content from "./contentApi";
 import { ContentRow } from "./ContentRow";
 import { FavouriteList } from "./favourites/FavouriteList";
 import { Glyph } from "./icons";
+import type { MakerRef } from "./modPage/api";
+import { HitFacts } from "./modPage/MakerLink";
 import type { Viewing } from "./modPage/ModPage";
 import { FilterChoices, SearchTools } from "./search/FilterTools";
 import { useFilter } from "./search/filters";
 import { useAddContent } from "./useAddContent";
-
-const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 interface Props {
   pack: api.Pack;
@@ -19,6 +19,7 @@ interface Props {
   /** Asks before it removes the file. */
   onRemove: (file: api.PackFile) => void;
   onOpen: (page: Viewing) => void;
+  onMaker: (maker: MakerRef) => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }
@@ -119,7 +120,7 @@ function Results(props: Props & { kind: content.Kind }) {
             {...props}
             item={{ ...hit, kind }}
             description={hit.description}
-            facts={`${hit.author} · ${count.format(hit.downloads)} downloads`}
+            facts={<HitFacts hit={hit} onMaker={props.onMaker} />}
             adding={adding(hit.project_id)}
             onAdd={(onTrial) => void start(hit, onTrial)}
           />

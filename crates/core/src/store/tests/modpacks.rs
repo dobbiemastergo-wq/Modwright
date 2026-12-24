@@ -110,3 +110,28 @@ async fn installs_a_modpack_for_the_chosen_minecraft() {
     assert_eq!(error, "This modpack has no version for Minecraft 1.7.10");
     w.assert_tidy();
 }
+
+#[tokio::test]
+async fn installs_the_chosen_version_of_a_modpack() {
+    let w = World::new().await;
+    let zip = w.zip(&w.index(json!([])), &[]);
+    w.publish_modpack(&zip, &[("old", "release", 1, "1.21.1", "good.mrpack")])
+        .await;
+    let versions: Value = w
+        .api
+        .get(format!("{}/project/modpack/version", w.server.uri()), &[])
+        .await
+        .unwrap();
+    w.get("/version/old", versions[0].clone()).await;
+    let pack = w
+        .store
+        .install_modpack_version(&w.api, "old", &quiet)
+        .await
+        .unwrap();
+    let source = Source::Modrinth {
+        project: "modpack".into(),
+        version: "old".into(),
+    };
+    assert_eq!(pack.origin.unwrap().source, source);
+    w.assert_tidy();
+}

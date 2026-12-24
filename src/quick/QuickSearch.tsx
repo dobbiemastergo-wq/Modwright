@@ -304,7 +304,15 @@ function onModrinth(online: Online | null, target: Pack | undefined, props: Prop
         title: hit.title,
         detail: hit.description,
         picture: <Icon url={hit.icon_url} title={hit.title} />,
-        go: () => props.onFindPacks({ text: hit.title }),
+        go: () =>
+          props.onFindPacks({
+            page: {
+              project: hit.project_id,
+              kind: "modpack",
+              title: hit.title,
+              icon_url: hit.icon_url,
+            },
+          }),
       })),
     },
   ];

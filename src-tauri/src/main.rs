@@ -197,7 +197,7 @@ fn main() {
                 launcher: Mutex::default(),
                 downloads: Downloads::default(),
             });
-            desktop::offer_to_open_packs();
+            desktop::offer_to_open();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -217,7 +217,10 @@ fn main() {
             desktop::remove_shortcut,
             desktop::opens_pack_files,
             desktop::open_pack_files,
+            desktop::opens_links,
+            desktop::open_links,
             opened::take_opened,
+            opened::follow_install_link,
             opened::preview_opened,
             opened::import_opened,
             content::search_content,
@@ -226,7 +229,7 @@ fn main() {
             content::switch_files,
             content::project_page,
             content::dependency_map,
-            content::find_project,
+            content::find_page,
             content::version_choices,
             content::check_version,
             content::apply_version,
@@ -292,6 +295,9 @@ fn main() {
             mod_settings::undo_mod_settings,
             modpacks::search_modpacks,
             modpacks::install_modpack,
+            modpacks::modpack_versions,
+            modpacks::modpack_contents,
+            modpacks::maker,
             modpacks::modrinth_app_packs,
             modpacks::bring_over,
             servers::list_servers,
@@ -307,6 +313,7 @@ fn main() {
             settings::save_pack_settings,
             settings::rename_pack,
             settings::pack_picture,
+            settings::own_picture,
             settings::set_pack_picture,
             settings::pack_cover,
             settings::set_pack_cover,

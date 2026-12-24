@@ -21,12 +21,32 @@ impl Store {
                     None => "This modpack has nothing to install yet".to_owned(),
                 })
             })?;
+        self.install_version(api, &version, progress).await
+    }
+
+    /// The same, but the version that the player chose.
+    pub async fn install_modpack_version(
+        &self,
+        api: &Api,
+        version: &str,
+        progress: Progress<'_>,
+    ) -> Result<Pack> {
+        let version = api.version(version).await?;
+        self.install_version(api, &version, progress).await
+    }
+
+    async fn install_version(
+        &self,
+        api: &Api,
+        version: &Version,
+        progress: Progress<'_>,
+    ) -> Result<Pack> {
         let source = Source::Modrinth {
             project: version.project_id.clone(),
             version: version.id.clone(),
         };
         let temp = self.temp()?;
-        let file = fetch_pack_file(api, &version, &temp.path).await?;
+        let file = fetch_pack_file(api, version, &temp.path).await?;
         Ok(self.import_as(api, &file, source, progress).await?.pack)
     }
 }
