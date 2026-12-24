@@ -14,6 +14,7 @@
 .held-back { display: flex; gap: 16px; padding: 22px 24px; border-radius: 26px; background: var(--surface); }
 .held-back > div { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 .held-back h3 { margin: 0; font-size: 20px; }
+.held-back .instead { display: grid; gap: 10px; margin-top: 8px; }
 .held-back button { justify-self: start; }
 :is(.update-list, .worlds) input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
 .update-list li input[type="checkbox"] { margin-left: 8px; }

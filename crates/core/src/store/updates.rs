@@ -90,8 +90,11 @@ pub struct UpdateReport {
 /// Updates that work together, but not with one or more mods in the pack.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HeldBack {
-    /// Titles of the mods that hold them back.
+    /// Titles of the mods that hold them back, because they need a new version.
     pub by: Vec<String>,
+    /// Titles of the mods to switch off. The clash is also gone without the other
+    /// side of it, so these aren't always the ones in `by`.
+    pub off: Vec<String>,
     pub icon_url: Option<String>,
     pub reasons: Vec<String>,
     /// What can be updated once those are switched off.
@@ -99,6 +102,19 @@ pub struct HeldBack {
     /// Whether Packyard can switch them off, which it can't for files that it
     /// didn't put there.
     pub can_switch_off: bool,
+    /// Other mods that can be switched off instead.
+    pub instead: Vec<Instead>,
+}
+
+/// The other side of a clash between two mods.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Instead {
+    /// Its place in the list of groups, to apply it.
+    pub group: usize,
+    /// Titles of the mods to switch off.
+    pub off: Vec<String>,
+    /// What can be updated then.
+    pub updates: Vec<Update>,
 }
 
 #[derive(Debug, Serialize)]

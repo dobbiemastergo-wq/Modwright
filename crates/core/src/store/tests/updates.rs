@@ -452,6 +452,22 @@ async fn names_the_mod_that_holds_back_the_others() {
     let titles: Vec<&str> = held.updates.iter().map(|u| u.title.as_str()).collect();
     assert_eq!(titles, ["A", "B", "C"]);
     assert!(held.can_switch_off);
+    assert_eq!(held.off, ["D"]);
+    // It takes two to clash.
+    let [other] = &held.instead[..] else {
+        panic!("{:?}", held.instead);
+    };
+    assert_eq!((&other.off[..], other.group), (&["B".to_owned()][..], 1));
+    let titles: Vec<&str> = other.updates.iter().map(|u| u.title.as_str()).collect();
+    assert_eq!(titles, ["A", "C", "D"]);
+
+    let applied = s.w.store.apply_held_back(&pack.id, other.group).unwrap();
+    let now = ["a-2.jar", "b-1.jar.disabled", "c-2.jar", "d-2.jar"];
+    assert_eq!(s.mods(&pack), now);
+    s.w.store
+        .restore(&pack.id, &applied.backup.id, false)
+        .unwrap();
+    s.check(&pack).await;
 
     let applied = s.w.store.apply_held_back(&pack.id, 0).unwrap();
     let now = ["a-2.jar", "b-2.jar", "c-2.jar", "d-1.jar.disabled"];
@@ -462,6 +478,45 @@ async fn names_the_mod_that_holds_back_the_others() {
         .restore(&pack.id, &applied.backup.id, false)
         .unwrap();
     assert_eq!(s.mods(&pack), ["a-1.jar", "b-1.jar", "c-1.jar", "d-1.jar"]);
+}
+
+/// Without D, its addon E doesn't work either.
+#[tokio::test]
+async fn switches_off_what_needs_the_mod_that_holds_back() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let rules = |needs: Value, breaks: Value| json!({ "depends": needs, "breaks": breaks });
+    let old = [
+        ("a", rules(json!({}), json!({}))),
+        ("b", rules(json!({ "a": "1.x" }), json!({}))),
+        ("d", rules(json!({}), json!({ "b": ">=2" }))),
+        ("e", rules(json!({ "d": "*" }), json!({}))),
+    ];
+    for (id, rules) in old {
+        s.sell(id, 1, fabric(id, "1.0", rules), json!([])).await;
+    }
+    let pack = s.pack_with(&["a", "b", "d", "e"]).await;
+    let new = [
+        ("a", rules(json!({}), json!({ "b": "<2" }))),
+        ("b", rules(json!({ "a": ">=2" }), json!({}))),
+        ("d", rules(json!({ "a": "2.x" }), json!({ "b": ">=2" }))),
+    ];
+    for (id, rules) in new {
+        s.sell(id, 2, fabric(id, "2.0", rules), json!([])).await;
+    }
+    s.open().await;
+
+    let report = s.check(&pack).await;
+    let [held] = &report.held_back[..] else {
+        panic!("{:?}", report.held_back);
+    };
+    assert_eq!(held.by, ["D"]);
+    assert_eq!(held.off, ["D", "E"]);
+    assert_eq!(held.instead.len(), 1);
+    assert_eq!(held.instead[0].off, ["B"]);
+
+    s.w.store.apply_held_back(&pack.id, 0).unwrap();
+    let now = ["a-2.jar", "b-2.jar", "d-1.jar.disabled", "e-1.jar.disabled"];
+    assert_eq!(s.mods(&pack), now);
 }
 
 #[tokio::test]
@@ -531,7 +586,7 @@ async fn live_updates_mods_that_depend_on_each_other() {
         ("Reese's Sodium Options", "EfchygKx"),
         ("Sodium Extra", "fs5l9Q1U"),
         ("More Culling", "5jIORlSK"),
-        ("Better Block Entities", "9VvhfLcA"),
+        ("Better Block Entities", "FU2tstk7"),
         ("Zoomify", "bvz5KJLQ"),
     ] {
         let url = format!("https://api.modrinth.com/v2/version/{id}");
@@ -549,6 +604,7 @@ async fn live_updates_mods_that_depend_on_each_other() {
         "cloth-config",
         "yacl",
         "fabric-language-kotlin",
+        "voxy-extra",
     ] {
         let project = api.projects(&[needed.to_owned()]).await.unwrap();
         let project = project.keys().next().unwrap();
@@ -567,6 +623,19 @@ async fn live_updates_mods_that_depend_on_each_other() {
         let updates = held.updates.iter();
         let updates: Vec<String> = updates.map(|u| format!("{} {}", u.title, u.to)).collect();
         println!("  {:?} holds back {updates:?}: {:?}", held.by, held.reasons);
+        for other in &held.instead {
+            let updates = other.updates.iter();
+            let updates: Vec<String> = updates.map(|u| format!("{} {}", u.title, u.to)).collect();
+            println!("    or {:?} off: {updates:?}", other.off);
+        }
+    }
+    // Until Voxy works with the newest Iris.
+    if let [held] = &report.held_back[..] {
+        assert_eq!(
+            (held.by.concat(), held.off.concat()),
+            ("Voxy".into(), "VoxyVoxy Extra".into())
+        );
+        assert_eq!(held.instead[0].off, ["Iris"]);
     }
     let started = std::time::Instant::now();
     let waiting = store.waiting_updates(&api, &pack.id).await.unwrap();

@@ -147,9 +147,7 @@ export function useUpdates(props: {
 
 export function GoBack({ pack, updates }: { pack: Pack; updates: Updating }) {
   const backup = updates.goingBack;
-  return backup && (
-    <GoBackDialog key={backup.id} pack={pack} backup={backup} updates={updates} />
-  );
+  return backup && <GoBackDialog key={backup.id} pack={pack} backup={backup} updates={updates} />;
 }
 
 function GoBackDialog(props: { pack: Pack; backup: api.Backup; updates: Updating }) {
@@ -227,27 +225,33 @@ export function Updates({ pack, updates }: { pack: Pack; updates: Updating }) {
 const names = (all: string[]) =>
   all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
 
+const them = (all: unknown[]) => (all.length === 1 ? "it" : "them");
+
+/** What another choice gives that the first one doesn't. */
+const extra = (updates: api.Update[], first: api.Update[]) =>
+  updates.filter((u) => !first.some((f) => f.key === u.key)).map((u) => u.title);
+
 /** A mod that keeps others from being updated, with everything that waits for it. */
-function HeldBack(props: { held: api.HeldBack; onApply: () => void }) {
+function HeldBack(props: { held: api.HeldBack; onApply: (group?: number) => void }) {
   const { held, onApply } = props;
+  const { off, instead, updates } = held;
   const by = names(held.by);
-  const one = held.by.length === 1;
   return (
     <section className="held-back">
       <Icon url={held.icon_url} title={held.by[0] ?? ""} />
       <div>
         <h3>
-          {by} {one ? "holds" : "hold"} back {count(held.updates.length, "update")}
+          {by} {held.by.length === 1 ? "holds" : "hold"} back {count(updates.length, "update")}
         </h3>
         {held.reasons.map((reason) => (
           <p key={reason}>{reason}</p>
         ))}
         <p>
-          These work together, but not with {by}. You can wait for a new version of {by}, or play
-          without {one ? "it" : "them"} for now.
+          You can wait for a new version of {by}, or play without {names(off)} for now. Then these
+          can be updated:
         </p>
         <ul className="plain">
-          {held.updates.map((u) => (
+          {updates.map((u) => (
             <li key={u.key}>
               <strong>{u.title}</strong> {u.from ? `${u.from} to ${u.to}` : u.to}
               {u.also_adds.length > 0 && ` · also adds ${u.also_adds.join(", ")}`}
@@ -255,10 +259,27 @@ function HeldBack(props: { held: api.HeldBack; onApply: () => void }) {
           ))}
         </ul>
         {held.can_switch_off && (
-          <button onClick={onApply}>
-            Switch {by} off and update {held.updates.length === 1 ? "it" : "these"}
+          <button onClick={() => onApply()}>
+            Switch {names(off)} off and update {them(updates)}
           </button>
         )}
+        {instead.map((other) => {
+          const more = extra(other.updates, updates);
+          const less = extra(updates, other.updates).filter((title) => !other.off.includes(title));
+          return (
+            <div className="instead" key={other.group}>
+              <p>
+                Or keep {names(off)} and play without {names(other.off)}. That gives you{" "}
+                {count(other.updates.length, "update")}
+                {more.length > 0 && `, including ${names(more)}`}
+                {less.length > 0 && `, but not ${names(less)}`}.
+              </p>
+              <button onClick={() => onApply(other.group)}>
+                Switch {names(other.off)} off instead
+              </button>
+            </div>
+          );
+        })}
       </div>
     </section>
   );
@@ -268,7 +289,8 @@ function headline({ updates, held_back }: api.UpdateReport) {
   const of = (risk: api.Update["risk"]) => updates.filter((u) => u.risk === risk).length;
   const parts = [
     of("safe") && `${count(of("safe"), "update")} ${of("safe") === 1 ? "is" : "are"} safe`,
-    of("needs_a_look") && `${of("needs_a_look")} ${of("needs_a_look") === 1 ? "needs" : "need"} a look`,
+    of("needs_a_look") &&
+      `${of("needs_a_look")} ${of("needs_a_look") === 1 ? "needs" : "need"} a look`,
     of("would_break") && `${of("would_break")} would break your pack`,
   ].filter(Boolean);
   if (parts.length === 0 && held_back.length > 0) return "Nothing to update for now";
@@ -343,7 +365,7 @@ function Report({ report, updates }: { report: api.UpdateReport; updates: Updati
         <HeldBack
           key={held.by.join()}
           held={held}
-          onApply={() => updates.applyHeldBack(i)}
+          onApply={(group = i) => updates.applyHeldBack(group)}
         />
       ))}
       {report.already_broken.length > 0 && (

@@ -14,13 +14,17 @@ export interface Update {
   newer: { version: string; reason: string } | null;
 }
 
-/** Updates that work together, but not with the mods in `by`. */
+/** Updates that can't be used until the mods in `by` have a new version. */
 export interface HeldBack {
   by: string[];
+  /** What to switch off to get `updates` now. */
+  off: string[];
   icon_url: string | null;
   reasons: string[];
   updates: Update[];
   can_switch_off: boolean;
+  /** Other mods that can be switched off instead. */
+  instead: { group: number; off: string[]; updates: Update[] }[];
 }
 
 export interface UpdateReport {

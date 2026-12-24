@@ -46,7 +46,7 @@ pub(super) struct Outcome {
     pub chosen: Selection,
     /// Why the newest versions were passed over, by key.
     pub passed: HashMap<String, Passed>,
-    /// In the same order as the groups in the plan.
+    /// In the same order as the first groups in the plan.
     pub held_back: Vec<HeldBack>,
 }
 
@@ -89,7 +89,7 @@ pub(super) async fn choose(
         }
     }
     search.raise(&mut state);
-    let (groups, held_back) = search.held_back(&state).await?.into_iter().unzip();
+    let (groups, held_back) = search.held_back(&state).await?;
 
     let passed = all.filter_map(|i| Some((search.key(i), search.passed(&state, i)?)));
     let passed = passed.collect();
@@ -110,6 +110,16 @@ pub(super) async fn choose(
         passed,
         held_back,
     })
+}
+
+/// A way to get updates that are held back.
+struct Way {
+    group: Group,
+    held: HeldBack,
+    /// The files that have to catch up.
+    behind: Vec<String>,
+    /// The files that clash with the one that is off.
+    clashing: Vec<String>,
 }
 
 /// What happened to the newest version of a file.
@@ -183,32 +193,86 @@ impl Search<'_> {
 
     /// Finds the mods that keep others from being updated, because they don't work
     /// with the newest versions yet, and what can be updated without them.
-    async fn held_back(&mut self, state: &State) -> Result<Vec<(Group, HeldBack)>> {
+    async fn held_back(&mut self, state: &State) -> Result<(Vec<Group>, Vec<HeldBack>)> {
         let mut stuck: Vec<usize> = (0..state.len())
             .filter(|i| state[*i].is_none() && self.shelves[*i].newer.is_some())
             .collect();
         if stuck.len() < WORTH_A_GROUP {
-            return Ok(Vec::new());
+            return Ok(Default::default());
         }
         let blockers = self.blockers(&stuck);
         let mut tries: Vec<Vec<String>> = blockers.iter().map(|b| vec![b.clone()]).collect();
         if blockers.len() > 1 {
             tries.push(blockers);
         }
-        let mut groups = Vec::new();
+        let (mut groups, mut held_back, mut others) = (Vec::new(), Vec::new(), Vec::new());
         for off in tries {
-            self.check.off = off.iter().cloned().collect();
-            let found = self.without(state, &stuck).await;
-            self.check.off.clear();
-            let better = found?;
-            let is_freed = |i: &usize| better[*i].is_some();
-            if stuck.iter().filter(|i| is_freed(i)).count() < WORTH_A_GROUP {
+            let Some(better) = self.freed(state, &stuck, &off).await? else {
                 continue;
+            };
+            let mut options = vec![self.group(state, &better, off)];
+            for other in options[0].clashing.clone() {
+                let Some(off) = self.with_dependents(other) else {
+                    continue;
+                };
+                if let Some(better) = self.freed(state, &stuck, &off).await? {
+                    let option = self.group(state, &better, off);
+                    if option.held.can_switch_off {
+                        options.push(option);
+                    }
+                }
             }
-            stuck.retain(|i| !is_freed(i) && !off.contains(&self.key(*i)));
-            groups.push(self.group(state, &better, off));
+            // The one that has to catch up goes first.
+            let is_other = |o: &Way| !o.behind.iter().any(|key| o.group.off.contains(key));
+            options.sort_by_key(is_other);
+            let mut options = options.into_iter();
+            let Some(Way { group, held, .. }) = options.next() else {
+                continue;
+            };
+            stuck.retain(|i| better[*i].is_none() && !group.off.contains(&self.key(*i)));
+            groups.push(group);
+            held_back.push(held);
+            others.push(options);
         }
-        Ok(groups)
+        for (held, others) in held_back.iter_mut().zip(others) {
+            for other in others {
+                held.instead.push(Instead {
+                    group: groups.len(),
+                    off: other.held.off,
+                    updates: other.held.updates,
+                });
+                groups.push(other.group);
+            }
+        }
+        Ok((groups, held_back))
+    }
+
+    /// A file with everything that can't do without it. Nothing if that is too much.
+    fn with_dependents(&mut self, key: String) -> Option<Vec<String>> {
+        let nothing_new = vec![None; self.shelves.len()];
+        let mut off = vec![key];
+        while let Some(problem) = self.left(&nothing_new, &off).into_iter().next() {
+            if off.contains(&problem.by) || off.len() == MOST_BLOCKERS {
+                return None;
+            }
+            off.push(problem.by);
+        }
+        Some(off)
+    }
+
+    /// What works without some files, if that frees enough updates to mention.
+    async fn freed(
+        &mut self,
+        state: &State,
+        stuck: &[usize],
+        off: &[String],
+    ) -> Result<Option<State>> {
+        self.check.off = off.iter().cloned().collect();
+        let found = self.without(state, stuck).await;
+        self.check.off.clear();
+        let better = found?;
+        let freed = stuck.iter().filter(|i| better[**i].is_some()).count();
+        Ok((freed >= WORTH_A_GROUP).then_some(better))
     }
 
     /// The best that can be done while some files are off.
@@ -289,7 +353,7 @@ impl Search<'_> {
             .collect()
     }
 
-    fn group(&mut self, before: &State, better: &State, off: Vec<String>) -> (Group, HeldBack) {
+    fn group(&mut self, before: &State, better: &State, off: Vec<String>) -> Way {
         // Only what gets better this way. The rest can be updated without it.
         let mut used = better.clone();
         for (new, old) in used.iter_mut().zip(before) {
@@ -307,9 +371,17 @@ impl Search<'_> {
             }
         }
         let problems = self.check.fatal(&self.selection(&with));
-        let problems = problems
+        let problems: Vec<&Problem> = problems
             .iter()
-            .filter(|p| off.iter().any(|key| p.involved.contains(key)));
+            .filter(|p| off.iter().any(|key| p.involved.contains(key)))
+            .collect();
+        let mut clashing = Vec::new();
+        for key in problems.iter().flat_map(|p| &p.involved) {
+            if off.len() == 1 && !off.contains(key) && !clashing.contains(key) {
+                clashing.push(key.clone());
+            }
+        }
+        clashing.retain(|key| key != LOADER_KEY);
 
         let candidates: Vec<Candidate> = self
             .selection(&used)
@@ -323,16 +395,18 @@ impl Search<'_> {
             now.map_or_else(|| key.clone(), |n| n.title.clone())
         };
         let mut reasons = Vec::new();
+        let mut catch_up: Vec<String> = Vec::new();
         for problem in problems {
-            let (own, others): (Vec<_>, Vec<_>) =
-                problem.involved.iter().partition(|key| off.contains(key));
-            let new = others
-                .iter()
-                .find_map(|key| candidates.iter().find(|c| c.key == **key));
-            let reason = match (own.first(), new) {
-                (Some(own), Some(new)) => format!(
+            let behind = &problem.behind;
+            let mut others = problem.involved.iter().filter(|key| *key != behind);
+            let new = others.find_map(|key| candidates.iter().find(|c| c.key == *key));
+            if behind != LOADER_KEY && !catch_up.contains(behind) {
+                catch_up.push(behind.clone());
+            }
+            let reason = match new {
+                Some(new) if behind != LOADER_KEY => format!(
                     "{} doesn't work with the new version of {} yet ({}).",
-                    title(own),
+                    title(behind),
                     self.check.title(new),
                     new_version(new)
                 ),
@@ -347,14 +421,26 @@ impl Search<'_> {
             .map(|c| self.check.update(c, Risk::Safe, Vec::new()))
             .collect();
         updates.sort_by_key(|u| u.title.to_lowercase());
+        if catch_up.is_empty() {
+            catch_up.clone_from(&off);
+        }
         let held = HeldBack {
-            by: off.iter().map(title).collect(),
-            icon_url: off.iter().find_map(|key| in_pack(key)?.icon_url.clone()),
+            by: catch_up.iter().map(title).collect(),
+            off: off.iter().map(title).collect(),
+            icon_url: catch_up
+                .iter()
+                .find_map(|key| in_pack(key)?.icon_url.clone()),
             reasons,
             updates,
             can_switch_off: off.iter().all(|key| in_pack(key).is_some()),
+            instead: Vec::new(),
         };
-        (Group { off, candidates }, held)
+        Way {
+            group: Group { off, candidates },
+            held,
+            behind: catch_up,
+            clashing,
+        }
     }
 
     fn is_off(&self, shelf: usize) -> bool {
