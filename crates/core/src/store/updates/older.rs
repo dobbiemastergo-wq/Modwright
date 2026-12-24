@@ -223,10 +223,13 @@ impl Search<'_> {
                 return Ok(false);
             }
             let versions: Vec<Version> = rest.drain(..rest.len().min(AT_ONCE)).collect();
-            let candidates = versions
-                .iter()
-                .map(|v| candidate(self.api, &pack, newer.file, newer.kind, now, v));
-            let candidates: Vec<Candidate> = stream::iter(candidates)
+            let mut lookups = Vec::new();
+            for version in &versions {
+                lookups.push(candidate(
+                    self.api, &pack, newer.file, newer.kind, now, version,
+                ));
+            }
+            let candidates: Vec<Candidate> = stream::iter(lookups)
                 .buffered(AT_ONCE)
                 .try_collect()
                 .await?;
