@@ -9,6 +9,7 @@ mod culprit;
 mod desktop;
 mod downloads;
 mod faster;
+mod favourites;
 mod game_settings;
 mod history;
 mod library;
@@ -314,6 +315,11 @@ fn main() {
             culprit::undo_answer,
             culprit::resume_search,
             culprit::end_search,
+            favourites::favourites,
+            favourites::set_favourite,
+            favourites::find_collection,
+            favourites::which_fit,
+            favourites::create_pack_with,
             faster::faster_mods,
             faster::add_faster_mods,
             trying::try_mod,

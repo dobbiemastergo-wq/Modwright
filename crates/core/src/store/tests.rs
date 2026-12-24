@@ -24,6 +24,7 @@ mod dependencies;
 mod downloads;
 mod exporting;
 mod faster;
+mod favourites;
 mod game_settings;
 mod history;
 mod importing;
@@ -36,6 +37,7 @@ mod server_pack;
 mod servers;
 mod settings;
 mod share;
+mod starting;
 mod storage;
 mod trying;
 mod updates;
@@ -55,6 +57,7 @@ impl World {
         let server = MockServer::start().await;
         let api = Api::new(Endpoints {
             modrinth: server.uri(),
+            modrinth_v3: format!("{}/v3", server.uri()),
             fabric: server.uri(),
             neoforge: server.uri(),
             neoforge_files: server.uri(),

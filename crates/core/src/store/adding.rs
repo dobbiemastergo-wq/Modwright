@@ -38,13 +38,84 @@ pub struct Adding {
     pub(super) project: String,
     /// The pack that this was worked out for.
     pub(super) before: Pack,
-    files: Vec<PackFile>,
+    gathered: Gathered,
+    temp: WorkFolder,
+}
+
+/// What has to happen to a pack to add something. The new files are downloaded.
+pub(super) struct Gathered {
+    pub files: Vec<PackFile>,
     /// Places in the pack of files that have to be switched on.
     switch_on: Vec<usize>,
     /// What has to change in the pack so that everything works together.
-    fit: Fit,
-    notes: Vec<String>,
-    temp: WorkFolder,
+    pub fit: Fit,
+    /// What the player has to add by hand.
+    pub notes: Vec<String>,
+}
+
+/// Looks up and downloads what is needed to add something to a pack.
+pub(super) struct Gathering<'a> {
+    pub api: &'a Api,
+    pub pack: &'a Pack,
+    pub game: &'a Path,
+    /// Where the downloads go.
+    pub temp: &'a Path,
+    /// The project and version that the player asked for by name.
+    pub exact: Option<(&'a str, &'a str)>,
+}
+
+impl Gathering<'_> {
+    pub async fn run(
+        &self,
+        wanted: Vec<Wanted>,
+        mut switch_on: Vec<usize>,
+        progress: Progress<'_>,
+    ) -> Result<Gathered> {
+        let Self {
+            api, pack, game, ..
+        } = *self;
+        let plan = resolve::plan_add(api, pack, wanted).await?;
+        let is_exact = |f: &PackFile| {
+            self.exact.is_none_or(|(project, version)| {
+                f.project_id.as_deref() == Some(project) && f.version_id.as_deref() == Some(version)
+            })
+        };
+        if self.exact.is_some() && !plan.files.iter().any(is_exact) {
+            return Err(Error::msg("That version isn't for this pack"));
+        }
+        let mut start: Vec<&PackFile> = plan.files.iter().collect();
+        start.extend(switch_on.iter().map(|i| &pack.files[*i]));
+        for i in needed_but_off(pack, &start) {
+            if !switch_on.contains(&i) {
+                switch_on.push(i);
+            }
+        }
+        for file in &plan.files {
+            for path in [file.path.clone(), switched(&file.path, false)] {
+                if game.join(safe_relative(&path)?).exists() {
+                    return Err(Error::msg(format!(
+                        "There is already a file called {path} in this pack"
+                    )));
+                }
+            }
+        }
+        download_all(api, &plan.files, self.temp, progress).await?;
+        // The player asked for that very version, so it stays.
+        let fixed = self.exact.map(|(project, _)| project);
+        let mut files = plan.files;
+        let fit = make_fit(api, pack, game, &mut files, &switch_on, fixed, self.temp).await?;
+        for absent in plan.absent {
+            if fit.is_missed(&files, &absent.by) {
+                return Err(Error::Message(absent.why));
+            }
+        }
+        Ok(Gathered {
+            files,
+            switch_on,
+            fit,
+            notes: plan.notes,
+        })
+    }
 }
 
 /// Whether a pack has a mod that makes shaders work.
@@ -135,62 +206,29 @@ impl Store {
                 ShaderMod::Ready | ShaderMod::Unavailable => {}
             }
         }
-        let plan = resolve::plan_add(api, &pack, wanted).await?;
-        let is_chosen =
-            |f: &PackFile| f.project_id.as_ref() == Some(&project) && f.version_id == version;
-        if version.is_some() && !plan.files.iter().any(is_chosen) {
-            return Err(Error::msg("That version isn't for this pack"));
-        }
-        let mut start: Vec<&PackFile> = plan.files.iter().collect();
-        start.extend(switch_on.iter().map(|i| &pack.files[*i]));
-        for i in needed_but_off(&pack, &start) {
-            if !switch_on.contains(&i) {
-                switch_on.push(i);
-            }
-        }
-
-        let game = folder.join("files");
-        for file in &plan.files {
-            for path in [file.path.clone(), switched(&file.path, false)] {
-                if game.join(safe_relative(&path)?).exists() {
-                    return Err(Error::msg(format!(
-                        "There is already a file called {path} in this pack"
-                    )));
-                }
-            }
-        }
         let mut have = HashMap::new();
         if let Some(earlier) = &earlier {
-            let replaced = earlier.fit.replaced.values();
-            for file in earlier.files.iter().chain(replaced) {
+            let replaced = earlier.gathered.fit.replaced.values();
+            for file in earlier.gathered.files.iter().chain(replaced) {
                 let path = earlier.temp.path.join(safe_relative(&file.path)?);
                 have.insert(file.sha512.to_lowercase(), path);
             }
         }
         let temp = self.temp()?;
-        let near = api.with_local(have);
-        download_all(&near, &plan.files, &temp.path, progress).await?;
-        // The player asked for that very version, so it stays.
-        let fixed = version.is_some().then_some(project.as_str());
-        let mut files = plan.files;
-        let fit = make_fit(
-            &near, &pack, &game, &mut files, &switch_on, fixed, &temp.path,
-        )
-        .await?;
-        for absent in plan.absent {
-            if fit.is_missed(&files, &absent.by) {
-                return Err(Error::Message(absent.why));
-            }
-        }
-        let mut notes = plan.notes;
-        notes.extend(fit.notes(&pack));
+        let gathering = Gathering {
+            api: &api.with_local(have),
+            pack: &pack,
+            game: &folder.join("files"),
+            temp: &temp.path,
+            exact: version
+                .as_deref()
+                .map(|version| (project.as_str(), version)),
+        };
+        let gathered = gathering.run(wanted, switch_on, progress).await?;
         Ok(Adding {
             project,
             before: pack,
-            files,
-            switch_on,
-            fit,
-            notes,
+            gathered,
             temp,
         })
     }
@@ -206,26 +244,35 @@ impl Store {
             return Ok(None);
         }
         let game = folder.join("files");
-        let others = adding.files.iter();
+        let gathered = &adding.gathered;
+        let others = gathered.files.iter();
         let others = others.filter(|f| f.project_id.as_ref() != Some(&adding.project));
         let also_added = others.map(|f| f.title.clone()).collect();
-        let mut notes = adding.notes.clone();
-        let changes = adding.fit.changes(&pack);
+        let mut notes = gathered.notes.clone();
+        notes.extend(gathered.fit.notes(&pack));
+        let changes = gathered.fit.changes(&pack);
         let backup = if changes.is_empty() {
             None
         } else {
-            let added = adding.files.iter().map(|f| Change {
+            let added = gathered.files.iter().map(|f| Change {
                 path: Some(f.path.clone()),
                 title: f.title.clone(),
                 from: None,
                 to: f.version_number.clone().unwrap_or_default(),
             });
-            let title = adding.files.first().map_or("a mod", |f| f.title.as_str());
+            let title = gathered.files.first().map_or("a mod", |f| f.title.as_str());
             let reason = format!("Before adding {title}");
             let changes = changes.into_iter().chain(added).collect();
             Some(create(&folder, &reason, false, changes)?)
         };
-        if let Err(error) = put_in(adding, &game, &folder, &mut pack, &mut notes) {
+        if let Err(error) = put_in(
+            gathered,
+            &adding.temp.path,
+            &game,
+            &folder,
+            &mut pack,
+            &mut notes,
+        ) {
             if let Some(backup) = &backup {
                 discard_snapshot(&folder, backup);
             }
@@ -274,27 +321,28 @@ impl Store {
 }
 
 /// Moves everything to its place. If something goes wrong, it all goes back.
-fn put_in(
-    adding: &Adding,
+pub(super) fn put_in(
+    gathered: &Gathered,
+    temp: &Path,
     game: &Path,
     folder: &Path,
     pack: &mut Pack,
     notes: &mut Vec<String>,
 ) -> Result<()> {
     let mut moves = Moves::default();
-    let old = adding.temp.path.join("replaced");
-    for (i, file) in &adding.fit.replaced {
+    let old = temp.join("replaced");
+    for (i, file) in &gathered.fit.replaced {
         let from = safe_relative(&pack.files[*i].path)?;
         moves.make(game.join(&from), old.join(&from))?;
         let path = safe_relative(&file.path)?;
-        moves.make(adding.temp.path.join(&path), game.join(&path))?;
+        moves.make(temp.join(&path), game.join(&path))?;
         pack.files[*i] = file.clone();
     }
-    for file in &adding.files {
+    for file in &gathered.files {
         let path = safe_relative(&file.path)?;
-        moves.make(adding.temp.path.join(&path), game.join(&path))?;
+        moves.make(temp.join(&path), game.join(&path))?;
     }
-    for i in &adding.switch_on {
+    for i in &gathered.switch_on {
         let file = &mut pack.files[*i];
         let from = game.join(safe_relative(&file.path)?);
         file.path = switched(&file.path, true);
@@ -304,10 +352,10 @@ fn put_in(
             file.title
         ));
     }
-    if let Some(version) = &adding.fit.loader_version {
+    if let Some(version) = &gathered.fit.loader_version {
         pack.loader_version = version.clone();
     }
-    pack.files.extend(adding.files.iter().cloned());
+    pack.files.extend(gathered.files.iter().cloned());
     write_pack(folder, pack)?;
     moves.keep();
     Ok(())

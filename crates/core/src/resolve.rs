@@ -52,6 +52,9 @@ impl Wanted {
     }
 }
 
+/// At the end of what `plan_add` says about a clash.
+pub const NOTHING_ADDED: &str = ", so nothing was added";
+
 /// Works out everything that has to be downloaded to add these to a pack,
 /// including what they need. Fails if the result would contain files that say
 /// they don't work together.
@@ -59,7 +62,7 @@ pub async fn plan_add(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Pla
     let plan = plan(api, pack, wanted).await?;
     if let Some((a, b)) = find_clash(&pack.files, &plan.files) {
         return Err(Error::msg(format!(
-            "{a} says it doesn't work with {b}, so nothing was added"
+            "{a} says it doesn't work with {b}{NOTHING_ADDED}"
         )));
     }
     Ok(plan)

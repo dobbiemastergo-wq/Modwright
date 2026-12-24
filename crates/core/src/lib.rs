@@ -4,6 +4,7 @@
 
 mod api;
 mod archive;
+mod collection;
 mod content;
 mod crash;
 mod curseforge;
@@ -46,6 +47,7 @@ mod store;
 mod versions;
 
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
+pub use collection::{Collection, Item};
 pub use dependencies::{DependencyMap, Link, Related};
 pub use error::{Error, Result};
 pub use extras::Extra;
@@ -77,8 +79,8 @@ pub use store::{
     NewerVersion, NewerVersions, Origin, PackChange, PackInfo, PackList, PackScreenshot,
     PackSettingsPage, PackVersion, PlayTime, PlayedWorld, RecentServer, Removal, Risk, RunState,
     Screenshot, Search, SearchStep, SearchedMod, Server, SettingsCopy, ShaderMod, ShareCode,
-    SharedPack, Snapshot, Source, StartFrom, Store, StoredBackup, StoredPack, Suggestion, Suspect,
-    Switched, Trial, Unchecked, Update, UpdateReport, Waiting, WholeApplied, WholeChoices,
+    SharedPack, Snapshot, Source, StartFrom, Started, Store, StoredBackup, StoredPack, Suggestion,
+    Suspect, Switched, Trial, Unchecked, Update, UpdateReport, Waiting, WholeApplied, WholeChoices,
     WholeReport, WorldBackup, WorldInfo,
 };
 

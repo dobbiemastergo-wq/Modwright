@@ -23,6 +23,9 @@ use crate::{
     versions::is_newer,
 };
 
+/// At the start of what `make_fit` says when there is no way to make it work.
+pub(super) const WOULDNT_START: &str = "Nothing was added, because the pack wouldn't start. ";
+
 /// What has to change in a pack, besides what is added.
 #[derive(Default)]
 pub(super) struct Fit {
@@ -78,8 +81,13 @@ impl Fit {
         if !changes.is_empty() {
             notes.push("The pack was backed up first.".into());
         }
-        notes.extend(self.missing.iter().map(|p| p.text.clone()));
+        notes.extend(self.missing());
         notes
+    }
+
+    /// What the mods need and what isn't there.
+    pub fn missing(&self) -> impl Iterator<Item = String> {
+        self.missing.iter().map(|p| p.text.clone())
     }
 }
 
@@ -154,10 +162,7 @@ pub(super) async fn make_fit(
     let mut left = fitting.problems(&best)?;
     while let Some(clash) = left.iter().find(|p| !p.is_missing()) {
         let Some(better) = fitting.improve(&best, &left).await? else {
-            return Err(Error::msg(format!(
-                "Nothing was added, because the pack wouldn't start. {}",
-                clash.text
-            )));
+            return Err(Error::msg(format!("{WOULDNT_START}{}", clash.text)));
         };
         (best, left) = better;
     }
