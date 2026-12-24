@@ -76,7 +76,7 @@ section p { color: var(--muted); text-wrap: pretty; }
 .covers li { overflow: hidden; padding-bottom: 14px; border-radius: 20px; background: var(--surface); font-weight: 550; text-indent: 18px; }
 .covers img { width: 100%; height: clamp(96px, 11vw, 132px); margin-bottom: 8px; object-fit: cover; object-position: bottom; }
 
-.more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 32px 40px; margin-top: 36px; }
+.more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 32px 40px; margin-top: 36px; }
 .more dd { margin-top: 6px; color: var(--muted); }
 
 .questions { display: grid; gap: 28px; }
