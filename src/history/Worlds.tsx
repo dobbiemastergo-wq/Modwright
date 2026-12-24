@@ -18,7 +18,7 @@ export function Worlds(
 ) {
   const { pack, onNotice, onError } = props;
   const load = useCallback(() => api.listWorlds(pack.id), [pack.id]);
-  const [worlds, refresh] = useFresh(load, onError);
+  const [worlds, refresh, waits] = useFresh(load, onError, `worlds ${pack.id}`);
   const [openFolder, setOpenFolder] = useState<string | null>(null);
   const [withFriends, setWithFriends] = useState<api.World | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -104,7 +104,7 @@ export function Worlds(
   );
 
   return (
-    <section className="history-section">
+    <section className={waits ? "history-section waits" : "history-section"}>
       <div className="worlds-heading">
         <h2>Worlds</h2>
         <button title="A zip or folder with a world in it" onClick={props.onAddMap}>

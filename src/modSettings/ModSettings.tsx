@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Pack } from "../api";
 import { useFresh } from "../history/HistoryPage";
 import { Glyph } from "../icons";
 import { TextSetting } from "../settings/controls";
 import { Dialog, Icon } from "../ui";
+import { useQueue } from "../useQueue";
 import * as api from "./api";
 import { type Found, readable, search, sections, titleOf } from "./find";
 import "./modSettings.css";
@@ -11,40 +12,60 @@ import "./modSettings.css";
 /** More than this at once makes the window slow. */
 const SHOWN = 100;
 
+type Page = Awaited<ReturnType<typeof api.modSettings>>;
+
+const nameOf = (file: api.SettingsFile, setting: api.ModSetting) =>
+  [file.path, ...setting.name].join("\n");
+
+/** The settings with what the player just chose, which is still being saved. */
+function withChosen(page: Page | null, chosen: ReadonlyMap<string, api.Value>) {
+  if (!page || chosen.size === 0) return page;
+  const files = page.files.map((file) => ({
+    ...file,
+    settings: file.settings.map((setting) => {
+      const to = chosen.get(nameOf(file, setting));
+      return to ? ({ ...setting, value: to.value } as api.ModSetting) : setting;
+    }),
+  }));
+  return { ...page, files };
+}
+
 /** Finds and changes what is in the config folder of a pack. */
 export function ModSettings(props: { pack: Pack; onError: (error: unknown) => void }) {
   const { pack, onError } = props;
   const load = useCallback(() => api.modSettings(pack.id), [pack.id]);
   const [read, refresh] = useFresh(load, onError);
-  const [page, setPage] = useState(read);
+  const [saved, setPage] = useState(read);
   useEffect(() => setPage(read), [read]);
   const [text, setText] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [writing, setWriting] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  /** Goes up after a problem, so that every control shows what is really saved. */
-  const [tries, setTries] = useState(0);
+  const failed = useRef(false);
+  const settle = async () => {
+    // Shows what is really saved after a problem.
+    if (failed.current) await refresh();
+    failed.current = false;
+  };
+  const [chosen, choose] = useQueue<api.Value>(settle, (error) => {
+    failed.current = true;
+    onError(error);
+  });
+  const page = useMemo(() => withChosen(saved, chosen), [saved, chosen]);
   const found = useMemo(() => search(page?.files ?? [], text), [page, text]);
 
   function take({ undo, path, ...now }: api.Changed) {
-    setPage(
-      (old) =>
-        old && { undo, files: old.files.map((f) => (f.path === path ? { ...f, ...now } : f)) },
-    );
+    const old = newest.current;
+    if (!old) return;
+    const files = old.files.map((f) => (f.path === path ? { ...f, ...now } : f));
+    newest.current = { undo, files };
+    setPage(newest.current);
   }
 
-  async function work(job: () => Promise<api.Changed>) {
-    setBusy(true);
-    try {
-      take(await job());
-    } catch (error) {
-      onError(error);
-      await refresh();
-      setTries((n) => n + 1);
-    } finally {
-      setBusy(false);
-    }
-  }
+  // The next change can start before the page shows what the last one did.
+  const newest = useRef(saved);
+  useLayoutEffect(() => {
+    newest.current = saved;
+  }, [saved]);
 
   if (!page) return <p className="none">Looking for settings…</p>;
   if (!page.files.length) {
@@ -57,7 +78,16 @@ export function ModSettings(props: { pack: Pack; onError: (error: unknown) => vo
   }
 
   const change = (file: api.SettingsFile, setting: api.ModSetting, to: api.Value) =>
-    void work(() => api.changeSetting(pack.id, file.path, setting, to));
+    choose([[nameOf(file, setting), to]], async () => {
+      const now = newest.current?.files.find((f) => f.path === file.path);
+      const before = now?.settings.find((s) => nameOf(file, s) === nameOf(file, setting));
+      take(await api.changeSetting(pack.id, file.path, before ?? setting, to));
+    });
+  const undo = () =>
+    choose([], async () => {
+      // Pressed once more than there are changes.
+      if (newest.current?.undo) take(await api.undoSettings(pack.id));
+    });
   const undone = page.undo && page.files.find((f) => f.path === page.undo?.path);
   const undoText =
     page.undo &&
@@ -80,9 +110,9 @@ export function ModSettings(props: { pack: Pack; onError: (error: unknown) => vo
           />
         </div>
         <button
-          disabled={!page.undo || busy}
+          disabled={!page.undo}
           title={undoText ?? undefined}
-          onClick={() => void work(() => api.undoSettings(pack.id))}
+          onClick={undo}
         >
           <Glyph name="undo" />
           Undo
@@ -92,7 +122,7 @@ export function ModSettings(props: { pack: Pack; onError: (error: unknown) => vo
         Changes count from the next time you start the game.
       </p>
       {!found.length && <p className="none">No mod setting matches “{text.trim()}”.</p>}
-      <ul className="settings-files" key={tries}>
+      <ul className="settings-files">
         {found.map(({ file, settings }: Found) => {
           const isOpen = open === file.path;
           const all = isOpen ? file.settings : settings.slice(0, Math.max(room, 0));
@@ -133,7 +163,6 @@ export function ModSettings(props: { pack: Pack; onError: (error: unknown) => vo
                     <Row
                       key={setting.name.join("\n")}
                       setting={setting}
-                      disabled={busy}
                       onChange={(to) => change(file, setting, to)}
                     />
                   ))}
@@ -163,10 +192,9 @@ export function ModSettings(props: { pack: Pack; onError: (error: unknown) => vo
 
 function Row(props: {
   setting: api.ModSetting;
-  disabled: boolean;
   onChange: (to: api.Value) => void;
 }) {
-  const { setting, disabled, onChange } = props;
+  const { setting, onChange } = props;
   const label = readable(setting.name.at(-1)!);
   const { min, max } = setting;
   const range =
@@ -191,14 +219,12 @@ function Row(props: {
           role="switch"
           aria-label={label}
           checked={setting.value}
-          disabled={disabled}
           onChange={(e) => onChange({ kind: "switch", value: e.target.checked })}
         />
       ) : setting.options.length ? (
         <select
           aria-label={label}
           value={setting.options.find((o) => o.toLowerCase() === setting.value.toLowerCase())}
-          disabled={disabled}
           onChange={(e) => onChange({ kind: "text", value: e.target.value })}
         >
           {setting.options.map((option) => (

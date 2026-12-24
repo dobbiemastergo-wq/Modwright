@@ -13,7 +13,7 @@ const titles = { log: "", crash: "Crash report", java: "Java crash report" };
 
 export function Logs({ pack, onError }: SectionProps) {
   const load = useCallback(() => api.listLogs(pack.id), [pack.id]);
-  const [logs] = useFresh(load, onError);
+  const [logs] = useFresh(load, onError, `logs ${pack.id}`);
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<api.LogFile | null>(null);
   if (!logs) return null;

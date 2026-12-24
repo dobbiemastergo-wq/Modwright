@@ -5,8 +5,8 @@ import { type SectionProps, useFresh } from "./HistoryPage";
 
 export function Screenshots({ pack, onNotice, onError }: SectionProps) {
   const load = useCallback(() => api.listScreenshots(pack.id), [pack.id]);
-  const [shots, refresh] = useFresh(load, onError);
-  if (!shots) return null;
+  const [shots, refresh, waits] = useFresh(load, onError, `screenshots ${pack.id}`);
+  if (!shots) return waits && <section className="history-section waits" />;
   return (
     <section className="history-section">
       <h2>Screenshots</h2>

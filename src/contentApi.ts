@@ -16,7 +16,12 @@ export const allKinds = Object.keys(kinds) as Kind[];
 export const kindOf = (file: PackFile) =>
   allKinds.find((kind) => file.path.startsWith(`${kinds[kind].folder}/`)) ?? null;
 
-export const isOn = (file: PackFile) => !file.path.endsWith(".disabled");
+const OFF = ".disabled";
+
+export const isOn = (file: PackFile) => !file.path.endsWith(OFF);
+
+/** Stays the same when a file is switched on or off, which its path doesn't. */
+export const keyOf = (path: string) => (path.endsWith(OFF) ? path.slice(0, -OFF.length) : path);
 
 /** Whether every word is somewhere in its title or file name. */
 export function matches(file: PackFile, text: string) {

@@ -1,5 +1,5 @@
 import { loaderNames, type Pack, type PackFile } from "../api";
-import { allKinds, isOn, kindOf, kinds, matches } from "../contentApi";
+import { allKinds, isOn, keyOf, kindOf, kinds, matches } from "../contentApi";
 import type { Contents } from "./api";
 
 export const sorts = { name: "Name", added: "Newest added", size: "Largest" };
@@ -12,6 +12,18 @@ export const filters = {
   own: "Not from Modrinth",
 };
 export type Filter = keyof typeof filters;
+
+/** The same contents with the paths that the files have now, as those change with a switch. */
+export function fitTo(contents: Contents, pack: Pack): Contents {
+  const now = new Map(pack.files.map((f) => [keyOf(f.path), f.path]));
+  const path = (old: string) => now.get(keyOf(old)) ?? old;
+  return {
+    ...contents,
+    in_use: contents.in_use.map(path),
+    groups: contents.groups.map((group) => ({ ...group, paths: group.paths.map(path) })),
+    added: Object.fromEntries(Object.entries(contents.added).map(([old, at]) => [path(old), at])),
+  };
+}
 
 /** Whether the game uses a file. For resource packs, its own settings say that. */
 export const isUsed = (file: PackFile, contents: Contents | null) =>
