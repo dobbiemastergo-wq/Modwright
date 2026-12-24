@@ -10,11 +10,12 @@ import type { Update } from "../updateApi";
 import { useAddContent } from "../useAddContent";
 import * as api from "./api";
 import { Dependencies } from "./Dependencies";
-import { linksOf, modrinthProject } from "./links";
 import "./modPage.css";
+import { PageFacts, PageNumbers } from "./PageFacts";
+import { Pictures } from "./Pictures";
+import { type Destination, followLink } from "./pages";
 import { RichText } from "./RichText";
-import { pictureAddress, webLink } from "./pictures";
-import { day, Versions } from "./Versions";
+import { Versions } from "./Versions";
 
 /** What is known about a project before its page has loaded. */
 export interface Viewing {
@@ -24,10 +25,11 @@ export interface Viewing {
   icon_url: string | null;
   /** The tab that was open, when going back to it. */
   tab?: Tab;
+  /** Add it to the pack right away. */
+  add?: boolean;
 }
 
-const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-type Tab = "about" | "pictures" | "dependencies" | "versions";
+export type Tab = "about" | "pictures" | "dependencies" | "versions";
 
 /** Everything Modrinth has about one mod, resource pack or shader, for one pack. */
 export function ModPage(props: {
@@ -39,8 +41,8 @@ export function ModPage(props: {
   /** Where the button to go back leads. */
   back: string;
   onBack: () => void;
-  /** Opens the page of another project, and remembers the tab of this one. */
-  onOpen: (page: Viewing, tab: Tab) => void;
+  /** Opens the page of another project or a maker, and remembers the tab of this one. */
+  onGo: (to: Destination, tab: Tab) => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -58,6 +60,8 @@ export function ModPage(props: {
   const changeKey = `version ${project}`;
   const changeJob = useJob(changeKey, pack.id);
   const job = addJob ?? changeJob;
+
+  const file = pack.files.find((f) => f.project_id === project);
 
   // Its answer is a question on this page.
   const checking = useRef(0);
@@ -78,8 +82,15 @@ export function ModPage(props: {
     };
   }, [project, kind, minecraft, loader, onError]);
 
+  // Another page asked for it, and the player may also come back here later.
+  const added = useRef(false);
+  useEffect(() => {
+    if (!viewing.add || added.current || file) return;
+    added.current = true;
+    void start({ project_id: project, title: viewing.title, icon_url: viewing.icon_url });
+  }, []);
+
   const title = page?.title ?? viewing.title;
-  const file = pack.files.find((f) => f.project_id === project);
   const working = saving || isAdding || changeJob !== null;
   const pictures = page?.gallery ?? [];
 
@@ -133,20 +144,11 @@ export function ModPage(props: {
     }
   }
 
-  /** Links to other mods stay in Packyard, and the rest opens in the browser. */
-  async function openLink(link: string) {
-    try {
-      const name = modrinthProject(link);
-      const found = name && (await api.findProject(name).catch(() => null));
-      if (found && found.id !== project) visit(found);
-      else await api.openLink(link);
-    } catch (error) {
-      onError(error);
-    }
-  }
+  const go = (to: Destination) => props.onGo(to, tab);
+  const openLink = (link: string) => void followLink(link, project, go).catch(onError);
   function visit({ id, kind, title, icon_url }: api.Related) {
-    if (kind) props.onOpen({ project: id, kind, title, icon_url }, tab);
-    else void openLink(`https://modrinth.com/project/${id}`);
+    if (kind) go({ project: id, kind, title, icon_url });
+    else openLink(`https://modrinth.com/project/${id}`);
   }
 
   const tabs: [Tab, string][] = [
@@ -167,11 +169,7 @@ export function ModPage(props: {
         <div className="mod-about">
           <h1>{title}</h1>
           <p>{page?.description}</p>
-          <p className="facts">
-            {page?.members[0] && `By ${page.members[0].name} · `}
-            {page &&
-              `${count.format(page.downloads)} downloads · ${count.format(page.followers)} followers · Updated ${day(page.updated)}`}
-          </p>
+          <PageNumbers page={page} onGo={go} />
         </div>
         <div className="buttons">
           <Heart
@@ -245,8 +243,7 @@ export function ModPage(props: {
 
       {tab === "versions" ? (
         <Versions
-          pack={pack}
-          kind={kind}
+          target={`Minecraft ${pack.minecraft}${kind === "mod" ? ` and ${loaderNames[pack.loader]}` : ""}`}
           versions={versions}
           current={file?.version_id ?? null}
           busy={working}
@@ -266,7 +263,7 @@ export function ModPage(props: {
           </section>
           <aside>
             {page && (
-              <Facts page={page} kind={kind} pack={pack} versions={versions} onLink={openLink} />
+              <Facts page={page} kind={kind} pack={pack} versions={versions} onGo={go} onLink={openLink} />
             )}
           </aside>
         </div>
@@ -294,12 +291,11 @@ function Facts(props: {
   kind: Kind;
   pack: Pack;
   versions: api.VersionChoice[] | null;
+  onGo: (to: Destination) => void;
   onLink: (link: string) => void;
 }) {
-  const { page, kind, pack, versions, onLink } = props;
-  const licenseLink = webLink(page.license?.url);
+  const { page, kind, pack, versions, onGo, onLink } = props;
   const target = `Minecraft ${pack.minecraft}${kind === "mod" ? ` on ${loaderNames[pack.loader]}` : ""}`;
-  const license = page.license?.name || page.license?.id.replace(/^LicenseRef-/, "");
   return (
     <>
       <h2>Your pack</h2>
@@ -309,56 +305,7 @@ function Facts(props: {
           text={`${versions.length ? "Works with" : "No version for"} ${target}`}
         />
       )}
-      <h2>Links</h2>
-      <div className="links">
-        {linksOf(page.id, page).map(({ name, link }) => (
-          <button key={link} className="quiet" title={link} onClick={() => onLink(link)}>
-            {name}
-          </button>
-        ))}
-      </div>
-      {page.categories.length > 0 && (
-        <>
-          <h2>Tags</h2>
-          <div className="tags">
-            {page.categories.map((tag) => (
-              <span key={tag}>{tag.replaceAll("-", " ")}</span>
-            ))}
-          </div>
-        </>
-      )}
-      {page.members.length > 0 && (
-        <>
-          <h2>Made by</h2>
-          <ul className="members">
-            {page.members.slice(0, 8).map((m) => (
-              <li key={m.name}>
-                <button
-                  title={`${m.name} on Modrinth`}
-                  onClick={() => onLink(`https://modrinth.com/user/${encodeURIComponent(m.name)}`)}
-                >
-                  <Icon url={pictureAddress(m.avatar_url)} title={m.name} />
-                  <span>
-                    <strong>{m.name}</strong>
-                    <small>{m.role}</small>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <h2>Details</h2>
-      <p>Published {day(page.published)}</p>
-      <p>Updated {day(page.updated)}</p>
-      {license &&
-        (licenseLink ? (
-          <button className="quiet licence" title={licenseLink} onClick={() => onLink(licenseLink)}>
-            Licence: {license}
-          </button>
-        ) : (
-          <p>Licence: {license}</p>
-        ))}
+      <PageFacts page={page} onGo={onGo} onLink={onLink} />
     </>
   );
 }
@@ -394,38 +341,5 @@ function VersionQuestion(props: {
         )}
       </div>
     </Dialog>
-  );
-}
-
-function Pictures({ pictures }: { pictures: api.Picture[] }) {
-  const [open, setOpen] = useState<api.Picture | null>(null);
-  return (
-    <>
-      <div className="gallery">
-        {pictures.map((picture, i) => (
-          <button key={picture.url} onClick={() => setOpen(picture)}>
-            <img
-              src={pictureAddress(picture.url) ?? undefined}
-              alt={picture.title ?? `Picture ${i + 1}`}
-              loading="lazy"
-            />
-            {picture.title && <span>{picture.title}</span>}
-          </button>
-        ))}
-      </div>
-      {open && (
-        <Dialog title={open.title ?? "Picture"} closeBeside onClose={() => setOpen(null)}>
-          <img
-            className="large-picture"
-            src={pictureAddress(open.raw_url ?? open.url) ?? undefined}
-            alt=""
-          />
-          {open.description && <p>{open.description}</p>}
-          <div className="buttons">
-            <button onClick={() => setOpen(null)}>Close</button>
-          </div>
-        </Dialog>
-      )}
-    </>
   );
 }

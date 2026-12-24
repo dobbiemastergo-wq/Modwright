@@ -55,6 +55,10 @@ export const savePackSettings = (id: string, own: PackSettings) =>
   invoke<void>("save_pack_settings", { id, own });
 export const renamePack = (id: string, name: string) => invoke<Pack>("rename_pack", { id, name });
 export const packPicture = (id: string) => invoke<string | null>("pack_picture", { id });
+/** The picture of the modpack on Modrinth that a pack was made from, the first time this is
+ * asked. Both are image files as base64. */
+export const ownPicture = (id: string) =>
+  invoke<{ icon: string; behind: string | null } | null>("own_picture", { id });
 export const setPackPicture = (id: string, picture: string, icon: string) =>
   invoke<void>("set_pack_picture", { id, picture, icon });
 /** Goes back to the automatic landscape. */

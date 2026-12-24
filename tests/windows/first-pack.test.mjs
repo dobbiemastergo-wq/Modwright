@@ -1463,6 +1463,47 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(saved.some((pack) => pack.origin?.source.kind === "modrinth"));
   });
 
+  await t.test("give a modpack its own picture", async () => {
+    const saved = () =>
+      packIds().find((pack) => {
+        const { origin } = JSON.parse(readFileSync(join(packs, pack, "pack.json"), "utf8"));
+        return origin?.source.kind === "modrinth";
+      });
+    await until("its picture", () => existsSync(join(packs, saved(), "picture.jpg")));
+    assert.ok(existsSync(join(packs, saved(), "icon.png")));
+    await button("Packs").click();
+    await page.locator(".cover.picture").first().waitFor();
+    await page.screenshot({ path: join(screenshots, "modpack-picture.png") });
+  });
+
+  await t.test("open what was chosen on modrinth.com, and see who made it", async () => {
+    // The way a browser opens it.
+    const follow = (link) => execFileSync("powershell", ["-NoProfile", "-Command", `Start-Process '${link}'`]);
+    const count = packIds().length;
+    follow("modrinth://modpack/fabulously-optimized");
+    await page.locator(".mod-about h1", { hasText: "Fabulously Optimized" }).waitFor();
+    await button("What's in it").click();
+    await page.locator(".contained button", { hasText: "Sodium" }).first().waitFor();
+    await page.screenshot({ path: join(screenshots, "modpack-page.png") });
+    assert.equal(packIds().length, count, "nothing is installed yet");
+
+    follow("modrinth://mod/sodium");
+    await page.locator(".mod-about h1", { hasText: "Sodium" }).waitFor();
+    await page.locator(".facts .maker-link").click();
+    await button("About Lithium").waitFor();
+    await page.screenshot({ path: join(screenshots, "maker-page.png") });
+    await page.locator(".mod-page .back").click();
+    await button("Add to a pack").click();
+    await page.getByRole("dialog").getByText("From a friend").first().waitFor();
+    await page.screenshot({ path: join(screenshots, "which-pack.png") });
+    await button("Cancel").click();
+
+    await button("Settings").click();
+    await button("General").click();
+    await page.getByText("Packyard opens, and shows", { exact: false }).waitFor();
+    await button("Packs").click();
+  });
+
   await t.test("update a whole modpack, and match it with a friend's", async () => {
     const query = new URLSearchParams({ game_versions: '["1.21.1"]' });
     const answer = await fetch(
@@ -1680,6 +1721,9 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(!existsSync(worldShortcut), "the shortcut to a world is gone");
     assert.throws(() =>
       execFileSync("reg", ["query", "HKCU\\Software\\Classes\\Packyard.mrpack"], { stdio: "ignore" }),
+    );
+    assert.throws(() =>
+      execFileSync("reg", ["query", "HKCU\\Software\\Classes\\modrinth"], { stdio: "ignore" }),
     );
     assert.ok(existsSync(join(packs, id, "pack.json")));
     assert.equal(readdirSync(skins).length, 2);

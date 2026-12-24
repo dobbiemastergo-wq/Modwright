@@ -1,6 +1,4 @@
 import { useState } from "react";
-import { loaderNames, type Pack } from "../api";
-import type { Kind } from "../contentApi";
 import { Glyph } from "../icons";
 import type { VersionChoice } from "./api";
 import { RichText } from "./RichText";
@@ -12,26 +10,28 @@ export const day = (date: string) =>
   new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 export function Versions(props: {
-  pack: Pack;
-  kind: Kind;
+  /** What all of them are for, or else what they are versions of. */
+  target?: string;
+  of?: string;
   versions: VersionChoice[] | null;
   /** The version in the pack. */
   current: string | null;
   busy: boolean;
   /** The version that is being installed. */
   installing: string | null;
+  /** What else to say about one. */
+  about?: (version: VersionChoice) => string;
   onChoose: (version: VersionChoice) => void;
   source: string | null | undefined;
   onLink: (link: string) => void;
 }) {
-  const { pack, kind, versions, current } = props;
+  const { target, versions, current } = props;
   const [shown, setShown] = useState(PAGE);
-  const target = `Minecraft ${pack.minecraft}${kind === "mod" ? ` and ${loaderNames[pack.loader]}` : ""}`;
   if (!versions) return <p className="none">Loading versions…</p>;
-  if (!versions.length) return <p className="none">There is no version for {target}.</p>;
+  if (!versions.length) return <p className="none">There is no version {target ? `for ${target}` : "to install yet"}.</p>;
   return (
     <>
-      <p className="versions-for">Versions for {target}, newest first.</p>
+      <p className="versions-for">{props.of ? `Versions of ${props.of}` : `Versions for ${target}`}, newest first.</p>
       <ul className="versions">
         {versions.slice(0, shown).map((version) => (
           <li key={version.id}>
@@ -44,6 +44,7 @@ export function Versions(props: {
                   </span>
                   {" · "}
                   {day(version.date_published)}
+                  {props.about && ` · ${props.about(version)}`}
                 </span>
               </div>
               {version.id === current ? (

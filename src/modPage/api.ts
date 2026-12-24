@@ -17,8 +17,10 @@ export interface ProjectPage {
   updated: string;
   categories: string[];
   license: { id: string; name: string; url: string | null } | null;
+  /** The group that it belongs to. */
+  organization: { id: string; name: string; icon_url: string | null } | null;
   /** The owner first. */
-  members: { name: string; role: string; avatar_url: string | null }[];
+  members: { id: string; name: string; role: string; avatar_url: string | null }[];
   gallery: Picture[];
   source_url: string | null;
   issues_url: string | null;
@@ -42,6 +44,54 @@ export interface VersionChoice {
   date_published: string;
   /** Like the body of the page. */
   changelog: string | null;
+}
+
+/** What Packyard has a page for. */
+export type PageKind = Kind | "modpack";
+
+export interface Found {
+  project: string;
+  kind: PageKind;
+  title: string;
+  icon_url: string | null;
+  /** The id of the version that a link was about. */
+  version: string | null;
+}
+
+export interface ModpackVersion extends VersionChoice {
+  game_versions: string[];
+  /** Modrinth's names for them. */
+  loaders: string[];
+}
+
+export interface ModpackContents {
+  /** By title. Without a kind, it has no page here. */
+  items: { project: string; title: string; icon_url: string | null; kind: PageKind | null }[];
+  /** Names of files that aren't on Modrinth. */
+  elsewhere: string[];
+}
+
+/** Someone who makes things, or a group of people. */
+export interface MakerRef {
+  kind: "user" | "organization";
+  id: string;
+  name: string;
+  icon_url: string | null;
+}
+
+export interface Maker extends MakerRef {
+  about: string;
+  /** The most downloaded first. */
+  projects: {
+    project_id: string;
+    kind: PageKind;
+    title: string;
+    description: string;
+    icon_url: string | null;
+    downloads: number;
+  }[];
+  /** How many projects only Modrinth's website can show, such as plugins. */
+  others: number;
 }
 
 /** A project on the map of another one. */
@@ -88,6 +138,15 @@ export const pinFile = (id: string, path: string, pinned: boolean) =>
 /** What a project needs in a pack, and what those need in turn. */
 export const dependencyMap = (id: string, project: string, kind: Kind) =>
   invoke<DependencyMap>("dependency_map", { id, project, kind });
-/** The project with this name in web addresses, if it can be in a pack. */
-export const findProject = (name: string) => invoke<Related | null>("find_project", { name });
+/** The project with this name in web addresses, if Packyard has a page for it. */
+export const findPage = (name: string) => invoke<Found | null>("find_page", { name });
+/** Newest first. */
+export const modpackVersions = (project: string) =>
+  invoke<ModpackVersion[]>("modpack_versions", { project });
+/** What is in one version of a modpack. */
+export const modpackContents = (version: string) =>
+  invoke<ModpackContents>("modpack_contents", { version });
+/** By name or id. */
+export const findMaker = (kind: MakerRef["kind"], name: string) =>
+  invoke<Maker>("maker", { kind, name });
 export const openLink = (url: string) => invoke<void>("open_link", { url });

@@ -20,8 +20,10 @@ export const searchModpacks = (
 export const installModpack = (
   project: string,
   minecraft: string | null,
+  /** The id of the one to install. Without it, that is the newest release. */
+  version: string | null,
   onStep: (step: Step) => void,
-) => invoke<Pack>("install_modpack", { project, minecraft, progress: reporting(onStep) });
+) => invoke<Pack>("install_modpack", { project, minecraft, version, progress: reporting(onStep) });
 export const modrinthAppPacks = () => invoke<AppPack[]>("modrinth_app_packs");
 export const bringOver = (folder: string, onStep: (step: Step) => void) =>
   invoke<Pack>("bring_over", { folder, progress: reporting(onStep) });
