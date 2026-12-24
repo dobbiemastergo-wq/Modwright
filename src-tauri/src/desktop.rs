@@ -1,5 +1,5 @@
 //! What Packyard adds to Windows itself: shortcuts to packs and worlds, and opening
-//! pack files. The uninstaller takes it all away again.
+//! pack files and links from Modrinth. The uninstaller takes it all away again.
 
 use modwright_core::{Desktop, Error, Result, Shortcut};
 use tauri::AppHandle;
@@ -11,15 +11,19 @@ use crate::App;
 pub fn clean_up() {
     let _ = Desktop::find().and_then(|desktop| desktop.remove_all());
     #[cfg(windows)]
-    let _ = modwright_core::FileType::default().clean_up();
+    {
+        let _ = modwright_core::FileType::default().clean_up();
+        let _ = modwright_core::LinkType::default().clean_up();
+    }
 }
 
 /// Not while developing, because that program is gone after the next build.
-pub fn offer_to_open_packs() {
+pub fn offer_to_open() {
     #[cfg(all(windows, not(debug_assertions)))]
     if let Ok(program) = std::env::current_exe() {
-        // Packs can always be imported in the app itself.
+        // Packs can always be imported and found in the app itself.
         let _ = modwright_core::FileType::default().offer(&program);
+        let _ = modwright_core::LinkType::default().offer(&program);
     }
 }
 
@@ -69,10 +73,36 @@ pub fn open_pack_files(handle: AppHandle) -> Result<bool> {
     #[cfg(not(windows))]
     let done = false;
     if !done {
-        handle
-            .opener()
-            .open_url("ms-settings:defaultapps", None::<&str>)
-            .map_err(|e| Error::msg(format!("Couldn't open the Windows settings: {e}")))?;
+        open_default_apps(&handle)?;
     }
     Ok(done)
+}
+
+/// Whether the install buttons on Modrinth's website open Packyard.
+#[tauri::command(async)]
+pub fn opens_links() -> bool {
+    #[cfg(windows)]
+    return modwright_core::LinkType::default().is_ours();
+    #[cfg(not(windows))]
+    false
+}
+
+/// False if the player has to choose it in the Windows settings, which then open.
+#[tauri::command(async)]
+pub fn open_links(handle: AppHandle) -> Result<bool> {
+    #[cfg(windows)]
+    let done = modwright_core::LinkType::default().take(&std::env::current_exe()?)?;
+    #[cfg(not(windows))]
+    let done = false;
+    if !done {
+        open_default_apps(&handle)?;
+    }
+    Ok(done)
+}
+
+fn open_default_apps(handle: &AppHandle) -> Result<()> {
+    handle
+        .opener()
+        .open_url("ms-settings:defaultapps", None::<&str>)
+        .map_err(|e| Error::msg(format!("Couldn't open the Windows settings: {e}")))
 }

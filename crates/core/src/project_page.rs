@@ -22,6 +22,11 @@ pub struct ProjectPage {
     pub categories: Vec<String>,
     #[serde(default)]
     pub license: Option<PageLicense>,
+    /// The id of the group that it belongs to.
+    #[serde(default, rename(deserialize = "organization"), skip_serializing)]
+    organization_id: Option<String>,
+    #[serde(default, skip_deserializing)]
+    pub organization: Option<Organization>,
     /// The people who make it, the owner first.
     #[serde(default)]
     pub members: Vec<Member>,
@@ -58,9 +63,18 @@ pub struct PageLicense {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Member {
+    pub id: String,
     pub name: String,
     pub role: String,
     pub avatar_url: Option<String>,
+}
+
+/// A group of people who make things together.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Organization {
+    pub id: String,
+    pub name: String,
+    pub icon_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -105,6 +119,10 @@ impl Api {
         let mut page = page?;
         // The page is still useful without them.
         page.members = members.unwrap_or_default();
+        if let Some(id) = &page.organization_id {
+            let url = format!("{}/organization/{id}", self.endpoints.modrinth_v3);
+            page.organization = self.get(url, &[]).await.ok();
+        }
         page.gallery.sort_by_key(|p| p.ordering);
         Ok(page)
     }
@@ -121,6 +139,7 @@ impl Api {
         }
         #[derive(Deserialize)]
         struct User {
+            id: String,
             username: String,
             avatar_url: Option<String>,
         }
@@ -128,6 +147,7 @@ impl Api {
         let mut all: Vec<Entry> = self.get(url, &[]).await?;
         all.sort_by_key(|m| (!m.is_owner, m.ordering));
         let member = |m: Entry| Member {
+            id: m.user.id,
             name: m.user.username,
             role: m.role,
             avatar_url: m.user.avatar_url,

@@ -16,7 +16,9 @@ use super::{
     Applied, Snapshot, Store,
     backups::{Change, Swap, WORLDS, clean_up, create, discard_snapshot, folders_in, link},
     bring_over::{LEFT_BEHIND, copy_game},
-    download_all, origin, read_pack,
+    download_all, origin,
+    own_picture::LOOKED,
+    read_pack,
     settings::{COVER, ICON, PICTURE, SETTINGS},
     updates::{CACHE, cached, installed, is_release},
     write_pack,
@@ -37,7 +39,7 @@ const PLAN: &str = "plan.json";
 const MODS: &str = "mods";
 /// What a copy takes along from beside the game folder: how the pack looks and
 /// how it is started.
-pub(super) const BESIDE: [&str; 4] = [SETTINGS, PICTURE, ICON, COVER];
+pub(super) const BESIDE: [&str; 5] = [SETTINGS, PICTURE, ICON, COVER, LOOKED];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

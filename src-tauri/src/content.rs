@@ -1,7 +1,7 @@
 //! Finding, adding, switching and choosing the files in a pack.
 
 use modwright_core::{
-    AddOutcome, Applied, DependencyMap, Error, Filter, Kind, Loader, Pack, ProjectPage, Related,
+    AddOutcome, Applied, DependencyMap, Error, Filter, Found, Kind, Loader, Pack, ProjectPage,
     Result, SearchPage, ShaderMod, Store, Switched, Update, VersionChoice, Wanted,
 };
 use tauri::{AppHandle, Url, ipc::Channel};
@@ -118,8 +118,8 @@ pub async fn dependency_map(
 
 /// The project behind a link to Modrinth's website.
 #[tauri::command]
-pub async fn find_project(app: App<'_>, name: String) -> Result<Option<Related>> {
-    app.api.find_project(&name).await
+pub async fn find_page(app: App<'_>, name: String) -> Result<Option<Found>> {
+    app.api.find_page(&name).await
 }
 
 #[tauri::command]
