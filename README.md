@@ -26,6 +26,14 @@ Packyard has no sign-in of its own and never asks for your Minecraft account. Yo
 
 Packyard is new. It backs up your packs and worlds before it updates them, but keep your own copy of a world you would hate to lose.
 
+## Look before you install
+
+<img src="docs/img/modpack.webp" width="820" alt="The page of the modpack Fabulously Optimized: a choice of versions, a button to install it, and every mod that is in it.">
+
+Every modpack has a page with its description, its pictures, every version with what changed, and all the mods in it. A pack you install keeps the picture that the modpack has on Modrinth.
+
+Click the name of who made a mod or a modpack to see everything else they made. And when you press install on modrinth.com, Packyard can open and show it. If another app opens those links now, you can change that in the settings under **General**.
+
 ## Packs from mods you like
 
 <img src="docs/img/collection.webp" width="820" alt="A pack made from the collection Cosy building: 9 of its 11 mods work with Fabric 1.21.1, and each has a checkbox.">

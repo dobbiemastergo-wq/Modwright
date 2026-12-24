@@ -1,7 +1,7 @@
 import { explainCrashes, explainsCrashes } from "../crash/api";
 import { About } from "./About";
 import { Check, Setting } from "./controls";
-import { PackFilesSetting } from "./desktop";
+import { LinksSetting, PackFilesSetting } from "./desktop";
 import { PacksFolderSetting } from "./PacksFolderSetting";
 import { useSaved } from "./useSaved";
 
@@ -22,6 +22,7 @@ export function GeneralSettings(props: {
         )}
       </Setting>
       <PackFilesSetting onError={props.onError} />
+      <LinksSetting onError={props.onError} />
       <PacksFolderSetting onMoved={props.onMoved} onError={props.onError} />
       <Setting title="Storage" text="See what takes up space, and delete old backups.">
         <div className="buttons">

@@ -29,6 +29,8 @@ mod java;
 mod join;
 mod kind;
 mod level;
+#[cfg(windows)]
+mod link_type;
 mod loaders;
 mod minecraft;
 mod model;
@@ -39,6 +41,7 @@ mod nbt;
 mod other_apps;
 mod other_packs;
 mod packs_folder;
+mod pages;
 mod paths;
 mod players;
 mod privacy;
@@ -74,13 +77,21 @@ pub use home::data_folder;
 pub use java::Java;
 pub use join::{Address, Destination};
 pub use kind::Kind;
+#[cfg(windows)]
+pub use link_type::LinkType;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::ModrinthApp;
 pub use mrpack::{Preview, preview};
 pub use other_apps::{App, AppPack, OtherApps};
 pub use packs_folder::{NewPlace, PacksFolder};
+pub use pages::{
+    Contained, Found, InstallLink, LINKS, Made, Maker, MakerKind, ModpackContents, ModpackVersion,
+    PageKind,
+};
 pub use players::{Players, WornSkin};
-pub use project_page::{Donation, Member, PageLicense, Picture, ProjectPage, VersionChoice};
+pub use project_page::{
+    Donation, Member, Organization, PageLicense, Picture, ProjectPage, VersionChoice,
+};
 pub use resolve::Wanted;
 pub use search::{Filter, Sort};
 pub use server_pack::ServerPack;
@@ -94,12 +105,13 @@ pub use store::{
     ConfigUndo, Cover, Crash, CrashMod, DataPack, Faster, Fate, FriendsMod, HeldBack, Imported,
     Land, LandChoice, LastRun, LeftOut, Listed, LogFile, LogKind, LogText, Map, Missing,
     MoveReport, MovedMod, NewPack, NewPackSettings, NewerVersion, NewerVersions, Origin,
-    PackChange, PackInfo, PackList, PackScreenshot, PackSettingsPage, PackVersion, PlayTime,
-    PlayedWorld, Problem, RecentServer, RecentWorld, Removal, Repaired, Risk, RuleChange, RunState,
-    Screenshot, Search, SearchStep, SearchedMod, Server, SettingsCopy, ShaderMod, ShareCode,
-    SharedPack, Snapshot, Sorted, Source, StartFrom, Started, Store, StoredBackup, StoredPack,
-    Suggestion, Suspect, Switched, Trial, Unchecked, Update, UpdateReport, Waiting, WholeApplied,
-    WholeChoices, WholeReport, WorldBackup, WorldChanges, WorldDetails, WorldInfo, WorldRule,
+    OwnPicture, PackChange, PackInfo, PackList, PackScreenshot, PackSettingsPage, PackVersion,
+    PlayTime, PlayedWorld, Problem, RecentServer, RecentWorld, Removal, Repaired, Risk, RuleChange,
+    RunState, Screenshot, Search, SearchStep, SearchedMod, Server, SettingsCopy, ShaderMod,
+    ShareCode, SharedPack, Snapshot, Sorted, Source, StartFrom, Started, Store, StoredBackup,
+    StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked, Update, UpdateReport, Waiting,
+    WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldChanges, WorldDetails, WorldInfo,
+    WorldRule,
 };
 
 /// Called with (files finished, files in total) while downloads run.

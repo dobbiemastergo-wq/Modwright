@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ProjectPage } from "./api";
-import { anchorOf, linkAddress, linksOf, modrinthProject } from "./links";
+import { anchorOf, linkAddress, linksOf, modrinthMaker, modrinthProject } from "./links";
 
 it("follows links to files next to the text to the source code", () => {
   const source = "https://github.com/someone/fast-mod/";
@@ -20,15 +20,24 @@ it("follows links to files next to the text to the source code", () => {
 it("knows which links are pages of mods", () => {
   expect(modrinthProject("https://modrinth.com/mod/sodium")).toBe("sodium");
   expect(modrinthProject("https://www.modrinth.com/shader/bsl-shaders/")).toBe("bsl-shaders");
+  expect(modrinthProject("https://modrinth.com/modpack/some-pack")).toBe("some-pack");
   for (const other of [
     "https://modrinth.com/mod/sodium/versions",
-    "https://modrinth.com/modpack/fabulously-optimized",
     "https://modrinth.com/user/jellysquid3",
     "https://modrinth.com.evil.example/mod/sodium",
     "http://example.com/mod/sodium",
   ]) {
     expect(modrinthProject(other)).toBeNull();
   }
+});
+
+it("knows which links are pages of makers", () => {
+  const maker = (link: string) => modrinthMaker(link)?.id;
+  expect(maker("https://modrinth.com/user/jellysquid3")).toBe("jellysquid3");
+  expect(modrinthMaker("https://modrinth.com/organization/caffeinemc/")?.kind).toBe("organization");
+  expect(maker("https://modrinth.com/user/jellysquid3/mods")).toBeUndefined();
+  expect(maker("https://modrinth.com/mod/sodium")).toBeUndefined();
+  expect(maker("https://example.com/user/jellysquid3")).toBeUndefined();
 });
 
 it("names headings like GitHub does", () => {

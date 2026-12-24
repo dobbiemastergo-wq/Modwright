@@ -23,7 +23,7 @@ pub(super) const PICTURE: &str = "picture.jpg";
 pub(super) const ICON: &str = "icon.png";
 /// The landscape the player chose instead of a picture.
 pub(super) const COVER: &str = "cover.json";
-const MAX_PICTURE_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const MAX_PICTURE_BYTES: usize = 8 * 1024 * 1024;
 const JPEG: &[u8] = b"\xff\xd8\xff";
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 const MAX_NAME: usize = 80;

@@ -180,24 +180,26 @@ impl FileType {
     }
 }
 
-fn create(key: &Key, path: &str) -> Result<Key> {
+pub(crate) fn create(key: &Key, path: &str) -> Result<Key> {
     key.create(path).map_err(failed)
 }
 
-fn text(key: &Key, name: &str) -> Option<String> {
+pub(crate) fn text(key: &Key, name: &str) -> Option<String> {
     key.get_string(name).ok().filter(|text| !text.is_empty())
 }
 
-fn set(key: &Key, name: &str, value: &str) -> Result<()> {
+pub(crate) fn set(key: &Key, name: &str, value: &str) -> Result<()> {
     key.set_string(name, value).map_err(failed)
 }
 
-fn failed(e: impl std::fmt::Display) -> Error {
-    Error::msg(format!("Windows didn't let Packyard open pack files: {e}"))
+pub(crate) fn failed(e: impl std::fmt::Display) -> Error {
+    Error::msg(format!(
+        "Windows didn't let Packyard change what it opens: {e}"
+    ))
 }
 
 /// So that Explorer shows the right icon without signing in again.
-fn tell_windows() {
+pub(crate) fn tell_windows() {
     use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
     // SAFETY: this kind of message has nothing else with it.
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };

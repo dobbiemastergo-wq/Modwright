@@ -1,5 +1,6 @@
 use modwright_core::{
-    App as OtherApp, AppPack, Error, Filter, OtherApps, Pack, Result, SearchPage,
+    App as OtherApp, AppPack, Error, Filter, Maker, MakerKind, ModpackContents, ModpackVersion,
+    OtherApps, Pack, Result, SearchPage,
 };
 use tauri::{AppHandle, Manager, ipc::Channel};
 
@@ -23,14 +24,44 @@ pub async fn install_modpack(
     app: App<'_>,
     project: String,
     minecraft: Option<String>,
+    // The id of the one to install. Without it, that is the newest release.
+    version: Option<String>,
     progress: Channel<Step>,
 ) -> Result<Pack> {
     let store = app.store.lock().await.clone();
     let report = reporter(progress.clone());
-    let work = store.install_modpack(&app.api, &project, minecraft.as_deref(), &report);
+    let work = async {
+        match &version {
+            Some(version) => {
+                store
+                    .install_modpack_version(&app.api, version, &report)
+                    .await
+            }
+            None => {
+                store
+                    .install_modpack(&app.api, &project, minecraft.as_deref(), &report)
+                    .await
+            }
+        }
+    };
     let pack = app.downloads.run(&progress, work).await?;
     game_settings::start(&*app.store.lock().await, &pack);
     Ok(pack)
+}
+
+#[tauri::command]
+pub async fn modpack_versions(app: App<'_>, project: String) -> Result<Vec<ModpackVersion>> {
+    app.api.modpack_versions(&project).await
+}
+
+#[tauri::command]
+pub async fn modpack_contents(app: App<'_>, version: String) -> Result<ModpackContents> {
+    app.api.modpack_contents(&version).await
+}
+
+#[tauri::command]
+pub async fn maker(app: App<'_>, kind: MakerKind, name: String) -> Result<Maker> {
+    app.api.maker(kind, &name).await
 }
 
 /// The packs that other launchers have on this PC.

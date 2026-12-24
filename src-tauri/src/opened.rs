@@ -1,12 +1,14 @@
-//! What the player opened Packyard with: a shortcut to a pack or a world, or
-//! a pack file.
+//! What the player opened Packyard with: a shortcut to a pack or a world, a pack
+//! file, or a link from Modrinth's website.
 
 use std::{
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
 };
 
-use modwright_core::{Error, Imported, PLAY, PLAY_WORLD, Preview, Result, preview};
+use modwright_core::{
+    Error, Found, Imported, InstallLink, PLAY, PLAY_WORLD, Preview, Result, preview,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, ipc::Channel};
 
@@ -22,6 +24,9 @@ pub enum Request {
     },
     File {
         path: PathBuf,
+    },
+    Link {
+        link: InstallLink,
     },
 }
 
@@ -82,6 +87,9 @@ fn read(argument: &str, folder: &Path) -> Option<Request> {
             world: Some(world.to_owned()),
         });
     }
+    if let Some(link) = InstallLink::read(argument) {
+        return Some(Request::Link { link });
+    }
     let path = folder.join(argument);
     let ending = path.extension()?;
     ["mrpack", "packyard"]
@@ -97,6 +105,12 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 #[tauri::command]
 pub fn take_opened(opened: State<'_, Opened>) -> Vec<Request> {
     std::mem::take(&mut lock(&opened.waiting))
+}
+
+/// Nothing if Packyard can't show what the link is about.
+#[tauri::command]
+pub async fn follow_install_link(app: App<'_>, link: InstallLink) -> Result<Option<Found>> {
+    app.api.follow_install_link(&link).await
 }
 
 #[tauri::command(async)]
@@ -149,6 +163,12 @@ mod tests {
             })
         );
         assert!(read("My pack.packyard", folder).is_some());
+        assert_eq!(
+            read("modrinth://modpack/some-pack", folder),
+            Some(Request::Link {
+                link: InstallLink::Project("some-pack".into())
+            })
+        );
         for other in ["", "--flag", "notes.txt", "mrpack"] {
             assert_eq!(read(other, folder), None, "{other}");
         }
