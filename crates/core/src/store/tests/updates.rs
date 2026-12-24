@@ -826,7 +826,7 @@ async fn checks_quilt_mods() {
         (
             json!([{ "id": "fabric-api", "versions": { "all": [">=0.99", "<0.100"] } }]),
             json!([]),
-            Some("B needs A >=0.99 <0.100. This pack would have 0.100.0."),
+            Some("B needs A 0.99 or newer and older than 0.100. This pack would have 0.100.0."),
         ),
         (json!(["lost"]), json!([]), Some(missing)),
         (json!([["lost", "a"]]), json!([]), None),
