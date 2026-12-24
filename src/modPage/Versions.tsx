@@ -21,7 +21,8 @@ export function Versions(props: {
   /** The version that is being installed. */
   installing: string | null;
   onChoose: (version: VersionChoice) => void;
-  onError: (error: unknown) => void;
+  source: string | null | undefined;
+  onLink: (link: string) => void;
 }) {
   const { pack, kind, versions, current } = props;
   const [shown, setShown] = useState(PAGE);
@@ -60,7 +61,7 @@ export function Versions(props: {
                 </button>
               )}
             </div>
-            {version.changelog && <Changelog text={version.changelog} onError={props.onError} />}
+            {version.changelog && <Changelog {...props} text={version.changelog} />}
           </li>
         ))}
       </ul>
@@ -73,12 +74,16 @@ export function Versions(props: {
   );
 }
 
-function Changelog({ text, onError }: { text: string; onError: (error: unknown) => void }) {
+function Changelog(props: {
+  text: string;
+  source: string | null | undefined;
+  onLink: (link: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>What changed</summary>
-      {open && <RichText text={text} onError={onError} />}
+      {open && <RichText text={props.text} source={props.source} onLink={props.onLink} />}
     </details>
   );
 }

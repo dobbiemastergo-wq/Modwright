@@ -1,8 +1,8 @@
 //! Finding, adding, switching and choosing the files in a pack.
 
 use modwright_core::{
-    AddOutcome, Applied, Error, Filter, Kind, Loader, Pack, ProjectPage, Result, SearchPage,
-    ShaderMod, Store, Switched, Update, VersionChoice, Wanted,
+    AddOutcome, Applied, DependencyMap, Error, Filter, Kind, Loader, Pack, ProjectPage, Related,
+    Result, SearchPage, ShaderMod, Store, Switched, Update, VersionChoice, Wanted,
 };
 use tauri::{AppHandle, Url, ipc::Channel};
 use tauri_plugin_opener::OpenerExt;
@@ -102,6 +102,24 @@ pub async fn switch_files(
 #[tauri::command]
 pub async fn project_page(app: App<'_>, project: String) -> Result<ProjectPage> {
     app.api.project_page(&project).await
+}
+
+/// What a project needs in this pack, and what those need in turn.
+#[tauri::command]
+pub async fn dependency_map(
+    app: App<'_>,
+    id: String,
+    project: String,
+    kind: Kind,
+) -> Result<DependencyMap> {
+    let pack = app.store.lock().await.get(&id)?;
+    app.api.dependency_map(&pack, &project, kind).await
+}
+
+/// The project behind a link to Modrinth's website.
+#[tauri::command]
+pub async fn find_project(app: App<'_>, name: String) -> Result<Option<Related>> {
+    app.api.find_project(&name).await
 }
 
 #[tauri::command]

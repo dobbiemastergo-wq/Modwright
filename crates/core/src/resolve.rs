@@ -8,6 +8,16 @@ use crate::{
 pub struct Plan {
     pub files: Vec<PackFile>,
     pub notes: Vec<String>,
+    pub absent: Vec<Absent>,
+}
+
+/// Something a file is said to need and that can't be found. Authors sometimes
+/// list the needs of their Fabric version for every mod loader, so the file itself
+/// has the last word.
+pub struct Absent {
+    /// The project that is said to need it.
+    pub by: String,
+    pub why: String,
 }
 
 #[derive(Clone)]
@@ -46,7 +56,7 @@ impl Wanted {
 /// including what they need. Fails if the result would contain files that say
 /// they don't work together.
 pub async fn plan_add(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Plan> {
-    let plan = plan_all(api, pack, wanted).await?;
+    let plan = plan(api, pack, wanted).await?;
     if let Some((a, b)) = find_clash(&pack.files, &plan.files) {
         return Err(Error::msg(format!(
             "{a} says it doesn't work with {b}, so nothing was added"
@@ -55,12 +65,23 @@ pub async fn plan_add(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Pla
     Ok(plan)
 }
 
+/// Like `plan_add`, but it doesn't look for clashes, and fails if something that is
+/// needed can't be found.
+pub async fn plan_all(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Plan> {
+    let mut plan = plan(api, pack, wanted).await?;
+    match plan.absent.pop() {
+        Some(absent) => Err(Error::Message(absent.why)),
+        None => Ok(plan),
+    }
+}
+
 /// Picks a file for each wanted project that isn't in the pack yet, and for
 /// everything those need in turn.
-pub async fn plan_all(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Plan> {
+async fn plan(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Plan> {
     let mut queue = VecDeque::from(wanted);
     let mut chosen: Vec<(Version, Kind, bool)> = Vec::new();
     let mut notes = Vec::new();
+    let mut absent = Vec::new();
 
     while let Some(wanted) = queue.pop_front() {
         let have = |id: &str| {
@@ -70,22 +91,29 @@ pub async fn plan_all(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Pla
         if wanted.project.as_deref().is_some_and(have) {
             continue;
         }
-        let kind = match wanted.kind {
-            Some(kind) => kind,
-            None => look_up_kind(api, &wanted).await?,
+        let picked = match pick(api, pack, &wanted).await {
+            Err(error) if error.is_not_found() && wanted.needed_by.is_some() => None,
+            picked => Some(picked?),
         };
-        let mut picked = pick_version(api, pack, &wanted, kind).await?;
-        if picked.is_none() && wanted.needed_by.is_some() {
-            picked = quilt::fallback(api, pack, wanted.project.as_deref()).await?;
-        }
-        let Some(mut version) = picked else {
-            return Err(no_version(api, pack, &wanted, kind).await);
+        let (version, kind) = match (picked, &wanted.needed_by) {
+            (Some((Some(version), kind)), _) => (version, kind),
+            (Some((None, kind)), None) => return Err(no_version(api, pack, &wanted, kind).await),
+            (Some((None, kind)), Some(by)) => {
+                let why = no_version(api, pack, &wanted, kind).await.to_string();
+                absent.push(Absent {
+                    by: by.clone(),
+                    why,
+                });
+                continue;
+            }
+            (None, by) => {
+                absent.push(Absent {
+                    by: by.clone().unwrap_or_default(),
+                    why: "It needs something that is no longer on Modrinth".into(),
+                });
+                continue;
+            }
         };
-        if wanted.needed_by.is_some()
-            && let Some(better) = quilt::replacement(api, pack, &version.project_id).await?
-        {
-            version = better;
-        }
         if have(&version.project_id) {
             continue;
         }
@@ -125,7 +153,11 @@ pub async fn plan_all(api: &Api, pack: &Pack, wanted: Vec<Wanted>) -> Result<Pla
             dependencies: version.dependencies.clone(),
         });
     }
-    Ok(Plan { files, notes })
+    Ok(Plan {
+        files,
+        notes,
+        absent,
+    })
 }
 
 pub fn installed(pack: &Pack, project: &str) -> bool {
@@ -137,6 +169,26 @@ pub fn installed(pack: &Pack, project: &str) -> bool {
 
 pub fn required(deps: &[Dependency]) -> impl Iterator<Item = &Dependency> {
     deps.iter().filter(|d| d.kind == DependencyKind::Required)
+}
+
+/// The version a pack should get, if there is one, and what kind of file it is.
+pub async fn pick(api: &Api, pack: &Pack, wanted: &Wanted) -> Result<(Option<Version>, Kind)> {
+    let kind = match wanted.kind {
+        Some(kind) => kind,
+        None => look_up_kind(api, wanted).await?,
+    };
+    let mut picked = pick_version(api, pack, wanted, kind).await?;
+    if wanted.needed_by.is_some() {
+        if picked.is_none() {
+            picked = quilt::fallback(api, pack, wanted.project.as_deref()).await?;
+        }
+        if let Some(version) = &picked
+            && let Some(better) = quilt::replacement(api, pack, &version.project_id).await?
+        {
+            picked = Some(better);
+        }
+    }
+    Ok((picked, kind))
 }
 
 async fn look_up_kind(api: &Api, wanted: &Wanted) -> Result<Kind> {

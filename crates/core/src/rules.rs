@@ -57,6 +57,13 @@ pub struct Problem {
     pub involved: BTreeSet<String>,
 }
 
+impl Problem {
+    /// Whether something is needed that isn't there at all, in any version.
+    pub fn is_missing(&self) -> bool {
+        self.id.kind == RuleKind::Needs && self.involved.len() == 1
+    }
+}
+
 struct Provider<'a> {
     key: &'a str,
     title: &'a str,

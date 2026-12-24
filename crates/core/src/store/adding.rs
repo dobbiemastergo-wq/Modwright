@@ -5,7 +5,11 @@ use std::{collections::HashMap, fs, path::Path};
 use serde::Serialize;
 
 use super::{
-    Store, download_all, read_pack,
+    Store,
+    backups::{Change, clean_up, create, discard_snapshot},
+    download_all,
+    fitting::{Fit, make_fit},
+    read_pack,
     switching::{Moves, needed_but_off, switched},
     write_pack,
 };
@@ -19,7 +23,7 @@ use crate::{
 
 /// Mods that make shaders work, by their id on Modrinth and in the game. Iris
 /// comes first because it is the original. Oculus is its version for Forge.
-const SHADER_MODS: [(&str, &str); 2] = [("YL57xq9U", "iris"), ("GchcoXML", "oculus")];
+pub(crate) const SHADER_MODS: [(&str, &str); 2] = [("YL57xq9U", "iris"), ("GchcoXML", "oculus")];
 
 #[derive(Debug, Serialize)]
 pub struct AddOutcome {
@@ -37,6 +41,8 @@ pub struct Adding {
     files: Vec<PackFile>,
     /// Places in the pack of files that have to be switched on.
     switch_on: Vec<usize>,
+    /// What has to change in the pack so that everything works together.
+    fit: Fit,
     notes: Vec<String>,
     temp: WorkFolder,
 }
@@ -155,7 +161,8 @@ impl Store {
         }
         let mut have = HashMap::new();
         if let Some(earlier) = &earlier {
-            for file in &earlier.files {
+            let replaced = earlier.fit.replaced.values();
+            for file in earlier.files.iter().chain(replaced) {
                 let path = earlier.temp.path.join(safe_relative(&file.path)?);
                 have.insert(file.sha512.to_lowercase(), path);
             }
@@ -163,12 +170,27 @@ impl Store {
         let temp = self.temp()?;
         let near = api.with_local(have);
         download_all(&near, &plan.files, &temp.path, progress).await?;
+        // The player asked for that very version, so it stays.
+        let fixed = version.is_some().then_some(project.as_str());
+        let mut files = plan.files;
+        let fit = make_fit(
+            &near, &pack, &game, &mut files, &switch_on, fixed, &temp.path,
+        )
+        .await?;
+        for absent in plan.absent {
+            if fit.is_missed(&files, &absent.by) {
+                return Err(Error::Message(absent.why));
+            }
+        }
+        let mut notes = plan.notes;
+        notes.extend(fit.notes(&pack));
         Ok(Adding {
             project,
             before: pack,
-            files: plan.files,
+            files,
             switch_on,
-            notes: plan.notes,
+            fit,
+            notes,
             temp,
         })
     }
@@ -188,24 +210,30 @@ impl Store {
         let others = others.filter(|f| f.project_id.as_ref() != Some(&adding.project));
         let also_added = others.map(|f| f.title.clone()).collect();
         let mut notes = adding.notes.clone();
-        let mut moves = Moves::default();
-        for file in &adding.files {
-            let path = safe_relative(&file.path)?;
-            moves.make(adding.temp.path.join(&path), game.join(&path))?;
+        let changes = adding.fit.changes(&pack);
+        let backup = if changes.is_empty() {
+            None
+        } else {
+            let added = adding.files.iter().map(|f| Change {
+                path: Some(f.path.clone()),
+                title: f.title.clone(),
+                from: None,
+                to: f.version_number.clone().unwrap_or_default(),
+            });
+            let title = adding.files.first().map_or("a mod", |f| f.title.as_str());
+            let reason = format!("Before adding {title}");
+            let changes = changes.into_iter().chain(added).collect();
+            Some(create(&folder, &reason, false, changes)?)
+        };
+        if let Err(error) = put_in(adding, &game, &folder, &mut pack, &mut notes) {
+            if let Some(backup) = &backup {
+                discard_snapshot(&folder, backup);
+            }
+            return Err(error);
         }
-        for i in &adding.switch_on {
-            let file = &mut pack.files[*i];
-            let from = game.join(safe_relative(&file.path)?);
-            file.path = switched(&file.path, true);
-            moves.make(from, game.join(safe_relative(&file.path)?))?;
-            notes.push(format!(
-                "{} was switched on, because it is needed.",
-                file.title
-            ));
+        if backup.is_some() {
+            clean_up(&folder);
         }
-        pack.files.extend(adding.files.iter().cloned());
-        write_pack(&folder, &pack)?;
-        moves.keep();
         Ok(Some(AddOutcome {
             pack,
             also_added,
@@ -243,6 +271,46 @@ impl Store {
         }
         Ok(ShaderMod::Unavailable)
     }
+}
+
+/// Moves everything to its place. If something goes wrong, it all goes back.
+fn put_in(
+    adding: &Adding,
+    game: &Path,
+    folder: &Path,
+    pack: &mut Pack,
+    notes: &mut Vec<String>,
+) -> Result<()> {
+    let mut moves = Moves::default();
+    let old = adding.temp.path.join("replaced");
+    for (i, file) in &adding.fit.replaced {
+        let from = safe_relative(&pack.files[*i].path)?;
+        moves.make(game.join(&from), old.join(&from))?;
+        let path = safe_relative(&file.path)?;
+        moves.make(adding.temp.path.join(&path), game.join(&path))?;
+        pack.files[*i] = file.clone();
+    }
+    for file in &adding.files {
+        let path = safe_relative(&file.path)?;
+        moves.make(adding.temp.path.join(&path), game.join(&path))?;
+    }
+    for i in &adding.switch_on {
+        let file = &mut pack.files[*i];
+        let from = game.join(safe_relative(&file.path)?);
+        file.path = switched(&file.path, true);
+        moves.make(from, game.join(safe_relative(&file.path)?))?;
+        notes.push(format!(
+            "{} was switched on, because it is needed.",
+            file.title
+        ));
+    }
+    if let Some(version) = &adding.fit.loader_version {
+        pack.loader_version = version.clone();
+    }
+    pack.files.extend(adding.files.iter().cloned());
+    write_pack(folder, pack)?;
+    moves.keep();
+    Ok(())
 }
 
 pub(super) fn is_shader_mod(file: &PackFile) -> bool {

@@ -1,5 +1,5 @@
 import { type SyntheticEvent, useLayoutEffect, useRef } from "react";
-import { openLink } from "./api";
+import { anchorOf } from "./links";
 import { throughService } from "./pictures";
 import { safeHtml } from "./safeHtml";
 
@@ -24,20 +24,31 @@ function mend(event: Event) {
   img.replaceWith(text);
 }
 
-/** Shows a text from Modrinth. Its links open in the browser, never in the app. */
-export function RichText({ text, onError }: { text: string; onError: (error: unknown) => void }) {
+/** Shows a text from Modrinth. Its links are given to `onLink`, and never open in the app. */
+export function RichText(props: {
+  text: string;
+  /** Where the source code is, for links to files in it. */
+  source?: string | null;
+  onLink: (link: string) => void;
+}) {
+  const { text, source } = props;
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const box = ref.current!;
     // Problems with pictures don't bubble, so they have to be caught on the way down.
     box.addEventListener("error", mend, true);
-    box.replaceChildren(safeHtml(text));
+    box.replaceChildren(safeHtml(text, source));
     return () => box.removeEventListener("error", mend, true);
-  }, [text]);
+  }, [text, source]);
 
   function open(event: SyntheticEvent) {
-    const link = (event.target as Element).closest<HTMLElement>("a[data-link]")?.dataset.link;
-    if (link) void openLink(link).catch(onError);
+    const clicked = (event.target as Element).closest<HTMLElement>("a[data-link], a[data-anchor]");
+    if (!clicked) return;
+    const { link, anchor } = clicked.dataset;
+    if (link) return props.onLink(link);
+    const headings = ref.current!.querySelectorAll("h1, h2, h3, h4, h5, h6");
+    const heading = [...headings].find((h) => anchorOf(h.textContent) === anchor?.toLowerCase());
+    heading?.scrollIntoView();
   }
   return (
     <div

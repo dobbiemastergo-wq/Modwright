@@ -474,34 +474,7 @@ impl<'a> Check<'a> {
     fn new(plan: &'a Plan, game: &Path, cache: &Path) -> Result<Self> {
         let loader = plan.pack.loader;
         let read = |path: &Path| jar::read(path, loader).ok().map(Arc::new);
-        let mut now = Vec::new();
-        for file in plan.pack.files.iter().filter(|f| f.is_active_mod()) {
-            let path = game.join(safe_relative(&file.path)?);
-            if path.is_file() {
-                now.push(installed(&file.path, file, read(&path)));
-            }
-        }
-        let folder = game.join(MODS);
-        let entries = folder.is_dir().then(|| fs::read_dir(folder)).transpose()?;
-        for entry in entries.into_iter().flatten() {
-            let entry = entry?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let key = format!("{MODS}/{name}");
-            let listed = plan.pack.files.iter().any(|f| f.path == key);
-            if listed || !name.to_lowercase().ends_with(".jar") {
-                continue;
-            }
-            let mods = read(&entry.path());
-            let own = mods.iter().flat_map(|m| m.iter()).find(|m| !m.nested);
-            now.push(Installed {
-                title: own.map_or(name, |m| m.name.clone()),
-                key,
-                project_id: None,
-                version_id: None,
-                dependencies: Vec::new(),
-                mods,
-            });
-        }
+        let now = mods_in(&plan.pack, game)?;
         let mut new = HashMap::new();
         for c in plan.candidates.iter().filter(|c| c.blocked.is_none()) {
             for file in c.file.iter().chain(&c.extras).filter(|f| is_mod(f)) {
@@ -755,6 +728,40 @@ impl<'a> Check<'a> {
         }
         (pack, changes, added)
     }
+}
+
+/// The mods folder as it is now, including files Packyard didn't put there.
+pub(super) fn mods_in(pack: &Pack, game: &Path) -> Result<Vec<Installed>> {
+    let read = |path: &Path| jar::read(path, pack.loader).ok().map(Arc::new);
+    let mut now = Vec::new();
+    for file in pack.files.iter().filter(|f| f.is_active_mod()) {
+        let path = game.join(safe_relative(&file.path)?);
+        if path.is_file() {
+            now.push(installed(&file.path, file, read(&path)));
+        }
+    }
+    let folder = game.join(MODS);
+    let entries = folder.is_dir().then(|| fs::read_dir(folder)).transpose()?;
+    for entry in entries.into_iter().flatten() {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let key = format!("{MODS}/{name}");
+        let listed = pack.files.iter().any(|f| f.path == key);
+        if listed || !name.to_lowercase().ends_with(".jar") {
+            continue;
+        }
+        let mods = read(&entry.path());
+        let own = mods.iter().flat_map(|m| m.iter()).find(|m| !m.nested);
+        now.push(Installed {
+            title: own.map_or(name, |m| m.name.clone()),
+            key,
+            project_id: None,
+            version_id: None,
+            dependencies: Vec::new(),
+            mods,
+        });
+    }
+    Ok(now)
 }
 
 pub(super) fn installed(key: &str, file: &PackFile, mods: Option<Arc<Vec<Mod>>>) -> Installed {
