@@ -1623,16 +1623,20 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Install Fabulously Optimized").waitFor();
     await page.screenshot({ path: join(screenshots, "find-packs.png") });
 
-    // Cancel it first, while the rest of the app keeps working.
+    // Cancel it first. In the page itself, because it can be done within a second.
     const before = readdirSync(packs).filter((name) => name !== ".updates").sort();
-    await button("Install Fabulously Optimized").click();
-    await button("Skins").click();
-    await button("Packs").click();
-    await page.getByRole("button", { name: /^Downloads/ }).click();
     const cancel = button("Cancel Installing Fabulously Optimized");
-    await cancel.waitFor();
-    await page.screenshot({ path: join(screenshots, "downloads.png") });
-    await cancel.click();
+    await page.evaluate(async () => {
+      const find = (label) => document.querySelector(`button[aria-label^="${label}"]`);
+      find("Install Fabulously Optimized").click();
+      find("Downloads").click();
+      const label = "Cancel Installing Fabulously Optimized";
+      for (let frames = 0; !find(label); frames++) {
+        if (frames > 600) throw new Error("The install isn't in the list");
+        await new Promise(requestAnimationFrame);
+      }
+      find(label).click();
+    });
     await cancel.waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     const left = () => readdirSync(packs).filter((name) => name !== ".updates").sort().join();
@@ -1642,6 +1646,12 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByLabel("Minecraft version").selectOption("1.21.1");
     await page.getByLabel("Search modpacks").fill("Fabulously Optimized");
     await button("Install Fabulously Optimized").click();
+    // The rest of the app keeps working meanwhile.
+    await button("Skins").click();
+    await button("Packs").click();
+    await page.getByRole("button", { name: /^Downloads/ }).click();
+    await page.screenshot({ path: join(screenshots, "downloads.png") });
+    await page.keyboard.press("Escape");
     await page
       .getByText("Fabulously Optimized was added", { exact: false })
       .waitFor({ timeout: 180_000 });
