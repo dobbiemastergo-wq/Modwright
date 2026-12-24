@@ -95,7 +95,7 @@ export class SkinScene {
   private lines = new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4 });
   private outline = new LineLoop(
     new BufferGeometry(),
-    new LineBasicMaterial({ color: new Color(themeColour("--accent")), depthTest: false }),
+    new LineBasicMaterial({ color: new Color(themeColour("--mark")), depthTest: false }),
   );
   private raycaster = new Raycaster();
   private arms: Arms | null = null;

@@ -16,6 +16,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+Colours come from [src/styles.css](src/styles.css), never from a page itself, so that everything follows the light theme and the colour someone picked. Fill with `--accent`, and use `--mark` for lines, icons and text in that colour.
+
 Texts in the app are short and plain, and say what happens instead of how it works.
 
 ## Keep the website and README current
