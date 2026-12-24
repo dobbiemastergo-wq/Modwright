@@ -156,6 +156,21 @@ async fn tells_what_a_mod_forgot_to_say_on_modrinth() {
     );
 }
 
+#[tokio::test]
+async fn leaves_out_what_is_optional_and_all_that_needs() {
+    let w = World::new().await;
+    w.publish("a", json!([needs("b"), says("c", "optional")]))
+        .await;
+    w.publish("b", json!([says("d", "optional")])).await;
+    w.publish("c", json!([needs("d")])).await;
+    w.publish("d", json!([])).await;
+    w.titles(&["a", "b", "c", "d"]).await;
+    let pack = w.pack().await;
+    let added = w.add(&pack, "a").await.unwrap();
+    assert_eq!(added.also_added, ["B"]);
+    assert_eq!(added.pack.files.len(), 2);
+}
+
 fn drawn(map: &DependencyMap) -> Vec<(&str, &str, DependencyKind)> {
     let links = map.links.iter();
     links

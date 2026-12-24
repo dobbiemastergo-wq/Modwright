@@ -61,10 +61,10 @@ export function Dependencies(props: Props) {
           <>
             <p className="map-key">
               <span>
-                <i /> Needed, Packyard adds these for you
+                <i /> Needed, added for you
               </span>
               <span>
-                <i className="optional" /> Optional, only if you want
+                <i className="optional" /> Optional, not added unless you choose it
               </span>
             </p>
             <Map {...props} map={map} />
@@ -99,6 +99,8 @@ function Map(props: Props & { map: api.DependencyMap }) {
   const [lit, setLit] = useState<string | null>(null);
   const start = map.projects[0].id;
   const isIn = pack.files.some((f) => f.project_id === start);
+  // What an optional one needs is only added together with that one.
+  const comesAlong = (l: api.Link) => l.kind === "required" && needed.has(l.from);
   const touches = (l: api.Link) => l.from === lit || l.to === lit;
   const near = new Set(lines.filter(touches).flatMap((l) => [l.from, l.to]));
 
@@ -111,7 +113,7 @@ function Map(props: Props & { map: api.DependencyMap }) {
     if (p.id === start) return ["This one", null];
     if (!p.available) return ["No version for this pack", null];
     if (needed.has(p.id)) return isIn ? ["Not in your pack", "bad"] : ["Comes along", null];
-    return isChoice(p) ? ["Optional", null] : ["For an optional one", null];
+    return isChoice(p) ? ["Optional", null] : ["Optional too", null];
   }
 
   return (
@@ -121,7 +123,7 @@ function Map(props: Props & { map: api.DependencyMap }) {
           {lines.map((l) => (
             <path
               key={`${l.from} ${l.to} ${l.kind}`}
-              className={`${l.kind} ${touches(l) ? "near" : ""}`}
+              className={`${comesAlong(l) ? "required" : "optional"} ${touches(l) ? "near" : ""}`}
               d={l.path}
             />
           ))}
