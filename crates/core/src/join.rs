@@ -1,4 +1,4 @@
-//! Making the game go straight to a server when it starts.
+//! Making the game go straight to a server or a world when it starts.
 //!
 //! An installation in the official launcher can't hold options for the game, but
 //! the version it points to can. Forge passes its own options that way too.
@@ -66,6 +66,36 @@ impl FromStr for Address {
     }
 }
 
+/// Where the game goes when it starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Destination {
+    Server(Address),
+    /// The name of the world's folder.
+    World(String),
+}
+
+/// Whether this Minecraft can go straight to a world. Before 1.20 it couldn't.
+pub fn opens_worlds(minecraft: &str) -> bool {
+    release(minecraft) >= 20
+}
+
+/// Whether the game can be told to open a world with this folder. A folder can
+/// come with a pack that someone else made. The launcher fills in names such as
+/// `${auth_access_token}`, and the game would take a dash for another option.
+pub fn can_open(folder: &str) -> bool {
+    !folder.starts_with('-') && !folder.contains("${")
+}
+
+/// The first Minecraft that e4mc, which opens a world for friends, was made for.
+pub fn opens_for_friends(minecraft: &str) -> bool {
+    release(minecraft) >= 17
+}
+
+/// Data packs exist since Minecraft 1.13.
+pub fn has_data_packs(minecraft: &str) -> bool {
+    release(minecraft) >= 13
+}
+
 /// The way the game writes it.
 impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -77,8 +107,14 @@ impl fmt::Display for Address {
     }
 }
 
-/// The game's options for joining a server.
-pub async fn arguments(minecraft: &str, address: &Address) -> Vec<String> {
+/// The game's options for going somewhere.
+pub async fn arguments(minecraft: &str, to: &Destination) -> Vec<String> {
+    let address = match to {
+        Destination::Server(address) => address,
+        Destination::World(folder) => {
+            return vec!["--quickPlaySingleplayer".into(), folder.clone()];
+        }
+    };
     let release = release(minecraft);
     // Minecraft 1.20 replaced the old options.
     if release >= 20 {
@@ -217,13 +253,20 @@ mod tests {
 
     #[tokio::test]
     async fn uses_the_options_each_version_knows() {
-        let server = address("mc.example.net:7");
+        let server = Destination::Server(address("mc.example.net:7"));
         let new = ["--quickPlayMultiplayer", "mc.example.net:7"];
         assert_eq!(arguments("1.21.1", &server).await, new);
         assert_eq!(arguments("26.1", &server).await, new);
         let old = ["--server", "mc.example.net", "--port", "7"];
         assert_eq!(arguments("1.19.4", &server).await, old);
         assert_eq!(arguments("1.12.2", &server).await, old);
+
+        let world = Destination::World("New World".into());
+        let expected = ["--quickPlaySingleplayer", "New World"];
+        assert_eq!(arguments("1.21.1", &world).await, expected);
+        assert!(opens_worlds("1.20") && opens_worlds("26.1") && !opens_worlds("1.19.4"));
+        assert!(can_open("New World (2)") && can_open("$"));
+        assert!(!can_open("--demo") && !can_open("${auth_access_token}"));
     }
 
     #[test]

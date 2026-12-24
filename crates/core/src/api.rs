@@ -146,6 +146,9 @@ impl Version {
     }
 }
 
+/// How Modrinth tags the versions that are data packs.
+pub(crate) const DATA_PACK_TAGS: &[&str] = &["datapack"];
+
 #[derive(Clone)]
 pub struct Api {
     pub(crate) http: reqwest::Client,
@@ -267,13 +270,33 @@ impl Api {
         filter: &Filter,
         offset: u32,
     ) -> Result<SearchPage> {
-        let loaders: Vec<String> = kind
-            .accepted_tags(loader)
-            .iter()
-            .map(|tag| format!("categories:{tag}"))
-            .collect();
+        let what = (kind.project_type(), kind.accepted_tags(loader));
+        self.search_for(what, text, minecraft, filter, offset).await
+    }
+
+    /// Searches data packs, which go in a world and need no mod loader.
+    pub async fn search_data_packs(
+        &self,
+        text: &str,
+        minecraft: &str,
+        filter: &Filter,
+        offset: u32,
+    ) -> Result<SearchPage> {
+        let what = ("datapack", DATA_PACK_TAGS);
+        self.search_for(what, text, minecraft, filter, offset).await
+    }
+
+    async fn search_for(
+        &self,
+        (project_type, tags): (&str, &[&str]),
+        text: &str,
+        minecraft: &str,
+        filter: &Filter,
+        offset: u32,
+    ) -> Result<SearchPage> {
+        let loaders: Vec<String> = tags.iter().map(|tag| format!("categories:{tag}")).collect();
         let mut facets = vec![
-            vec![format!("project_type:{}", kind.project_type())],
+            vec![format!("project_type:{project_type}")],
             vec![format!("versions:{minecraft}")],
             loaders,
         ];

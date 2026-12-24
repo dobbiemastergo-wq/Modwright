@@ -40,6 +40,7 @@ mod storage;
 mod trying;
 mod updates;
 mod whole;
+mod worlds;
 
 struct World {
     server: MockServer,
