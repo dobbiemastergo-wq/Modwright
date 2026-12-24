@@ -3,6 +3,7 @@
 
 .mod-head { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 24px; padding: 18px 20px; border: 1px solid var(--edge); border-radius: var(--round-l); background: var(--surface); }
 .mod-head > .icon { width: 88px; height: 88px; border-radius: var(--round-l); font-size: 40px; }
+.mod-head .buttons button { min-height: 44px; }
 .mod-about { flex: 1 1 300px; min-width: 0; }
 .mod-about h1 { font-size: var(--large); }
 .mod-about p { margin-top: 6px; font-size: var(--strong); overflow-wrap: anywhere; }
