@@ -29,11 +29,13 @@ mod last_run;
 mod library;
 mod logs;
 mod merge;
+mod mod_settings;
 mod modpacks;
 mod moving;
 mod origin;
 mod play_time;
 mod removing;
+mod repairing;
 mod screenshots;
 mod servers;
 mod settings;
@@ -65,10 +67,12 @@ pub use last_run::{LastRun, RunState, Suspect};
 pub use library::PackInfo;
 pub use logs::{LogFile, LogKind, LogText};
 pub use merge::{ChangeKind, PackChange};
+pub use mod_settings::{ConfigChanged, ConfigFile, ConfigPage, ConfigUndo};
 pub use moving::{Fate, MoveReport, MovedMod};
 pub use origin::{Origin, Source};
 pub use play_time::PlayTime;
 pub use removing::{PlayedWorld, Removal};
+pub use repairing::{Broken, Problem, Repaired};
 pub use screenshots::{PackScreenshot, Screenshot};
 pub use servers::{RecentServer, Server};
 pub use settings::{Cover, PackSettingsPage};
@@ -276,7 +280,21 @@ fn write_pack(folder: &Path, pack: &Pack) -> Result<()> {
 
 #[cfg(not(test))]
 pub(crate) fn discard(path: &Path) -> Result<()> {
-    trash::delete(path).map_err(|e| Error::msg(format!("Couldn't move it to the Recycle Bin: {e}")))
+    // Windows refuses while something still reads one of the files, such as a virus
+    // scanner or Packyard itself, and that is usually over within a moment.
+    let mut tries = 0;
+    loop {
+        let Err(error) = trash::delete(path) else {
+            return Ok(());
+        };
+        tries += 1;
+        if tries == 10 || !path.exists() {
+            return Err(Error::msg(format!(
+                "Couldn't move it to the Recycle Bin: {error}"
+            )));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
 }
 
 /// Tests shouldn't fill the Recycle Bin of whoever runs them.

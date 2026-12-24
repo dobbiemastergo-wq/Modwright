@@ -54,7 +54,9 @@ async function until(what, check, seconds = 60) {
     if (value) return value;
     await sleep(500);
   }
-  assert.fail(`Waited ${seconds} seconds for ${what}`);
+  const notice = page?.locator(".notice");
+  const said = await notice?.allTextContents().catch(() => []);
+  assert.fail(`Waited ${seconds} seconds for ${what}. Packyard said: ${said?.join() || "nothing"}`);
 }
 
 /** The first start of Java on a build machine can take a quarter of a minute. */
@@ -673,6 +675,74 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.equal(entry().javaArgs, automatic);
     assert.equal(entry().javaDir, undefined);
     assert.equal(entry().icon, old);
+  });
+
+  await t.test("change a mod's settings, and undo that", async () => {
+    const config = join(packs, id, "files", "config");
+    const file = join(config, "modmenu.json");
+    const before = '{\r\n  "count_children": true,\r\n  "mods_shown": 5\r\n}\r\n';
+    mkdirSync(config, { recursive: true });
+    writeFileSync(file, before);
+    const now = () => readFileSync(file, "utf8");
+    await button("Mod settings").click();
+    await page.getByRole("searchbox").fill("mod menu children");
+    await page.getByRole("switch", { name: "Count children" }).click();
+    await until("the setting to change", () => now() === before.replace("true", "false"));
+    await page.getByRole("searchbox").fill("");
+    await button("Edit modmenu.json as text").click();
+    const text = page.getByLabel("Text of the file");
+    await text.fill('{ "mods_shown": }');
+    await button("Save").click();
+    await page.getByText("Something is wrong at line 1", { exact: false }).waitFor();
+    await text.fill('{\n  "mods_shown": 9\n}');
+    await button("Save").click();
+    await until("the text to be saved", () => now() === '{\r\n  "mods_shown": 9\r\n}');
+    await page.screenshot({ path: join(screenshots, "mod-settings.png") });
+    await button("Undo").click();
+    await until("the text to be undone", () => now() === before.replace("true", "false"));
+    await button("Undo").click();
+    await until("the setting to be undone", () => now() === before);
+    assert.ok(await button("Undo").isDisabled());
+    rmSync(file);
+  });
+
+  await t.test("repair a pack with damaged and missing files", async () => {
+    const mods = join(packs, id, "files", "mods");
+    const names = modsIn(id);
+    const [menu, api] = ["modmenu", "fabric-api"].map((start) =>
+      join(mods, names.find((name) => name.startsWith(start))),
+    );
+    const good = readFileSync(menu);
+    writeFileSync(menu, good.subarray(0, 1000));
+    rmSync(api);
+    const own = join(mods, "own.jar");
+    writeFileSync(own, "half a mod");
+    await button("Your packs").click();
+    await button("Open pack").click();
+    await button("Remove own.jar").waitFor();
+    await button("Pack settings").click();
+    await button("Check this pack").click();
+    await page.getByText(/^Repaired .*Mod Menu/).waitFor();
+    assert.ok(readFileSync(menu).equals(good));
+    assert.ok(existsSync(api));
+    await page.getByText("You added it yourself", { exact: false }).waitFor();
+    await page.screenshot({ path: join(screenshots, "repair.png"), fullPage: true });
+
+    const again = join(shared, "again.jar");
+    copyFileSync(menu, again);
+    await button("Choose the file for own.jar").click();
+    chooseFile(again);
+    await until("the chosen file to be there", () => readFileSync(own).equals(good));
+    await button("Choose the file for own.jar").waitFor({ state: "detached" });
+    await button("Check this pack").click();
+    await page.getByText(/^All \d+ files are fine/).waitFor();
+    assert.deepEqual(modsIn(id), [...names, "own.jar"].sort());
+
+    await page.getByRole("button", { name: /^In this pack/ }).click();
+    await page.getByLabel("Search in this pack").fill("own.jar");
+    await page.getByRole("button", { name: /^Remove / }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await until("the file to be gone", () => !existsSync(own));
   });
 
   await t.test("go back to a server that was played on", async () => {
