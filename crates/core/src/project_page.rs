@@ -35,6 +35,16 @@ pub struct ProjectPage {
     pub wiki_url: Option<String>,
     #[serde(default)]
     pub discord_url: Option<String>,
+    #[serde(default, rename(deserialize = "donation_urls"))]
+    pub donations: Vec<Donation>,
+}
+
+/// Where players can give money to the author.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Donation {
+    /// Such as `ko-fi`, or `other`.
+    pub id: String,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,6 +52,8 @@ pub struct PageLicense {
     pub id: String,
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

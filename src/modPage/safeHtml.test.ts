@@ -41,7 +41,7 @@ describe("a description", () => {
     const box = show(text);
     document.body.replaceChildren(box);
     expect("hacked" in window).toBe(false);
-    const allowed = "alt title width height src data-source role tabindex data-link".split(" ");
+    const allowed = "alt title width height src data-source role tabindex data-link data-anchor".split(" ");
     for (const element of box.querySelectorAll("*")) {
       expect(
         "script style svg math iframe object embed form input button link meta base".split(" "),
@@ -65,6 +65,7 @@ describe("a description", () => {
       "https://modrinth.com/mod/sodium",
       undefined,
     ]);
+    expect(links[2].dataset.anchor).toBe("top");
   });
 
   it("shows pictures from any site, through the image service where needed", () => {

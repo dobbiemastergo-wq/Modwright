@@ -212,6 +212,8 @@ fn main() {
             content::shader_mod,
             content::switch_files,
             content::project_page,
+            content::dependency_map,
+            content::find_project,
             content::version_choices,
             content::check_version,
             content::apply_version,

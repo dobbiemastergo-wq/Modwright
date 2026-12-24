@@ -8,6 +8,8 @@ import { Dialog, Icon, Progress, Status } from "../ui";
 import type { Update } from "../updateApi";
 import { useAddContent } from "../useAddContent";
 import * as api from "./api";
+import { Dependencies } from "./Dependencies";
+import { linksOf, modrinthProject } from "./links";
 import "./modPage.css";
 import { RichText } from "./RichText";
 import { pictureAddress, webLink } from "./pictures";
@@ -19,10 +21,12 @@ export interface Viewing {
   kind: Kind;
   title: string;
   icon_url: string | null;
+  /** The tab that was open, when going back to it. */
+  tab?: Tab;
 }
 
 const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-type Tab = "about" | "pictures" | "versions";
+type Tab = "about" | "pictures" | "dependencies" | "versions";
 
 /** Everything Modrinth has about one mod, resource pack or shader, for one pack. */
 export function ModPage(props: {
@@ -31,7 +35,11 @@ export function ModPage(props: {
   onChange: (pack: Pack) => void;
   /** Asks before it removes the file. */
   onRemove: (file: PackFile) => void;
+  /** Where the button to go back leads. */
+  back: string;
   onBack: () => void;
+  /** Opens the page of another project, and remembers the tab of this one. */
+  onOpen: (page: Viewing, tab: Tab) => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -40,7 +48,7 @@ export function ModPage(props: {
   const { minecraft, loader } = pack;
   const [page, setPage] = useState<api.ProjectPage | null>(null);
   const [versions, setVersions] = useState<api.VersionChoice[] | null>(null);
-  const [tab, setTab] = useState<Tab>("about");
+  const [tab, setTab] = useState<Tab>(viewing.tab ?? "about");
   const [saving, setSaving] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [asking, setAsking] = useState<{ update: Update; file: PackFile } | null>(null);
@@ -124,21 +132,26 @@ export function ModPage(props: {
     }
   }
 
-  const links = (
-    [
-      ["Modrinth", `https://modrinth.com/project/${project}`],
-      ["Source code", page?.source_url],
-      ["Report a problem", page?.issues_url],
-      ["Wiki", page?.wiki_url],
-      ["Discord", page?.discord_url],
-    ] as const
-  ).flatMap(([name, url]) => {
-    const link = webLink(url ?? null);
-    return link ? [{ name, link }] : [];
-  });
+  /** Links to other mods stay in Packyard, and the rest opens in the browser. */
+  async function openLink(link: string) {
+    try {
+      const name = modrinthProject(link);
+      const found = name && (await api.findProject(name).catch(() => null));
+      if (found && found.id !== project) visit(found);
+      else await api.openLink(link);
+    } catch (error) {
+      onError(error);
+    }
+  }
+  function visit({ id, kind, title, icon_url }: api.Related) {
+    if (kind) props.onOpen({ project: id, kind, title, icon_url }, tab);
+    else void openLink(`https://modrinth.com/project/${id}`);
+  }
+
   const tabs: [Tab, string][] = [
     ["about", "Description"],
     ...(pictures.length ? [["pictures", `Pictures (${pictures.length})`] as [Tab, string]] : []),
+    ["dependencies", "Dependencies"],
     ["versions", "Versions and changes"],
   ];
 
@@ -146,7 +159,7 @@ export function ModPage(props: {
     <div className="mod-page">
       <button className="quiet back" onClick={props.onBack}>
         <Glyph name="back" />
-        {pack.name}
+        {props.back}
       </button>
       <section className="mod-head">
         <Icon url={page?.icon_url ?? viewing.icon_url} title={title} />
@@ -234,28 +247,22 @@ export function ModPage(props: {
           busy={working}
           installing={working ? chosen : null}
           onChoose={choose}
-          onError={onError}
+          source={page?.source_url}
+          onLink={openLink}
         />
+      ) : tab === "dependencies" ? (
+        <Dependencies {...props} project={project} kind={kind} title={title} onOpen={visit} />
       ) : tab === "pictures" ? (
         <Pictures pictures={pictures} />
       ) : (
         <div className="mod-text">
           <section className="mod-panel">
-            {page ? <RichText text={page.body} onError={onError} /> : <p>Loading…</p>}
+            {page ? <RichText text={page.body} source={page.source_url} onLink={openLink} /> : <p>Loading…</p>}
           </section>
           <aside>
-            {page && <Facts page={page} kind={kind} pack={pack} versions={versions} />}
-            <h2>Links</h2>
-            {links.map(({ name, link }) => (
-              <button
-                key={name}
-                className="quiet"
-                title={link}
-                onClick={() => void api.openLink(link).catch(onError)}
-              >
-                {name}
-              </button>
-            ))}
+            {page && (
+              <Facts page={page} kind={kind} pack={pack} versions={versions} onLink={openLink} />
+            )}
           </aside>
         </div>
       )}
@@ -282,8 +289,10 @@ function Facts(props: {
   kind: Kind;
   pack: Pack;
   versions: api.VersionChoice[] | null;
+  onLink: (link: string) => void;
 }) {
-  const { page, kind, pack, versions } = props;
+  const { page, kind, pack, versions, onLink } = props;
+  const licenseLink = webLink(page.license?.url);
   const target = `Minecraft ${pack.minecraft}${kind === "mod" ? ` on ${loaderNames[pack.loader]}` : ""}`;
   const license = page.license?.name || page.license?.id.replace(/^LicenseRef-/, "");
   return (
@@ -295,6 +304,14 @@ function Facts(props: {
           text={`${versions.length ? "Works with" : "No version for"} ${target}`}
         />
       )}
+      <h2>Links</h2>
+      <div className="links">
+        {linksOf(page.id, page).map(({ name, link }) => (
+          <button key={link} className="quiet" title={link} onClick={() => onLink(link)}>
+            {name}
+          </button>
+        ))}
+      </div>
       {page.categories.length > 0 && (
         <>
           <h2>Tags</h2>
@@ -311,11 +328,16 @@ function Facts(props: {
           <ul className="members">
             {page.members.slice(0, 8).map((m) => (
               <li key={m.name}>
-                <Icon url={pictureAddress(m.avatar_url)} title={m.name} />
-                <div>
-                  <strong>{m.name}</strong>
-                  <span>{m.role}</span>
-                </div>
+                <button
+                  title={`${m.name} on Modrinth`}
+                  onClick={() => onLink(`https://modrinth.com/user/${encodeURIComponent(m.name)}`)}
+                >
+                  <Icon url={pictureAddress(m.avatar_url)} title={m.name} />
+                  <span>
+                    <strong>{m.name}</strong>
+                    <small>{m.role}</small>
+                  </span>
+                </button>
               </li>
             ))}
           </ul>
@@ -324,7 +346,14 @@ function Facts(props: {
       <h2>Details</h2>
       <p>Published {day(page.published)}</p>
       <p>Updated {day(page.updated)}</p>
-      {license && <p>Licence: {license}</p>}
+      {license &&
+        (licenseLink ? (
+          <button className="quiet licence" title={licenseLink} onClick={() => onLink(licenseLink)}>
+            Licence: {license}
+          </button>
+        ) : (
+          <p>Licence: {license}</p>
+        ))}
     </>
   );
 }

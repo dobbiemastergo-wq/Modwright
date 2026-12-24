@@ -19,6 +19,7 @@ mod choosing;
 mod claims;
 mod culprit;
 mod exporting;
+mod fitting;
 mod game_settings;
 mod importing;
 mod last_run;
@@ -42,6 +43,7 @@ mod updates;
 mod whole;
 mod worlds;
 
+pub(crate) use adding::SHADER_MODS;
 pub use adding::{AddOutcome, Adding, ShaderMod};
 pub use backups::{Change, Snapshot};
 pub(crate) use bring_over::LEFT_BEHIND;
