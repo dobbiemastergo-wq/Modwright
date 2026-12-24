@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Packyard, a Minecraft launcher for modpacks</title>
+  <meta name="description" content="A free, open-source launcher for Minecraft: Java Edition on Windows. Make modpacks, and see what an update would break before you install it.">
+  <meta name="theme-color" content="#a9dcf2">
+  <link rel="canonical" href="https://dobbiemastergo-wq.github.io/Packyard/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Packyard">
+  <meta property="og:description" content="Make modpacks. Update them without breaking them. Free and open source, for Windows.">
+  <meta property="og:url" content="https://dobbiemastergo-wq.github.io/Packyard/">
+  <meta property="og:image" content="https://dobbiemastergo-wq.github.io/Packyard/img/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="img/icon.png">
+  <link rel="preload" href="fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <div class="sky">
+    <header class="wrap">
+      <a class="brand" href="./">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#0e1d20"/><g transform="translate(10.9 9.6) scale(.68)" stroke-width="7" stroke-linejoin="round"><path d="M11 9h40v35H21v13H11Zm5 3v29h30V12Z" fill="#ffcf5a" fill-rule="evenodd" stroke="#ffcf5a"/><path d="M27.5 23h7v7h-7Z" fill="#f0f6f2" stroke="#f0f6f2"/></g></svg>
+        Packyard
+      </a>
+      <nav aria-label="Main">
+        <a href="#updates">Updates</a>
+        <a href="#play">Playing</a>
+        <a href="#questions">Questions</a>
+        <a href="https://github.com/dobbiemastergo-wq/Packyard">GitHub</a>
+      </nav>
+    </header>
+    <div class="wrap hero">
+      <h1>Make modpacks. <span>Update them without breaking them.</span></h1>
+      <p>Packyard is a launcher for Minecraft: Java Edition. It checks every mod update against the rest of your pack before anything changes.</p>
+      <a class="button" data-download href="https://github.com/dobbiemastergo-wq/Packyard/releases/latest">Download for Windows</a>
+      <small data-release>Free and open source</small>
+    </div>
+    <img class="hills" src="img/hero.svg" alt="" width="480" height="140">
+  </div>
+
+  <main id="main">
+    <div class="wrap">
+      <img class="shot first" src="img/library.webp" width="2000" height="1602" alt="Packyard's library: the pack Cosy Valley with a Play button, and more packs below it, each with its own drawn landscape.">
+    </div>
+
+    <section class="wrap split wide-right" id="updates">
+      <div>
+        <h2>Know what an update breaks</h2>
+        <p>Mods say which versions of other mods they need. Packyard reads those rules and marks each update as safe, worth a look, or one that would break your pack, with the reason.</p>
+        <p>It backs up the pack and its worlds first, so you can always go back. Some mods clash without saying so. If the game then crashes, Packyard offers to undo the update.</p>
+      </div>
+      <img class="shot" src="img/updates.webp" loading="lazy" width="1872" height="1346" alt="A list of updates. Sodium would break the pack because Iris Shaders needs an older version, Iris Shaders needs a look, and three others are safe.">
+    </section>
+
+    <section class="wrap split wide-left">
+      <div>
+        <h2>Find the mod that breaks your pack</h2>
+        <p>Something is wrong, and it could be any of sixty mods. Packyard switches part of them off, you play and say whether it still happens, and it narrows the list until the cause is left.</p>
+        <p>You play in a test world or a copy of your own. Everything is put back afterwards.</p>
+      </div>
+      <img class="shot" src="img/culprit.webp" loading="lazy" width="1672" height="900" alt="The third try of a search: 3 of 12 mods are off, with the question whether the problem still happens.">
+    </section>
+
+    <section class="play" id="play">
+      <div class="wrap">
+        <h2>You play through the official launcher</h2>
+        <p class="lead">Packyard never asks for your Minecraft account. It makes and looks after your packs, and the Minecraft Launcher you already have starts them.</p>
+        <ol>
+          <li><h3>Make or find a pack</h3><p>Start from an empty pack, install one from Modrinth, or import a pack file. Fabric, NeoForge, Forge and Quilt all work.</p></li>
+          <li><h3>Press Play in Packyard</h3><p>It sets up the mod loader and opens the Minecraft Launcher with your pack selected.</p></li>
+          <li><h3>Press Play in the launcher</h3><p>You're signed in there with your own account, as always. You need to own Minecraft: Java Edition.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="wrap split wide-right">
+      <div>
+        <h2>Paint your own skin</h2>
+        <p>Draw straight on the 3D player, on the skin or the layer over it. Keep a library of skins, import a file, or start from the skin another player wears.</p>
+        <p>To wear one, you add the saved file in the Minecraft Launcher.</p>
+      </div>
+      <img class="shot" src="img/editor.webp" loading="lazy" width="2000" height="1288" alt="The skin editor: a 3D player in a green shirt, with drawing tools and colours next to it.">
+    </section>
+
+    <section class="wrap">
+      <h2>Every pack gets its own landscape</h2>
+      <p class="lead">There are 38, all drawn in blocks. Pick one, shuffle its hills, or use your own picture.</p>
+      <ul class="covers">
+        <li><img src="img/covers/village.svg" loading="lazy" alt="" width="480" height="140">Village</li>
+        <li><img src="img/covers/aurora.svg" loading="lazy" alt="" width="480" height="140">Northern lights</li>
+        <li><img src="img/covers/sea.svg" loading="lazy" alt="" width="480" height="140">Open sea</li>
+        <li><img src="img/covers/mushrooms.svg" loading="lazy" alt="" width="480" height="140">Mushrooms</li>
+        <li><img src="img/covers/festive.svg" loading="lazy" alt="" width="480" height="140">Festive</li>
+        <li><img src="img/covers/desert.svg" loading="lazy" alt="" width="480" height="140">Desert</li>
+        <li><img src="img/covers/crystals.svg" loading="lazy" alt="" width="480" height="140">Crystal cave</li>
+        <li><img src="img/covers/islands.svg" loading="lazy" alt="" width="480" height="140">Sky islands</li>
+        <li><img src="img/covers/castle.svg" loading="lazy" alt="" width="480" height="140">Castle</li>
+        <li><img src="img/covers/autumn.svg" loading="lazy" alt="" width="480" height="140">Autumn</li>
+        <li><img src="img/covers/volcano.svg" loading="lazy" alt="" width="480" height="140">Volcano</li>
+        <li><img src="img/covers/jungle.svg" loading="lazy" alt="" width="480" height="140">Jungle</li>
+      </ul>
+    </section>
+
+    <section class="wrap">
+      <h2>Also in Packyard</h2>
+      <dl class="more">
+        <div><dt>Share with a code</dt><dd>The code holds the mod list itself, so your friends need no account and there is no server in between.</dd></div>
+        <div><dt>Bring your packs</dt><dd>Import from Modrinth, CurseForge, Prism Launcher and MultiMC, or a zip with mods.</dd></div>
+        <div><dt>Make it faster</dt><dd>One button suggests performance mods that fit the pack, and leaves out what clashes with it.</dd></div>
+        <div><dt>Change version</dt><dd>See which mods exist for another Minecraft version, then move the pack or a copy of it.</dd></div>
+        <div><dt>See what a mod needs</dt><dd>A map shows every mod it depends on, and which ones your pack already has.</dd></div>
+        <div><dt>Try a mod</dt><dd>Add it on trial. After you've played, keep it, or undo it with everything it brought along.</dd></div>
+        <div><dt>Run a server</dt><dd>Turn a pack into a server you can start with a double-click, without the mods that only players need.</dd></div>
+        <div><dt>Look after worlds</dt><dd>Back up, restore and copy worlds, and see which ones you played with a mod before you remove it.</dd></div>
+        <div><dt>Free up space</dt><dd>See what each pack and backup takes, and delete what you no longer use.</dd></div>
+      </dl>
+    </section>
+
+    <section class="wrap questions" id="questions">
+      <h2>Questions</h2>
+      <div>
+        <details><summary>Windows warns me about the installer. Is that normal?</summary><p>Yes. Windows can show “Windows protected your PC” for apps from makers it doesn't know, and Packyard doesn't have a paid certificate. Only continue if you downloaded it from this page or from Packyard's GitHub: choose More info, then Run anyway. All of the <a href="https://github.com/dobbiemastergo-wq/Packyard">code is public</a>.</p></details>
+        <details><summary>What do I need?</summary><p>A PC with 64-bit Windows 10 or 11, Minecraft: Java Edition, and the official Minecraft Launcher. There is no version for Mac or Linux.</p></details>
+        <details><summary>Does it work with CurseForge?</summary><p>You can import and export CurseForge pack files. Packyard finds the mods on Modrinth where it can. For a mod that is only on CurseForge, it opens the page, you download the file there, and Packyard puts it in the pack. Searching CurseForge from inside Packyard isn't possible.</p></details>
+        <details><summary>Will my worlds be safe?</summary><p>Packyard backs up a pack's worlds before it updates the pack. This is still a young app, so keep your own copy of a world you'd hate to lose.</p></details>
+        <details><summary>How does Packyard itself update?</summary><p>It looks for a newer version when it opens and shows a button when there is one. Nothing is installed until you press it.</p></details>
+        <details><summary>I found a problem. Where do I tell you?</summary><p><a href="https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose">Open an issue on GitHub</a>. If the game crashed, add the log: open the pack, go to Worlds and logs, and press Copy to share.</p></details>
+      </div>
+    </section>
+
+    <section class="wrap end">
+      <h2>Get Packyard</h2>
+      <a class="button" data-download href="https://github.com/dobbiemastergo-wq/Packyard/releases/latest">Download for Windows</a>
+      <small data-release>Free and open source</small>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p><a href="https://github.com/dobbiemastergo-wq/Packyard">Source code</a> <a href="https://github.com/dobbiemastergo-wq/Packyard/releases">All versions</a> <a href="https://github.com/dobbiemastergo-wq/Packyard/blob/main/LICENSE">Licence: GPL 3.0</a></p>
+    <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. The packs in the pictures are examples, and the mods in them belong to their makers.</p>
+  </footer>
+  <script src="site.js"></script>
+</body>
+</html>

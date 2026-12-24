@@ -6,7 +6,7 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
-repository = "https://github.com/dobbiemastergo-wq/Modwright"
+repository = "https://github.com/dobbiemastergo-wq/Packyard"
 
 [profile.release]
 lto = "thin"

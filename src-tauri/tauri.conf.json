@@ -25,7 +25,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJERDAzM0JCNzUwNDkzMTEKUldRUmt3UjF1elBRdlJqZVRxY1BhTm1CbFQwYk9qb1pGV0JTMFpEa3Rma2dKWU9mVFliTHJQQXYK",
-      "endpoints": ["https://github.com/dobbiemastergo-wq/Modwright/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/dobbiemastergo-wq/Packyard/releases/latest/download/latest.json"],
       "requireSignedVersion": true
     }
   }
