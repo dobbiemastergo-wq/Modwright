@@ -58,9 +58,8 @@ pub fn core_of(report: &str) -> &str {
     &rest[..end.unwrap_or(rest.len())]
 }
 
-/// The clues in a crash, the strongest first: mods that are blamed by name, then
-/// the code that was running, starting with the deepest cause.
-pub fn clues(text: &str) -> Vec<Clue> {
+/// Mods that are blamed by name, by the mod loader or by what loads their code.
+pub fn named(text: &str) -> Vec<Clue> {
     let mut clues = Vec::new();
     for line in text.lines() {
         for (before, after) in [
@@ -91,7 +90,13 @@ pub fn clues(text: &str) -> Vec<Clue> {
             }
         }
     }
+    unique(clues)
+}
 
+/// The clues in a crash, the strongest first: those of [`named`], then the code
+/// that was running, starting with the deepest cause.
+pub fn clues(text: &str) -> Vec<Clue> {
+    let mut clues = named(text);
     let mut causes: Vec<Vec<&str>> = vec![Vec::new()];
     for line in text.lines().map(str::trim) {
         if line.starts_with("Caused by:") {
@@ -104,6 +109,10 @@ pub fn clues(text: &str) -> Vec<Clue> {
     for frame in causes.iter().rev().flatten() {
         clues.extend(clues_in_frame(frame));
     }
+    unique(clues)
+}
+
+fn unique(clues: Vec<Clue>) -> Vec<Clue> {
     let mut unique = Vec::new();
     for clue in clues {
         if !unique.contains(&clue) {
@@ -111,6 +120,71 @@ pub fn clues(text: &str) -> Vec<Clue> {
         }
     }
     unique
+}
+
+/// What went wrong when it isn't about one mod.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trouble {
+    /// The game used up the memory it may use.
+    Memory,
+    /// The whole PC was out of memory.
+    PcMemory,
+    /// A mod needs a newer Java.
+    Java,
+    Graphics,
+    /// The mod loader says that mods are missing or don't fit together.
+    Refused,
+}
+
+/// Reads the core of a crash report, or the end of a log.
+pub fn trouble(text: &str) -> Option<Trouble> {
+    let has = |all: &[&str]| all.iter().any(|t| text.contains(t));
+    // Fabric says "requires version 21 or later of 'OpenJDK 64-Bit Server VM' (java)".
+    let wants_java = |l: &str| l.contains("requires") && l.contains("(java)");
+    if has(&[
+        "unable to create native thread",
+        "unable to create new native",
+    ]) {
+        Some(Trouble::PcMemory)
+    } else if has(&["java.lang.OutOfMemoryError"]) {
+        Some(Trouble::Memory)
+    } else if has(&["UnsupportedClassVersionError"]) || text.lines().any(wants_java) {
+        Some(Trouble::Java)
+    } else if has(&[
+        "Incompatible mods found!",
+        "Some of your mods are incompatible with the game or each other",
+        "Missing or unsupported mandatory dependencies",
+        "ModResolutionException",
+    ]) {
+        Some(Trouble::Refused)
+    } else if has(&[
+        "GLFW error 65542",
+        "GLFW error 65543",
+        "The driver does not appear to support OpenGL",
+        "Pixel format not accelerated",
+    ]) {
+        Some(Trouble::Graphics)
+    } else {
+        None
+    }
+}
+
+/// Reads what Java writes when it crashes itself, an `hs_err_pid` file.
+pub fn java_trouble(text: &str) -> Option<Trouble> {
+    if text.contains("insufficient memory for the Java Runtime Environment")
+        || text.contains("Out of Memory Error")
+    {
+        return Some(Trouble::PcMemory);
+    }
+    // Such as `# C  [nvoglv64.dll+0x8a1b2c]`.
+    let (_, rest) = text.split_once("# Problematic frame:")?;
+    let (_, rest) = rest.lines().nth(1)?.split_once('[')?;
+    let library = rest.split(['+', ']']).next()?.to_lowercase();
+    const DRIVERS: [&str; 8] = [
+        "atio", "atig", "amdxx", "nvogl", "nvwgf", "ig", "opengl32", "libgl",
+    ];
+    let is_driver = DRIVERS.iter().any(|start| library.starts_with(start));
+    is_driver.then_some(Trouble::Graphics)
 }
 
 /// Reads a line such as
@@ -249,6 +323,49 @@ mod tests {
             summary(log),
             "- Install fabric-api, version 0.100 or later."
         );
+    }
+
+    #[test]
+    fn recognises_trouble_that_is_not_about_one_mod() {
+        for (text, expected) in [
+            (
+                "java.lang.OutOfMemoryError: Java heap space",
+                Some(Trouble::Memory),
+            ),
+            (
+                "java.lang.OutOfMemoryError: unable to create native thread",
+                Some(Trouble::PcMemory),
+            ),
+            (
+                "Incompatible mods found!\n - Mod 'Shiny' (shiny) 1.0 requires version 25 or later of 'OpenJDK 64-Bit Server VM' (java), but only the wrong version is present: 21!",
+                Some(Trouble::Java),
+            ),
+            (
+                "Incompatible mods found!\n - Install x",
+                Some(Trouble::Refused),
+            ),
+            (
+                "GLFW error 65542: WGL: The driver does not appear to support OpenGL",
+                Some(Trouble::Graphics),
+            ),
+            ("java.lang.NullPointerException: oh no", None),
+        ] {
+            assert_eq!(trouble(text), expected, "{text}");
+        }
+        let frame = |frame| format!("# JRE version: 21\n# Problematic frame:\n# {frame}\n#\n");
+        for (text, expected) in [
+            (frame("C  [nvoglv64.dll+0x8a1b2c]"), Some(Trouble::Graphics)),
+            (frame("C  [ig9icd64.dll+0x1]"), Some(Trouble::Graphics)),
+            (frame("C  [lwjgl.dll+0x1]"), None),
+            (frame("V  [jvm.dll+0x1]"), None),
+            (
+                "# There is insufficient memory for the Java Runtime Environment to continue."
+                    .into(),
+                Some(Trouble::PcMemory),
+            ),
+        ] {
+            assert_eq!(java_trouble(&text), expected, "{text}");
+        }
     }
 
     #[test]

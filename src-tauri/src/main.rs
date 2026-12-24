@@ -4,6 +4,7 @@
 mod app_update;
 mod by_hand;
 mod content;
+mod crashed;
 mod culprit;
 mod desktop;
 mod downloads;
@@ -301,6 +302,12 @@ fn main() {
             storage::unused_versions,
             storage::delete_versions,
             storage::all_screenshots,
+            crashed::last_crash,
+            crashed::dismiss_crash,
+            crashed::missing_mod,
+            crashed::give_memory,
+            crashed::explains_crashes,
+            crashed::explain_crashes,
             culprit::current_search,
             culprit::start_search,
             culprit::answer_search,

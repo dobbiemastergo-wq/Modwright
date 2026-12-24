@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Notice } from "./App";
 import * as api from "./api";
+import { GAME_ENDED } from "./crash/Crash";
 import { downloads, useJobs } from "./downloads/downloads";
 import { changing, type Task } from "./downloads/queue";
 import { Glyph } from "./icons";
@@ -27,6 +28,10 @@ function usePlaying(id: string) {
       clearTimeout(timer);
     };
   }, [id]);
+  useEffect(() => {
+    if (!playing) return;
+    return () => void window.dispatchEvent(new Event(GAME_ENDED));
+  }, [playing]);
   return [playing, setPlaying] as const;
 }
 

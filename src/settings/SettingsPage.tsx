@@ -1,5 +1,6 @@
+import { explainCrashes, explainsCrashes } from "../crash/api";
 import * as api from "./api";
-import { Memory, Setting, TextSetting, WindowSize } from "./controls";
+import { Check, Memory, Setting, TextSetting, WindowSize } from "./controls";
 import { NewPacks } from "./GameSettings";
 import { PackFilesSetting } from "./desktop";
 import "./settings.css";
@@ -18,6 +19,7 @@ export function SettingsPage(props: {
     (next) => api.saveAppSettings(next.defaults),
     props.onError,
   );
+  const [explains, setExplains] = useSaved(explainsCrashes, explainCrashes, props.onError);
   if (!page) return null;
 
   const { defaults, memory } = page;
@@ -52,6 +54,11 @@ export function SettingsPage(props: {
           />
         </Setting>
         <NewPacks onError={props.onError} />
+        <Setting title="Crashes" text="After a crash, see what went wrong and how to fix it.">
+          {explains !== null && (
+            <Check label="Explain crashes" checked={explains} onChange={setExplains} />
+          )}
+        </Setting>
         <Setting title="Storage" text="See what takes up space, and delete old backups.">
           <div className="buttons">
             <button onClick={props.onStorage}>Open storage</button>

@@ -3,7 +3,8 @@ import type { ExpectPack, Notice } from "./App";
 import * as api from "./api";
 import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
-import { CulpritOffer, CulpritSearch, useSearch } from "./culprit/FindCulprit";
+import { CrashReport, offersSearch, useCrash } from "./crash/Crash";
+import { CulpritOffer, CulpritSearch, StartSearch, useSearch } from "./culprit/FindCulprit";
 import { downloads } from "./downloads/downloads";
 import { ExportPack } from "./ExportPack";
 import { DropFiles } from "./files/DropFiles";
@@ -23,7 +24,7 @@ import { SharePack } from "./SharePack";
 import { RemoveFile } from "./trying/RemoveFile";
 import { PackTrials, type Trials } from "./trying/Trials";
 import { Confirm } from "./ui";
-import { CrashReport, GoBack, Updates, useUpdates } from "./Updates";
+import { GoBack, Updates, useUpdates } from "./Updates";
 import { WholePack } from "./whole/WholePack";
 
 export function PackPage(props: {
@@ -66,6 +67,10 @@ export function PackPage(props: {
   const adding = useAddFiles(props);
   useByHand(props);
   const searching = useSearch(pack.id, props.onError);
+  const crashing = useCrash(pack, props.onError);
+  const [startingSearch, setStartingSearch] = useState(false);
+  /** Goes up when something else changes the settings, so that they are read again. */
+  const [settings, setSettings] = useState(0);
   const { play, onPlay } = props;
   useEffect(() => {
     // A shortcut then only shows how far the search is.
@@ -147,7 +152,23 @@ export function PackPage(props: {
         </div>
       </section>
 
-      <CrashReport updates={updates} />
+      <CrashReport
+        pack={pack}
+        crashing={crashing}
+        disabled={updates.busy !== undefined}
+        onUndo={updates.setGoingBack}
+        onCheckUpdates={() => {
+          setTab("updates");
+          updates.check();
+        }}
+        onFindMod={() => setStartingSearch(true)}
+        onAddMore={() => setTab("find")}
+        onSettings={() => setTab("settings")}
+        onMemory={() => setSettings(settings + 1)}
+        onChange={props.onChange}
+        onNotice={props.onNotice}
+        onError={props.onError}
+      />
       <PackTrials pack={pack} trials={props.trials} />
       <MissingFiles
         pack={pack}
@@ -177,9 +198,16 @@ export function PackPage(props: {
         </button>
       </div>
 
-      {tab === "mods" && <CulpritOffer pack={pack} searching={searching} />}
+      {tab === "mods" && !offersSearch(pack, crashing.crash) && (
+        <CulpritOffer pack={pack} onStart={() => setStartingSearch(true)} />
+      )}
       {tab === "settings" ? (
-        <PackSettings pack={pack} onChange={props.onChange} onError={props.onError} />
+        <PackSettings
+          key={settings}
+          pack={pack}
+          onChange={props.onChange}
+          onError={props.onError}
+        />
       ) : tab === "servers" ? (
         <PackServers pack={pack} onNotice={props.onNotice} onError={props.onError} />
       ) : tab === "history" ? (
@@ -235,6 +263,13 @@ export function PackPage(props: {
       )}
 
       <DropFiles pack={pack} onDrop={(files) => void adding.add(files)} />
+      {startingSearch && (
+        <StartSearch
+          pack={pack}
+          searching={searching}
+          onClose={() => setStartingSearch(false)}
+        />
+      )}
       <GoBack pack={pack} updates={updates} />
       {sharing && <SharePack pack={pack} onClose={() => setSharing(false)} />}
       {removing && (
