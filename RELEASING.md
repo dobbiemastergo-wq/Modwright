@@ -18,6 +18,6 @@ Packyard only installs updates signed with our key. **If the key is lost, instal
 
 ## Each release
 
-1. Raise `version` in `Cargo.toml` and merge that. An update needs a higher version than the one people have.
-2. Under **Actions**, open **Release**, choose **Run workflow** and write what's new. Players see that text.
+1. Raise `version` in `Cargo.toml`, write what's new in `release-notes/<version>.md`, and merge that. An update needs a higher version than the one people have. Players see the text as it is written, on GitHub and in the app, so use plain sentences and lists.
+2. Under **Actions**, open **Release** and choose **Run workflow**.
 3. Try the installer in the [draft release](https://github.com/dobbiemastergo-wq/Packyard/releases), then publish the draft. Publishing sends the update to everyone.
