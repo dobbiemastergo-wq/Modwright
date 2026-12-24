@@ -86,7 +86,11 @@ test(`${OLD} becomes ${NEW}${LIVE ? " with its own button" : ""}`, async () => {
   await browser.close();
   await connect();
   await button("New pack").waitFor();
-  await page.getByText("Old pack").first().click();
+  const seen = () => page.locator("body").innerText();
+  console.log("PACKS PAGE:\n" + (await seen()));
+  await page.getByRole("button", { name: /^Old pack/ }).first().click();
+  await sleep(3000);
+  console.log("PACK PAGE:\n" + (await seen()));
   await page.getByText("Mod Menu").first().waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem("try-release")), "remembered");
   assert.equal(readFileSync(world, "utf8"), "still here");
