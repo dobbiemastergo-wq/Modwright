@@ -18,13 +18,57 @@ export interface Advancement {
   done_at: number | null;
 }
 
+export interface Rule {
+  id: string;
+  name: string;
+  /** `true`, `false` or a number. */
+  value: string;
+}
+
+/** Only what has to change. */
+export interface WorldChanges {
+  name?: string;
+  difficulty?: string;
+  cheats?: boolean;
+  rules: { id: string; value: string }[];
+}
+
+/** All stacks of something together. */
+export interface Carried {
+  name: string;
+  count: number;
+}
+
+/** What could be taken out of a world to make it smaller. */
+export interface Land {
+  chunks: number;
+  /** The shortest visit first. */
+  choices: { seconds: number; chunks: number; bytes: number }[];
+}
+
+export interface Map {
+  path: string;
+  /** Names of the worlds in it. */
+  names: string[];
+  /** The Minecraft version of a world that is newer than the pack's. */
+  newer: string | null;
+}
+
+export interface Sorted {
+  maps: Map[];
+  /** Why these maps can't be used. */
+  refused: string[];
+  /** Paths of what isn't a map. */
+  others: string[];
+}
+
 export interface WorldDetails {
   /** As text, because it can be larger than what a number here can hold. */
   seed: string | null;
   difficulty: string | null;
+  hardcore: boolean;
   cheats: boolean | null;
-  /** The value is `true`, `false` or a number. */
-  rules: { name: string; value: string }[];
+  rules: Rule[];
   /** Those that are done come first. */
   advancements: { name: string; advancements: Advancement[] }[];
 }
@@ -67,6 +111,32 @@ export const playWithFriends = (
 
 export const worldDetails = (id: string, world: string) =>
   invoke<WorldDetails>("world_details", { id, world });
+
+/** These three make a backup of the world first. */
+export const changeWorldSettings = (id: string, world: string, changes: WorldChanges) =>
+  invoke<void>("change_world_settings", { id, world, changes });
+export const restoreInventory = (id: string, world: string, backup: string) =>
+  invoke<void>("restore_inventory", { id, world, backup });
+export const makeWorldSmaller = (
+  id: string,
+  world: string,
+  seconds: number,
+  onStep: (step: Step) => void,
+) => invoke<void>("make_world_smaller", { id, world, seconds, progress: reporting(onStep) });
+
+export const carriedInBackup = (id: string, world: string, backup: string) =>
+  invoke<Carried[]>("carried_in_backup", { id, world, backup });
+export const worldLand = (id: string, world: string, onStep: (step: Step) => void) =>
+  invoke<Land>("world_land", { id, world, progress: reporting(onStep) });
+
+/** Finds the worlds among files and folders on this PC. */
+export const sortMaps = (id: string, paths: string[]) =>
+  invoke<Sorted>("sort_maps", { id, paths });
+/** Null when the player closes the file picker. */
+export const chooseMaps = (id: string) => invoke<Sorted | null>("choose_maps", { id });
+/** Gives the names of the worlds that were added. */
+export const addMap = (id: string, path: string, onStep: (step: Step) => void) =>
+  invoke<string[]>("add_map", { id, path, progress: reporting(onStep) });
 
 export const listDataPacks = (id: string, world: string) =>
   invoke<DataPack[]>("list_data_packs", { id, world });

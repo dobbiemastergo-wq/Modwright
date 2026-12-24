@@ -195,23 +195,27 @@ impl Store {
         let fresh = temp.0.join(world);
         copy(source, &fresh)?;
 
-        let saves = pack.join("files").join(WORLDS);
-        fs::create_dir_all(&saves)?;
-        let target = saves.join(world);
-        let aside = if fs::symlink_metadata(&target).is_ok() {
-            Some(set_aside(&pack, world, "Before going back to a backup")?)
-        } else {
-            None
-        };
-        if let Err(error) = fs::rename(&fresh, &target) {
-            if let Some(aside) = aside {
-                fs::rename(aside.join(WORLDS).join(world), &target)?;
-                let _ = fs::remove_dir_all(aside);
-            }
-            return Err(error.into());
-        }
-        clean_up(&pack, world);
-        Ok(())
+        replace(&pack, world, &fresh, "Before going back to a backup", false)
+    }
+
+    /// Makes a changed copy of a world, and puts that in its place. The world as it
+    /// was becomes a backup, which is only cleaned up automatically when it isn't
+    /// `for_good`. `make` gets the world and where its copy goes.
+    pub(super) fn change_world(
+        &self,
+        id: &str,
+        world: &str,
+        (reason, for_good): (&str, bool),
+        make: impl FnOnce(&Path, &Path) -> Result<()>,
+    ) -> Result<()> {
+        let pack = self.ready_for_worlds(id)?;
+        let source = existing(&pack, world)?;
+        let temp = Staged::new(&pack)?;
+        let fresh = temp.0.join(world);
+        make(&source, &fresh)?;
+        // The game may have been started in the meantime.
+        self.ready(id)?;
+        replace(&pack, world, &fresh, reason, for_good)
     }
 
     /// Copies a world to another pack, under another name if that pack already has
@@ -225,10 +229,7 @@ impl Store {
 
         let saves = pack.join("files").join(WORLDS);
         fs::create_dir_all(&saves)?;
-        let numbered = (2..).map(|n| format!("{world} ({n})"));
-        let mut names = std::iter::once(world.to_owned()).chain(numbered);
-        let free = |name: &String| fs::symlink_metadata(saves.join(name)).is_err();
-        let name = names.find(free).unwrap_or_else(|| world.to_owned());
+        let name = free_name(&saves, world);
         fs::rename(fresh, saves.join(&name))?;
         Ok(name)
     }
@@ -286,10 +287,10 @@ impl Info {
 }
 
 /// A work folder that only ever holds copies, so it can always be deleted.
-struct Staged(PathBuf);
+pub(super) struct Staged(pub PathBuf);
 
 impl Staged {
-    fn new(pack: &Path) -> Result<Self> {
+    pub fn new(pack: &Path) -> Result<Self> {
         let name = format!("{TEMP_PREFIX}{}", Uuid::new_v4());
         let path = pack.join(WORLD_BACKUPS).join(name);
         fs::create_dir_all(&path)?;
@@ -307,10 +308,39 @@ fn new_backup(pack: &Path) -> PathBuf {
     pack.join(WORLD_BACKUPS).join(Uuid::new_v4().to_string())
 }
 
+/// This name, or one with a number if the pack already has a world in that folder.
+pub(super) fn free_name(saves: &Path, name: &str) -> String {
+    let numbered = (2..).map(|n| format!("{name} ({n})"));
+    let mut names = std::iter::once(name.to_owned()).chain(numbered);
+    let free = |name: &String| fs::symlink_metadata(saves.join(name)).is_err();
+    names.find(free).unwrap_or_else(|| name.to_owned())
+}
+
+/// Puts a finished world in the pack. The one that is there becomes a backup.
+fn replace(pack: &Path, world: &str, fresh: &Path, reason: &str, for_good: bool) -> Result<()> {
+    let saves = pack.join("files").join(WORLDS);
+    fs::create_dir_all(&saves)?;
+    let target = saves.join(world);
+    let aside = if fs::symlink_metadata(&target).is_ok() {
+        Some(set_aside(pack, world, reason, for_good)?)
+    } else {
+        None
+    };
+    if let Err(error) = fs::rename(fresh, &target) {
+        if let Some(aside) = aside {
+            fs::rename(aside.join(WORLDS).join(world), &target)?;
+            let _ = fs::remove_dir_all(aside);
+        }
+        return Err(error.into());
+    }
+    clean_up(pack, world);
+    Ok(())
+}
+
 /// Moves a world out of the pack and into a new backup, whose folder is returned.
-fn set_aside(pack: &Path, world: &str, reason: &str) -> Result<PathBuf> {
+fn set_aside(pack: &Path, world: &str, reason: &str, for_good: bool) -> Result<PathBuf> {
     let backup = new_backup(pack);
-    let info = Info::new(pack, reason, false)?;
+    let info = Info::new(pack, reason, for_good)?;
     fs::create_dir_all(backup.join(WORLDS))?;
     let result = info.write(&backup).and_then(|()| {
         let from = pack.join("files").join(WORLDS).join(world);
@@ -405,7 +435,7 @@ fn read_level(world: &Path) -> Level {
         .unwrap_or_default()
 }
 
-fn name_of(level: &Level, folder: &str) -> String {
+pub(super) fn name_of(level: &Level, folder: &str) -> String {
     let name = level.name.as_ref().filter(|name| !name.trim().is_empty());
     name.map_or(folder, |name| name).to_owned()
 }

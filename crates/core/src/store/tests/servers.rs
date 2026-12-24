@@ -152,3 +152,70 @@ async fn joins_a_server_once() {
     launcher.remove(&pack.id).unwrap();
     assert_eq!(entries(), json!({}));
 }
+
+#[tokio::test]
+async fn adds_changes_and_removes_servers() {
+    let w = World::new().await;
+    let pack = w.pack().await;
+    let id = &pack.id;
+    let save = |old: Option<&str>, name: &str, address: &str| {
+        w.store
+            .save_server(id, old, name, address)
+            .map_err(|e| e.to_string())
+    };
+    let remove = |address: &str| w.store.remove_server(id, address).unwrap();
+    let names = || -> Vec<_> {
+        let all = w.store.servers(id).unwrap().into_iter();
+        all.map(|s| (s.name, s.address)).collect()
+    };
+    let pair = |name: &str, address: &str| (name.to_owned(), address.to_owned());
+
+    save(None, " Friends ", "Play.example.net:25565").unwrap();
+    save(None, "", "two.example.net:7").unwrap();
+    let both = [
+        pair("Friends", "play.example.net"),
+        pair("two.example.net:7", "two.example.net:7"),
+    ];
+    assert_eq!(names(), both);
+    assert!(save(None, "Again", "play.example.net").is_err());
+    let clash = save(Some("two.example.net:7"), "Two", "play.example.net");
+    assert!(clash.unwrap_err().contains("already"));
+    assert!(save(None, "Odd", "not an address").is_err());
+    remove("two.example.net:7");
+    assert_eq!(names(), both[..1]);
+
+    // What the game wrote stays, except for what changes.
+    let servers = [
+        ("§aHome", "home.example.net", false),
+        ("Minecraft Server", "direct.example.net", true),
+    ];
+    w.write(&pack, "servers.dat", list(&servers));
+    save(Some("home.example.net"), "Home", "home.example.net").unwrap();
+    assert_eq!(
+        fs::read(w.file(&pack, "servers.dat")).unwrap().len(),
+        list(&servers).len() - "\u{1}\0\u{6}hidden\0".len(),
+        "only the mark that it is hidden is gone"
+    );
+    save(Some("home.example.net"), "New home", "new.example.net").unwrap();
+    let all = w.store.servers(id).unwrap();
+    assert_eq!((all[0].name.as_str(), &all[0].icon), ("New home", &None));
+    // One that was joined without adding it gets a name.
+    save(Some("direct.example.net"), "Direct", "direct.example.net").unwrap();
+    assert_eq!(names()[1], pair("Direct", "direct.example.net"));
+
+    // One that only the logs know goes away until it is played on again.
+    let log = |clock| join("logs.example.net", 25565, clock);
+    w.old_log(&pack, "2020-01-02-1.log.gz", &log("10:00:00"));
+    assert_eq!(names().len(), 3);
+    save(Some("logs.example.net"), "Logs", "logs.example.net").unwrap();
+    assert_eq!(names()[0], pair("Logs", "logs.example.net"));
+    remove("logs.example.net");
+    assert_eq!(names().len(), 2);
+    let later = "2099-01-02-1.log.gz";
+    w.old_log(&pack, later, &log("10:00:00"));
+    assert_eq!(names().len(), 3);
+
+    w.write(&pack, "servers.dat", b"damaged");
+    assert!(save(None, "New", "new.example.net").is_err());
+    assert_eq!(fs::read(w.file(&pack, "servers.dat")).unwrap(), b"damaged");
+}

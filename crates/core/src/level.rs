@@ -1,13 +1,9 @@
 //! Reads what a world says about itself in its `level.dat`: gzipped NBT, which
 //! is Minecraft's own data format.
 
-use std::{fs::File, io::Read, path::Path};
+use std::{io::Read, path::Path};
 
-use flate2::read::GzDecoder;
-
-/// Far more than a real `level.dat` has.
-const MAX_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_DEPTH: usize = 64;
+use crate::nbt::{self, Nbt};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Level {
@@ -23,106 +19,31 @@ pub struct Level {
 
 /// Returns nothing if the file can't be read or understood.
 pub fn read(file: &Path) -> Option<Level> {
-    let mut data = Vec::new();
-    let unzipped = GzDecoder::new(File::open(file).ok()?);
-    unzipped.take(MAX_BYTES).read_to_end(&mut data).ok()?;
-    parse(&data)
+    parse(&nbt::unzipped(file)?)
+}
+
+/// The same, for a file that isn't on the disk itself.
+pub fn read_from(file: impl Read) -> Option<Level> {
+    parse(&nbt::unzip(file)?)
 }
 
 fn parse(data: &[u8]) -> Option<Level> {
-    let mut level = Level::default();
-    let mut reader = Reader(data);
-    let kind = reader.byte()?;
-    reader.text()?;
-    // The outermost thing is always a compound, without a useful name.
-    (kind == COMPOUND).then_some(())?;
-    reader.value(kind, "", 0, &mut level)?;
-    Some(level)
-}
-
-const LIST: u8 = 9;
-const COMPOUND: u8 = 10;
-
-struct Reader<'a>(&'a [u8]);
-
-impl<'a> Reader<'a> {
-    fn bytes(&mut self, count: usize) -> Option<&'a [u8]> {
-        let (taken, rest) = self.0.split_at_checked(count)?;
-        self.0 = rest;
-        Some(taken)
-    }
-
-    fn byte(&mut self) -> Option<u8> {
-        Some(self.bytes(1)?[0])
-    }
-
-    /// A whole number of this many bytes, the largest part first.
-    fn number(&mut self, size: usize) -> Option<i64> {
-        let bytes = self.bytes(size)?;
-        let first = i64::from(*bytes.first()? as i8);
-        let rest = bytes[1..].iter();
-        Some(rest.fold(first, |n, b| (n << 8) | i64::from(*b)))
-    }
-
-    fn text(&mut self) -> Option<String> {
-        let length = self.bytes(2)?;
-        let length = u16::from_be_bytes([length[0], length[1]]);
-        let bytes = self.bytes(length.into())?;
-        Some(String::from_utf8_lossy(bytes).into_owned())
-    }
-
-    /// Goes past one value, and keeps it if it is one of those in `Level`.
-    fn value(&mut self, kind: u8, path: &str, depth: usize, level: &mut Level) -> Option<()> {
-        if depth > MAX_DEPTH {
-            return None;
-        }
-        match kind {
-            1..=4 => {
-                let number = self.number(1 << (kind - 1))?;
-                match path {
-                    "/Data/LastPlayed" => level.last_played = Some(number / 1000),
-                    "/Data/GameType" => level.mode = Some(number),
-                    // The second one is since Minecraft 26.1.
-                    "/Data/hardcore" | "/Data/difficulty_settings/hardcore" => {
-                        level.hardcore = number != 0
-                    }
-                    _ => {}
-                }
-            }
-            5 => drop(self.bytes(4)?),
-            6 => drop(self.bytes(8)?),
-            8 => {
-                let text = self.text()?;
-                match path {
-                    "/Data/LevelName" => level.name = Some(text),
-                    "/Data/Version/Name" => level.minecraft = Some(text),
-                    _ => {}
-                }
-            }
-            LIST => {
-                let kind = self.byte()?;
-                for _ in 0..self.number(4)? {
-                    // What is in a list has no name, so none of it can be wanted.
-                    self.value(kind, "/", depth + 1, level)?;
-                }
-            }
-            COMPOUND => loop {
-                let kind = self.byte()?;
-                if kind == 0 {
-                    break;
-                }
-                let path = format!("{path}/{}", self.text()?);
-                self.value(kind, &path, depth + 1, level)?;
-            },
-            7 | 11 | 12 => {
-                let size = [1, 4, 8][usize::from(kind.saturating_sub(10))];
-                let count = usize::try_from(self.number(4)?).ok()?;
-                self.bytes(count.checked_mul(size)?)?;
-            }
-            _ => return None,
-        }
-        Some(())
-    }
+    let top = Nbt::parse(data).filter(|top| matches!(top, Nbt::Compound(_)))?;
+    let Some(data) = top.get("Data") else {
+        return Some(Level::default());
+    };
+    let new = data.get("difficulty_settings");
+    Some(Level {
+        name: data.text("LevelName").map(str::to_owned),
+        last_played: data.number("LastPlayed").map(|time| time / 1000),
+        mode: data.number("GameType"),
+        // The second one is since Minecraft 26.1.
+        hardcore: data.is_true("hardcore") || new.is_some_and(|d| d.is_true("hardcore")),
+        minecraft: data
+            .get("Version")
+            .and_then(|v| v.text("Name"))
+            .map(str::to_owned),
+    })
 }
 
 #[cfg(test)]

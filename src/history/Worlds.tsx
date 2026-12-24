@@ -13,7 +13,9 @@ import * as api from "./api";
 import { type SectionProps, useFresh } from "./HistoryPage";
 import { size, when } from "./words";
 
-export function Worlds(props: SectionProps & { onChange: (pack: Pack) => void }) {
+export function Worlds(
+  props: SectionProps & { onChange: (pack: Pack) => void; onAddMap: () => void },
+) {
   const { pack, onNotice, onError } = props;
   const load = useCallback(() => api.listWorlds(pack.id), [pack.id]);
   const [worlds, refresh] = useFresh(load, onError);
@@ -97,14 +99,21 @@ export function Worlds(props: SectionProps & { onChange: (pack: Pack) => void })
 
   return (
     <section className="history-section">
-      <h2>Worlds</h2>
+      <div className="worlds-heading">
+        <h2>Worlds</h2>
+        <button title="A zip or folder with a world in it" onClick={props.onAddMap}>
+          <Glyph name="import" />
+          Add a map
+        </button>
+      </div>
       {busy && <Progress label={busy} step={null} />}
       {here.length > 0 && list(here)}
       {here.length > 0 && !here.some((w) => w.can_play) && (
         <p>Going straight to a world from here needs Minecraft 1.20 or newer.</p>
       )}
       {worlds && here.length === 0 && (
-        <p className="none">Worlds you make in this pack show up here.</p>
+        <p className="none">Worlds you make in this pack show up here. You can also drag a downloaded map onto this
+          window: a zip, or its folder.</p>
       )}
       {gone.length > 0 && (
         <>
