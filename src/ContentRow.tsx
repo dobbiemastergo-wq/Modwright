@@ -54,8 +54,13 @@ export function ContentRow(props: {
       </div>
       <Heart item={item} onError={props.onError} />
       {file ? (
-        <button aria-label={`Remove ${title}`} onClick={() => props.onRemove(file)}>
-          Remove
+        <button
+          className="remove"
+          aria-label={`Remove ${title}`}
+          title="Remove"
+          onClick={() => props.onRemove(file)}
+        >
+          <Glyph name="bin" />
         </button>
       ) : (
         <>
