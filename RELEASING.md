@@ -9,7 +9,7 @@ Packyard only installs updates signed with our key. **If the key is lost, instal
 1. Open PowerShell on Windows and paste this line. It makes the key, puts it on your clipboard and opens the right page on GitHub.
 
    ```powershell
-   irm https://raw.githubusercontent.com/dobbiemastergo-wq/Modwright/main/scripts/make-signing-key.ps1 | iex
+   irm https://raw.githubusercontent.com/dobbiemastergo-wq/Packyard/main/scripts/make-signing-key.ps1 | iex
    ```
 
 2. On that page, name the secret `TAURI_SIGNING_PRIVATE_KEY`, paste the key and click **Add secret**. Then press Enter in PowerShell.
@@ -20,4 +20,4 @@ Packyard only installs updates signed with our key. **If the key is lost, instal
 
 1. Raise `version` in `Cargo.toml` and merge that. An update needs a higher version than the one people have.
 2. Under **Actions**, open **Release**, choose **Run workflow** and write what's new. Players see that text.
-3. Try the installer in the [draft release](https://github.com/dobbiemastergo-wq/Modwright/releases), then publish the draft. Publishing sends the update to everyone.
+3. Try the installer in the [draft release](https://github.com/dobbiemastergo-wq/Packyard/releases), then publish the draft. Publishing sends the update to everyone.
