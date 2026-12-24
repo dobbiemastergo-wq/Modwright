@@ -191,3 +191,76 @@ async fn leaves_out_what_is_switched_off() {
     assert_eq!(copy.files.len(), 1);
     assert_eq!(copy.files[0].path, "resourcepacks/b.zip");
 }
+
+#[tokio::test]
+async fn a_shared_file_also_has_the_settings_and_the_picture() {
+    let w = World::new().await;
+    let a = w.release(A, "a", "a.jar").await;
+    let b = w.release(B, "b", "b.jar").await;
+    w.knows(&[&a, &b]).await;
+    w.titles(&["a", "b"]).await;
+    let pack = w.pack().await;
+    w.add(&pack, "a").await.unwrap();
+    w.add(&pack, "b").await.unwrap();
+    let off = ["mods/b.jar".to_owned()];
+    w.store.switch(&pack.id, &off, false).unwrap();
+    for (at, body) in [
+        ("mods/private.jar", "mine"),
+        ("config/a.toml", "x = 1"),
+        ("options.txt", "key_forward:w"),
+        ("saves/World/level.dat", "world"),
+    ] {
+        let file = w.file(&pack, at);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, body).unwrap();
+    }
+    let folder = w.dir.path().join("packs").join(&pack.id);
+    let picture = b"\xff\xd8\xffmy picture";
+    fs::write(folder.join("picture.jpg"), picture).unwrap();
+    fs::write(folder.join("icon.png"), b"\x89PNG\r\n\x1a\nicon").unwrap();
+
+    let file = w.dir.path().join("My pack.packyard");
+    let gone = w.store.share_file(&w.api, &pack.id, &file).await.unwrap();
+    assert!(gone.is_empty());
+    let preview = crate::preview(&file).unwrap();
+    assert_eq!(preview.name, "My pack");
+    assert_eq!(preview.mods, ["A", "private"]);
+    assert_eq!(preview.size, 8);
+    let mut zip = crate::archive::Archive::open(&file).unwrap();
+    assert!(
+        !zip.names().iter().any(|n| n == "mods/a.jar"),
+        "it is small"
+    );
+    assert!(zip.read("config/a.toml").unwrap().is_some());
+
+    let made = w.store.import(&w.api, &file, &quiet).await.unwrap();
+    let read = |at| fs::read_to_string(w.file(&made, at)).ok();
+    assert_eq!(read("mods/a.jar").as_deref(), Some("jar of a"));
+    assert_eq!(read("mods/private.jar").as_deref(), Some("mine"));
+    assert_eq!(read("config/a.toml").as_deref(), Some("x = 1"));
+    for private in [
+        "options.txt",
+        "saves/World/level.dat",
+        "mods/b.jar.disabled",
+    ] {
+        assert_eq!(read(private), None, "{private}");
+    }
+    assert_eq!(made.files.len(), 2);
+    let new = w.dir.path().join("packs").join(&made.id);
+    assert_eq!(fs::read(new.join("picture.jpg")).unwrap(), picture);
+    assert!(new.join("icon.png").is_file() && new.join("settings.json").is_file());
+    w.assert_tidy();
+}
+
+#[tokio::test]
+async fn a_modrinth_pack_keeps_its_landscape() {
+    let w = World::new().await;
+    let pack = w.pack().await;
+    let folder = w.dir.path().join("packs").join(&pack.id);
+    fs::write(folder.join("cover.json"), r#"{"look":"village","seed":4}"#).unwrap();
+    let file = w.dir.path().join("x.mrpack");
+    w.store.export(&w.api, &pack.id, &file).unwrap();
+    let made = w.store.import(&w.api, &file, &quiet).await.unwrap();
+    assert_eq!(w.store.cover(&made.id).unwrap().unwrap().look, "village");
+    assert!(!w.file(&made, "packyard").exists());
+}

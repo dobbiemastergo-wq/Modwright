@@ -229,9 +229,11 @@ pub(super) async fn unpack(
         manifest = curseforge::read_manifest(&mut zip, &root)?.map(|m| (root, m));
     }
     let mut imported = if let Some(root) = ours {
-        zipping::unpack(api, &mut zip, &root, folder, id).await?
+        zipping::unpack(api, &mut zip, &root, folder, id, progress).await?
     } else if let Some(root) = zip.folder_with(mrpack::INDEX) {
-        whole(mrpack::import(api, &mut zip, &root, &game, id, progress).await?)
+        let pack = mrpack::import(api, &mut zip, &root, &game, id, progress).await?;
+        zipping::unpack_looks(&mut zip, &root, folder)?;
+        whole(pack)
     } else if let Some((root, mut manifest)) = manifest {
         if manifest.name.trim().is_empty() {
             manifest.name = name.into_owned();

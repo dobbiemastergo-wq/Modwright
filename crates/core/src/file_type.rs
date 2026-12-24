@@ -1,4 +1,5 @@
-//! Opening `.mrpack` files in Packyard when the player double-clicks them.
+//! Opening `.mrpack` files, and Packyard's own `.packyard` files, in Packyard when the
+//! player double-clicks them.
 //!
 //! Packyard always offers to, so it is in the "Open with" list. It only becomes the
 //! app that opens them if there is none yet, or when the player asks for it.
@@ -9,9 +10,6 @@ use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE};
 
 use crate::{Error, Result};
 
-const ENDING: &str = ".mrpack";
-/// What Windows knows our way of opening them by.
-const OURS: &str = "Packyard.mrpack";
 const COMMAND: &str = r"shell\open\command";
 /// Which app opened them before, to give it back when Packyard is uninstalled.
 const BEFORE: &str = "Before";
@@ -19,18 +17,34 @@ const BEFORE: &str = "Before";
 const DEFAULT: &str = "";
 
 pub struct FileType {
+    ending: &'static str,
+    /// What Windows knows our way of opening them by.
+    ours: &'static str,
+    /// What Windows calls such a file.
+    title: &'static str,
     /// Where apps say what they open, for this player and for the whole PC.
     classes: String,
     /// What the player chose in Windows itself, which only Windows may change.
     choice: String,
 }
 
-impl Default for FileType {
-    fn default() -> Self {
+impl FileType {
+    pub fn modrinth() -> Self {
+        Self::new(".mrpack", "Packyard.mrpack", "Modrinth modpack")
+    }
+
+    pub fn packyard() -> Self {
+        Self::new(".packyard", "Packyard.packyard", "Packyard modpack")
+    }
+
+    fn new(ending: &'static str, ours: &'static str, title: &'static str) -> Self {
         Self {
+            ending,
+            ours,
+            title,
             classes: r"Software\Classes".into(),
             choice: format!(
-                r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ENDING}"
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ending}"
             ),
         }
     }
@@ -41,10 +55,10 @@ impl FileType {
     pub fn offer(&self, program: &Path) -> Result<()> {
         let program = program.display();
         let command = format!("\"{program}\" \"%1\"");
-        let known = self.open(&format!(r"{OURS}\{COMMAND}"));
+        let known = self.open(&format!(r"{}\{COMMAND}", self.ours));
         if known.and_then(|key| text(&key, DEFAULT)).as_ref() != Some(&command) {
-            let ours = self.create(OURS)?;
-            set(&ours, DEFAULT, "Modrinth modpack")?;
+            let ours = self.create(self.ours)?;
+            set(&ours, DEFAULT, self.title)?;
             set(
                 &create(&ours, "DefaultIcon")?,
                 DEFAULT,
@@ -57,8 +71,8 @@ impl FileType {
             )?;
             set(&create(&ours, COMMAND)?, DEFAULT, &command)?;
             set(
-                &self.create(&format!(r"{ENDING}\OpenWithProgids"))?,
-                OURS,
+                &self.create(&format!(r"{}\OpenWithProgids", self.ending))?,
+                self.ours,
                 "",
             )?;
             tell_windows();
@@ -70,7 +84,7 @@ impl FileType {
     }
 
     pub fn is_ours(&self) -> bool {
-        self.opener().as_deref() == Some(OURS)
+        self.opener().as_deref() == Some(self.ours)
     }
 
     /// The player wants Packyard to open them. False if they once chose another app
@@ -82,36 +96,36 @@ impl FileType {
 
     /// Leaves everything the way it was without Packyard.
     pub fn clean_up(&self) -> Result<()> {
-        if let Some(ending) = self.open_to_change(ENDING) {
-            if text(&ending, DEFAULT).as_deref() == Some(OURS) {
-                let before = self.open(OURS).and_then(|ours| text(&ours, BEFORE));
+        if let Some(ending) = self.open_to_change(self.ending) {
+            if text(&ending, DEFAULT).as_deref() == Some(self.ours) {
+                let before = self.open(self.ours).and_then(|ours| text(&ours, BEFORE));
                 match before.filter(|app| self.works(app)) {
                     Some(app) => set(&ending, DEFAULT, &app)?,
                     None => ending.remove_value(DEFAULT).map_err(failed)?,
                 }
             }
             if let Ok(offers) = ending.options().read().write().open("OpenWithProgids") {
-                let _ = offers.remove_value(OURS);
+                let _ = offers.remove_value(self.ours);
             }
         }
-        if self.open(OURS).is_some() {
+        if self.open(self.ours).is_some() {
             let classes = CURRENT_USER.create(&self.classes).map_err(failed)?;
-            classes.remove_tree(OURS).map_err(failed)?;
+            classes.remove_tree(self.ours).map_err(failed)?;
             tell_windows();
         }
         Ok(())
     }
 
     fn make_default(&self) -> Result<()> {
-        let ending = self.create(ENDING)?;
+        let ending = self.create(self.ending)?;
         let before = text(&ending, DEFAULT);
-        if before.as_deref() == Some(OURS) {
+        if before.as_deref() == Some(self.ours) {
             return Ok(());
         }
         if let Some(app) = before {
-            set(&self.create(OURS)?, BEFORE, &app)?;
+            set(&self.create(self.ours)?, BEFORE, &app)?;
         }
-        set(&ending, DEFAULT, OURS)?;
+        set(&ending, DEFAULT, self.ours)?;
         tell_windows();
         Ok(())
     }
@@ -126,7 +140,9 @@ impl FileType {
             });
         chosen.or_else(|| {
             [CURRENT_USER, LOCAL_MACHINE].into_iter().find_map(|root| {
-                let key = root.open(format!(r"{}\{ENDING}", self.classes)).ok()?;
+                let key = root
+                    .open(format!(r"{}\{}", self.classes, self.ending))
+                    .ok()?;
                 text(&key, DEFAULT).filter(|app| self.works(app))
             })
         })
@@ -134,12 +150,12 @@ impl FileType {
 
     fn others_offer(&self) -> bool {
         [CURRENT_USER, LOCAL_MACHINE].into_iter().any(|root| {
-            let key = root.open(format!(r"{}\{ENDING}\OpenWithProgids", self.classes));
+            let key = root.open(format!(r"{}\{}\OpenWithProgids", self.classes, self.ending));
             key.is_ok_and(|key| {
                 let values = key.values().into_iter().flatten();
                 values
                     .into_iter()
-                    .any(|(app, _)| app != OURS && self.works(&app))
+                    .any(|(app, _)| app != self.ours && self.works(&app))
             })
         })
     }
@@ -200,6 +216,7 @@ mod tests {
             let file_type = FileType {
                 classes: format!(r"{root}\Classes"),
                 choice: format!(r"{root}\Choice"),
+                ..FileType::modrinth()
             };
             (Self(root), file_type)
         }
@@ -220,19 +237,29 @@ mod tests {
     fn opens_them_if_nothing_else_does() {
         let (_scratch, file_type) = Scratch::new();
         // Left behind by an app that is gone.
-        set(&file_type.create(ENDING).unwrap(), DEFAULT, "Gone").unwrap();
+        set(
+            &file_type.create(file_type.ending).unwrap(),
+            DEFAULT,
+            "Gone",
+        )
+        .unwrap();
         file_type.offer(Path::new(r"C:\a\packyard.exe")).unwrap();
         assert!(file_type.is_ours());
         file_type.offer(Path::new(r"C:\b\packyard.exe")).unwrap();
-        let command = file_type.open(&format!(r"{OURS}\{COMMAND}")).unwrap();
+        let command = file_type
+            .open(&format!(r"{}\{COMMAND}", file_type.ours))
+            .unwrap();
         assert_eq!(
             text(&command, DEFAULT).unwrap(),
             r#""C:\b\packyard.exe" "%1""#
         );
 
         file_type.clean_up().unwrap();
-        assert!(!file_type.is_ours() && file_type.open(OURS).is_none());
-        assert_eq!(text(&file_type.open(ENDING).unwrap(), DEFAULT), None);
+        assert!(!file_type.is_ours() && file_type.open(file_type.ours).is_none());
+        assert_eq!(
+            text(&file_type.open(file_type.ending).unwrap(), DEFAULT),
+            None
+        );
         file_type.clean_up().unwrap();
     }
 
@@ -240,7 +267,12 @@ mod tests {
     fn leaves_another_app_alone_until_asked() {
         let (_scratch, file_type) = Scratch::new();
         install_other(&file_type);
-        set(&file_type.create(ENDING).unwrap(), DEFAULT, "Other").unwrap();
+        set(
+            &file_type.create(file_type.ending).unwrap(),
+            DEFAULT,
+            "Other",
+        )
+        .unwrap();
         file_type.offer(Path::new("packyard.exe")).unwrap();
         assert_eq!(file_type.opener().as_deref(), Some("Other"));
 
@@ -254,7 +286,7 @@ mod tests {
     fn does_not_decide_between_apps_that_offer() {
         let (_scratch, file_type) = Scratch::new();
         install_other(&file_type);
-        let offers = file_type.create(&format!(r"{ENDING}\OpenWithProgids"));
+        let offers = file_type.create(&format!(r"{}\OpenWithProgids", file_type.ending));
         set(&offers.unwrap(), "Other", "").unwrap();
         file_type.offer(Path::new("packyard.exe")).unwrap();
         assert_eq!(file_type.opener(), None);

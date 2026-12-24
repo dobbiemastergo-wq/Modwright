@@ -178,7 +178,7 @@ impl Store {
 }
 
 /// Records that the player set something, so that it reaches the launcher.
-fn choose(folder: &Path) -> Result<()> {
+pub(super) fn choose(folder: &Path) -> Result<()> {
     let file = folder.join(SETTINGS);
     if file.is_file() {
         return Ok(());

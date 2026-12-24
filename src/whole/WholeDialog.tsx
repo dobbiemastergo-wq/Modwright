@@ -107,7 +107,7 @@ export function WholeDialog(props: {
             <p>
               {comparing
                 ? "Your friend presses Share on their pack and sends you the code."
-                : "Paste your friend's new code, or choose the .mrpack file they sent."}
+                : "Paste your friend's new code, or choose the file they sent."}
             </p>
             <textarea
               aria-label="Code"

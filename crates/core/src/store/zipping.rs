@@ -14,20 +14,28 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Origin, Source, Store,
+    Origin, Source, Store, download_all,
     importing::Imported,
     origin::Record,
-    settings::{COVER, Cover, ICON, PICTURE, SETTINGS, image_kind, read, read_bytes, write},
+    settings::{
+        COVER, Cover, ICON, PICTURE, SETTINGS, choose, image_kind, read, read_bytes, write,
+    },
 };
 use crate::{
-    Api, Error, Loader, MemoryAdvice, Pack, PackSettings, Result, Window, archive::Archive,
-    content::list_rest, extras::ABOUT_FOLDER, mrpack::write_zip, paths::safe_relative,
+    Api, Error, Loader, MemoryAdvice, Pack, PackSettings, Progress, Result, Window,
+    archive::Archive,
+    content::list_rest,
+    extras::ABOUT_FOLDER,
+    mrpack::{Preview, write_zip},
+    paths::safe_relative,
 };
 
 /// The text that says what the pack is.
-pub(super) const ABOUT: &str = "packyard/pack.json";
-/// Goes up when an older Packyard would get a newer file wrong.
-const FORMAT: u32 = 1;
+pub(crate) const ABOUT: &str = "packyard/pack.json";
+/// Goes up when an older Packyard would get a newer file wrong. Each file has the
+/// lowest one that is right for it, so that older ones can read it if possible.
+const FORMAT: u32 = 2;
+const WITH_ALL_FILES: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
 struct About {
@@ -53,6 +61,98 @@ struct About {
     /// The modpack that this pack follows, and the files that one had.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     follows: Option<(Source, Record)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shared: Option<Shared>,
+}
+
+/// In a file that is made to be small: what is on Modrinth isn't in it, but gets
+/// downloaded.
+#[derive(Serialize, Deserialize)]
+pub(super) struct Shared {
+    pub code: String,
+    /// Their names and size together, to show before anything is downloaded.
+    pub files: Vec<String>,
+    pub size: u64,
+}
+
+pub(super) fn about_shared(pack: &Pack, shared: Shared) -> Result<Vec<u8>> {
+    Ok(serde_json::to_vec_pretty(&About {
+        format: FORMAT,
+        name: pack.name.clone(),
+        version: pack.version.clone(),
+        minecraft: pack.minecraft.clone(),
+        loader: pack.loader,
+        loader_version: pack.loader_version.clone(),
+        automatic: HashSet::new(),
+        pinned: HashSet::new(),
+        memory: None,
+        window: None,
+        cover: None,
+        follows: None,
+        shared: Some(shared),
+    })?)
+}
+
+/// The pack's own picture or landscape, the way it goes in a pack file.
+pub(super) fn looks(folder: &Path) -> Result<Vec<(String, Vec<u8>)>> {
+    let mut found = Vec::new();
+    for name in [PICTURE, ICON, COVER] {
+        let bytes = read_bytes(&folder.join(name))?;
+        found.extend(bytes.map(|bytes| (format!("{ABOUT_FOLDER}/{name}"), bytes)));
+    }
+    Ok(found)
+}
+
+/// Gives a new pack the looks from its file. Says whether there were any.
+pub(super) fn unpack_looks(zip: &mut Archive, root: &str, folder: &Path) -> Result<bool> {
+    let mut looks = false;
+    for name in [PICTURE, ICON, COVER] {
+        let bytes = zip.read(&format!("{root}{ABOUT_FOLDER}/{name}"))?;
+        let fits = |bytes: &Vec<u8>| match name {
+            COVER => serde_json::from_slice::<Cover>(bytes).is_ok(),
+            _ => image_kind(bytes) == Some(name),
+        };
+        if let Some(bytes) = bytes.filter(fits) {
+            write(&folder.join(name), &bytes)?;
+            looks = true;
+        }
+    }
+    if looks {
+        choose(folder)?;
+    }
+    Ok(looks)
+}
+
+/// What is in a file of Packyard's own, without unpacking it.
+pub(crate) fn preview(zip: &mut Archive, root: &str) -> Result<Preview> {
+    let about = read_about(zip, root)?;
+    let inside = zip.names().iter().filter_map(|name| {
+        let file = name.strip_prefix(root)?.strip_prefix("mods/")?;
+        (!file.contains('/')).then(|| file.strip_suffix(".jar"))?
+    });
+    let mut mods: Vec<String> = inside.map(str::to_owned).collect();
+    let shared = about.shared;
+    let size = shared.as_ref().map_or(0, |s| s.size);
+    mods.extend(shared.into_iter().flat_map(|s| s.files));
+    mods.sort_by_key(|name| name.to_lowercase());
+    Ok(Preview {
+        name: about.name,
+        version: about.version,
+        minecraft: about.minecraft,
+        loader: about.loader,
+        mods,
+        size,
+    })
+}
+
+fn read_about(zip: &mut Archive, root: &str) -> Result<About> {
+    let text = zip.read(&format!("{root}{ABOUT}"))?.unwrap_or_default();
+    if serde_json::from_slice::<Format>(&text)?.format > FORMAT {
+        return Err(Error::msg(
+            "This pack was made by a newer Packyard. Update Packyard and try again.",
+        ));
+    }
+    Ok(serde_json::from_slice(&text)?)
 }
 
 /// Only to see if the rest can be read.
@@ -79,12 +179,13 @@ impl Store {
         };
         let follows = pack.origin.as_ref();
         let about = About {
-            format: FORMAT,
+            format: WITH_ALL_FILES,
             name: pack.name.clone(),
             version: pack.version.clone(),
             minecraft: pack.minecraft.clone(),
             loader: pack.loader,
             loader_version: pack.loader_version.clone(),
+            shared: None,
             automatic: paths(|f| f.automatic),
             pinned: paths(|f| f.pinned),
             memory: own.memory.flatten(),
@@ -92,14 +193,8 @@ impl Store {
             cover: read(&folder.join(COVER))?,
             follows: follows.and_then(|o| Some((o.source.clone(), o.files(&folder)?))),
         };
-        let picture = |name| -> Result<_> {
-            let bytes = read_bytes(&folder.join(name))?;
-            Ok(bytes.map(|bytes| (format!("{ABOUT_FOLDER}/{name}"), bytes)))
-        };
-        let pictures = [picture(PICTURE)?, picture(ICON)?];
-        let mut texts = vec![(ABOUT, serde_json::to_vec_pretty(&about)?)];
-        let pictures = pictures.iter().flatten();
-        texts.extend(pictures.map(|(name, bytes)| (name.as_str(), bytes.clone())));
+        let mut texts = vec![(ABOUT.to_owned(), serde_json::to_vec_pretty(&about)?)];
+        texts.extend(looks(&folder)?);
 
         let mut left_out = Vec::new();
         for file in &pack.files {
@@ -121,26 +216,36 @@ pub(super) async fn unpack(
     root: &str,
     folder: &Path,
     id: String,
+    progress: Progress<'_>,
 ) -> Result<Imported> {
-    let text = zip.read(&format!("{root}{ABOUT}"))?.unwrap_or_default();
-    if serde_json::from_slice::<Format>(&text)?.format > FORMAT {
-        return Err(Error::msg(
-            "This pack was made by a newer Packyard. Update Packyard and try again.",
-        ));
-    }
-    let about: About = serde_json::from_slice(&text)?;
+    let about = read_about(zip, root)?;
     let game: PathBuf = folder.join("files");
+    let (mut files, mut note) = (Vec::new(), None);
+    if let Some(shared) = &about.shared {
+        let found = api.read_code(&shared.code).await?;
+        if found.missing > 0 {
+            note = Some(format!(
+                "What is no longer on Modrinth was left out ({}), so the pack may not work.",
+                found.missing
+            ));
+        }
+        files = found.files;
+        download_all(api, &files, &game, progress).await?;
+    }
     let beside = format!("{ABOUT_FOLDER}/");
+    let there: HashSet<String> = files.iter().map(|f| f.path.to_lowercase()).collect();
     zip.unpack(&game, |path| {
         let inner = path.strip_prefix(root)?;
-        (!inner.is_empty() && !inner.starts_with(&beside)).then(|| inner.to_owned())
+        let fits = !inner.is_empty()
+            && !inner.starts_with(&beside)
+            && !there.contains(&inner.to_lowercase());
+        fits.then(|| inner.to_owned())
     })?;
 
-    let mut files = Vec::new();
     list_rest(api, &mut files, &game, about.loader).await?;
     for file in &mut files {
-        file.automatic = about.automatic.contains(&file.path);
-        file.pinned = about.pinned.contains(&file.path);
+        file.automatic |= about.automatic.contains(&file.path);
+        file.pinned |= about.pinned.contains(&file.path);
     }
     let origin = match about.follows {
         Some((source, mut record)) => {
@@ -162,20 +267,16 @@ pub(super) async fn unpack(
     if own.check().is_err() {
         own = PackSettings::default();
     }
-    let mut looks = false;
-    for name in [PICTURE, ICON] {
-        let bytes = zip.read(&format!("{root}{beside}{name}"))?;
-        if let Some(bytes) = bytes.filter(|b| image_kind(b) == Some(name)) {
-            write(&folder.join(name), &bytes)?;
-            looks = true;
-        }
-    }
-    if let Some(cover) = about.cover {
-        write(&folder.join(COVER), &serde_json::to_vec(&cover)?)?;
-        looks = true;
-    }
-    if looks || own != PackSettings::default() {
+    if own != PackSettings::default() {
         write(&folder.join(SETTINGS), &serde_json::to_vec(&own)?)?;
+    }
+    let looks = unpack_looks(zip, root, folder)?;
+    // Before Packyard could make small files, the landscape was only in the text.
+    if let Some(cover) = about.cover
+        && !looks
+    {
+        write(&folder.join(COVER), &serde_json::to_vec(&cover)?)?;
+        choose(folder)?;
     }
 
     Ok(Imported {
@@ -190,6 +291,6 @@ pub(super) async fn unpack(
             origin,
         },
         missing: Vec::new(),
-        note: None,
+        note,
     })
 }

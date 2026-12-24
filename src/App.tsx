@@ -175,7 +175,7 @@ export function App() {
     { title: "Packs", also: "library home", icon: "folder", go: () => go("packs") },
     { title: "New pack", also: "create make", icon: "plus", go: () => setCreating(true) },
     { title: "Find packs", also: "modpacks modrinth", icon: "search", go: () => findPacks({}) },
-    { title: "Import a pack", also: "file zip mrpack curseforge", icon: "import", go: chooseImport },
+    { title: "Import a pack", also: "file zip mrpack packyard curseforge", icon: "import", go: chooseImport },
     { title: "Use a code", also: "share friend", icon: "share", go: () => setUsingCode(true) },
     { title: "Skins", icon: "player", go: () => go("skins") },
     { title: "Screenshots", also: "pictures", icon: "copy", go: () => go("screenshots") },

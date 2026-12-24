@@ -84,8 +84,9 @@ fn read(argument: &str, folder: &Path) -> Option<Request> {
     }
     let path = folder.join(argument);
     let ending = path.extension()?;
-    ending
-        .eq_ignore_ascii_case("mrpack")
+    ["mrpack", "packyard"]
+        .iter()
+        .any(|known| ending.eq_ignore_ascii_case(known))
         .then_some(Request::File { path })
 }
 
@@ -147,6 +148,7 @@ mod tests {
                 path: folder.join("My pack.MRPACK")
             })
         );
+        assert!(read("My pack.packyard", folder).is_some());
         for other in ["", "--flag", "notes.txt", "mrpack"] {
             assert_eq!(read(other, folder), None, "{other}");
         }

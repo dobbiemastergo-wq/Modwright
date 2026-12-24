@@ -92,6 +92,7 @@ pub use whole::{
 pub use with_friends::FriendsMod;
 pub use world_details::{WorldDetails, WorldRule};
 pub use worlds::{RecentWorld, WorldBackup, WorldInfo};
+pub(crate) use zipping::{ABOUT, preview as preview_own};
 
 const PARALLEL_DOWNLOADS: usize = 6;
 /// Unfinished work lives in folders with this prefix, so that a crash never
