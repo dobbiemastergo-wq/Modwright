@@ -91,6 +91,11 @@ pub fn opens_for_friends(minecraft: &str) -> bool {
     release(minecraft) >= 17
 }
 
+/// The first Minecraft with an e4mc that can let only friends in.
+pub fn locks_for_friends(minecraft: &str) -> bool {
+    release(minecraft) >= 18
+}
+
 /// Data packs exist since Minecraft 1.13.
 pub fn has_data_packs(minecraft: &str) -> bool {
     release(minecraft) >= 13

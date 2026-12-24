@@ -15,7 +15,7 @@ import "./library/library.css";
 import { PackMenu } from "./library/PackMenu";
 import { useWaiting } from "./library/useWaiting";
 import { PlayButton } from "./PlayButton";
-import { JumpBackIn } from "./servers/Servers";
+import { JumpBackIn } from "./worlds/JumpBackIn";
 
 function describe(pack: Pack) {
   const count = pack.files.filter((f) => kindOf(f) === "mod").length;

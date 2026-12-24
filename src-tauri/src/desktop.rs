@@ -1,6 +1,5 @@
-//! What Packyard adds to Windows itself: shortcuts to packs and
-//! worlds, and opening pack
-//! files. The uninstaller takes it all away again.
+//! What Packyard adds to Windows itself: shortcuts to packs and worlds, and opening
+//! pack files. The uninstaller takes it all away again.
 
 use modwright_core::{Desktop, Error, Result, Shortcut};
 use tauri::AppHandle;

@@ -50,11 +50,25 @@ Packyard reads the crash, says in plain words what most likely went wrong, and o
 
 When it isn't clear what is wrong, Packyard switches part of the mods off. You play and say whether it still happens, until only the cause is left. Your worlds are put away in the meantime, and everything is put back afterwards.
 
-## Straight back to your server
+## Straight back to your world or server
 
-<img src="docs/img/servers.webp" width="640" alt="Jump back in: a list of three servers, each with a Play button.">
+<img src="docs/img/servers.webp" width="640" alt="Jump back in: a list of two worlds and two servers, each with a Play button.">
 
-Packyard remembers which servers you played on, and with which pack. Press Play next to one, and the game goes there when it starts.
+Packyard remembers which worlds and servers you played on, and with which pack. Press Play next to one, and the game goes there when it starts. For a world, that needs Minecraft 1.20 or newer.
+
+## Everything about a world
+
+<img src="docs/img/world.webp" width="640" alt="The world Riverside: its seed with a button to copy it, the difficulty, and how many advancements are done.">
+
+See a world's seed, rules and advancements without starting the game. Add data packs from Modrinth, and back up, restore or copy the world.
+
+## Playing with friends
+
+<img src="docs/img/friends.webp" width="480" alt="Playing Riverside with friends: only three friends on a list can join, and three steps say what to do in the game.">
+
+Open one of your own worlds to friends anywhere, without a server. Add them once by their Minecraft name, and they can join every world you open, in all your packs. Nobody else can, unless you choose to let anyone in.
+
+This uses [e4mc](https://modrinth.com/mod/e4mc), a free mod by someone else, and the connection runs through e4mc's servers. It works from Minecraft 1.17, in packs with a mod loader. On 1.17 it can't be locked to your friends, so anyone with the address can try to join. Friends need the same mods, which you can send them with a code.
 
 ## Everything else
 
@@ -74,9 +88,9 @@ Packyard remembers which servers you played on, and with which pack. Press Play 
 - Export a server pack for any host, without the mods that only players need. Packyard can also make it ready to host on your own PC.
 
 **Playing**
-- Look after each pack's worlds, screenshots and logs.
+- See each pack's screenshots and logs.
 - RAM, window size and Java, for all packs or for one. Copy your Minecraft options and keybinds between packs.
-- Desktop shortcuts that play a pack.
+- Desktop shortcuts that play a pack or go straight to a world.
 - See how much space packs and backups take, and clear out what you don't use.
 
 **Looks**

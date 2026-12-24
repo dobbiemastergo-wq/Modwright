@@ -126,6 +126,62 @@ const server = async (icon, name, pack_id, hours) => ({
   last_played: now - hours * HOUR - 60,
 });
 
+const world = (folder, hours, more) => ({
+  folder,
+  name: folder,
+  here: true,
+  last_played: now - hours * HOUR - 60,
+  mode: "Survival",
+  minecraft: "1.21.1",
+  size: 214 * 1024 * 1024,
+  can_play: true,
+  for_friends: true,
+  can_lock: true,
+  backups: [
+    { id: "2", created: now - 30 * HOUR, reason: "Before updating 4 mods", of_pack: true },
+    { id: "1", created: now - 90 * HOUR, reason: "You made this backup", of_pack: false },
+  ],
+  ...more,
+});
+const worlds = [world("Riverside", 1), world("Sky garden", 50, { mode: "Creative", size: 61 * 1024 * 1024 })];
+const worldLooks = { Riverside: "sea", "Sky garden": "islands", "The long line": "desert" };
+const recent = ({ folder, name, last_played }, pack_id) => ({ pack_id, folder, name, last_played });
+
+const advancement = (title, description, hours) => ({
+  title,
+  description,
+  done: hours !== undefined,
+  done_at: hours === undefined ? null : now - hours * HOUR,
+});
+const others = (count) => Array.from({ length: count }, (_, i) => advancement(`Other ${i}`, ""));
+const done = (count) => Array.from({ length: count }, (_, i) => advancement(`Done ${i}`, "", i));
+const details = {
+  seed: "4815162342108",
+  difficulty: "Normal",
+  cheats: false,
+  rules: [
+    { name: "Advance time of day", value: "true" },
+    { name: "Keep inventory after death", value: "true" },
+    { name: "Mob griefing", value: "false" },
+    { name: "Random tick speed rate", value: "3" },
+  ],
+  advancements: [
+    {
+      name: "Minecraft",
+      advancements: [
+        advancement("Diamonds!", "Acquire diamonds", 3),
+        advancement("Isn't It Iron Pick", "Upgrade your pickaxe", 20),
+        ...done(9),
+        ...others(5),
+      ],
+    },
+    { name: "Nether", advancements: [...done(4), ...others(20)] },
+    { name: "Adventure", advancements: [...done(17), ...others(28)] },
+    { name: "Husbandry", advancements: [...done(12), ...others(18)] },
+  ],
+};
+const friends = ["Lena_builds", "Pim", "TrainTom"].map((name, i) => ({ uuid: String(i), name }));
+
 /** What the app would say, by command. */
 const answers = {
   list_packs: { packs, unreadable: [] },
@@ -141,6 +197,14 @@ const answers = {
     ]),
   ),
   recent_servers: [],
+  recent_worlds: [],
+  list_worlds: worlds,
+  world_details: details,
+  has_shortcut: false,
+  list_friends: friends,
+  play_time: { seconds: 41 * HOUR, last_played: now - HOUR },
+  list_screenshots: [],
+  list_logs: [],
   list_trials: [],
   take_opened: [],
   find_app_update: null,
@@ -208,10 +272,14 @@ const search = {
 const servers = await Promise.all([
   server("friends", "Friends SMP", "winter", 2),
   server("trains", "Tom's railway", "trains", 26),
-  server("sky", "Skyblock", "sky", 75),
 ]);
 
 const button = (tab, name) => tab.getByRole("button", { name });
+
+async function openWorlds(tab) {
+  await button(tab, "Open pack").click();
+  await button(tab, "Worlds and logs").click();
+}
 
 /** Each opens the app, goes somewhere and gives what to take a picture of. */
 const pictures = {
@@ -263,8 +331,28 @@ const pictures = {
   servers: {
     width: 900,
     height: 1200,
-    answers: { recent_servers: servers },
+    answers: {
+      recent_servers: servers,
+      recent_worlds: [recent(worlds[0], "valley"), recent(world("The long line", 49), "trains")],
+    },
     go: (tab) => tab.getByRole("region", { name: "Jump back in" }),
+  },
+  world: {
+    width: 900,
+    go: async (tab) => {
+      await openWorlds(tab);
+      await button(tab, "More for Riverside").click();
+      return tab.getByRole("dialog");
+    },
+  },
+  friends: {
+    width: 760,
+    height: 900,
+    go: async (tab) => {
+      await openWorlds(tab);
+      await button(tab, "Play Riverside with friends").click();
+      return tab.getByRole("dialog");
+    },
   },
   share: {
     width: 900,
@@ -308,8 +396,19 @@ const pictures = {
 };
 
 /** Stands in for the app, in the page. */
-function pretend({ answers, looks, waiting }) {
+function pretend({ answers, looks, waiting, worldLooks }) {
   let count = 0;
+  /** The middle of one of the drawn landscapes, as small as the game makes it. */
+  async function drawWorld(look) {
+    const image = new Image();
+    image.src = `/docs/img/covers/${look}.svg`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    canvas.getContext("2d").drawImage(image, 210, 10, 120, 120, 0, 0, 64, 64);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+    return blob.arrayBuffer();
+  }
   localStorage.setItem("last-pack", "valley");
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
   window.__TAURI_INTERNALS__ = {
@@ -319,6 +418,7 @@ function pretend({ answers, looks, waiting }) {
     async invoke(command, args) {
       if (command.startsWith("plugin:")) return 1;
       if (command === "pack_cover") return { look: looks[args.id], seed: 3 };
+      if (command === "world_icon") return drawWorld(worldLooks[args.world]);
       if (command === "waiting_updates") {
         return { modpack: args.id === "sky" ? "2.0" : null, files: waiting[args.id] ?? 0 };
       }
@@ -362,7 +462,7 @@ async function take(name) {
   tab.on("console", (message) => {
     if (message.text().startsWith("no answer")) complain(message.text());
   });
-  await tab.addInitScript(pretend, { answers: { ...answers, ...more }, looks, waiting });
+  await tab.addInitScript(pretend, { answers: { ...answers, ...more }, looks, waiting, worldLooks });
   await tab.goto("http://localhost:1430");
   const part = await go?.(tab);
   await tab.waitForLoadState("networkidle");

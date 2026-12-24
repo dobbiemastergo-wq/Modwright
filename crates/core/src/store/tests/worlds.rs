@@ -78,7 +78,19 @@ async fn goes_straight_to_a_world() {
     assert!(to("Home").is_err());
     assert!(w.store.recent_worlds().unwrap().is_empty());
     let worlds = w.store.worlds(&pack.id).unwrap();
-    assert!(worlds.iter().all(|x| !x.can_play && x.for_friends));
+    assert!(
+        worlds
+            .iter()
+            .all(|x| !x.can_play && x.for_friends && x.can_lock)
+    );
+
+    let older = Pack {
+        minecraft: "1.17.1".into(),
+        ..pack.clone()
+    };
+    write_pack(&w.store.folder(&pack.id).unwrap(), &older).unwrap();
+    let worlds = w.store.worlds(&pack.id).unwrap();
+    assert!(worlds.iter().all(|x| x.for_friends && !x.can_lock));
 }
 
 #[tokio::test]

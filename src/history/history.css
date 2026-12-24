@@ -4,10 +4,7 @@
 .history-section > p { color: var(--muted); }
 .history-section > .none { padding: 0; }
 
-.world-list .icon { overflow: hidden; }
-.world-list .icon canvas { width: 100%; height: 100%; image-rendering: pixelated; }
-
-.world-backups { max-height: 40vh; overflow: auto; margin-top: 8px; list-style: none; }
+.world-backups { margin-top: 8px; list-style: none; }
 .world-backups li { display: flex; align-items: center; gap: 6px; padding: 8px 0; }
 .world-backups .what > * { white-space: normal; }
 dialog h3 { margin: 0; font-size: 16px; }

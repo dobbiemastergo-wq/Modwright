@@ -26,7 +26,7 @@ use super::{
 };
 use crate::{
     Destination, Error, Loader, Result,
-    join::{can_open, opens_for_friends, opens_worlds},
+    join::{can_open, locks_for_friends, opens_for_friends, opens_worlds},
     level::{self, Level},
 };
 
@@ -67,6 +67,8 @@ pub struct WorldInfo {
     pub can_play: bool,
     /// Whether there is a mod that opens it for friends.
     pub for_friends: bool,
+    /// Whether that mod can keep everyone else out.
+    pub can_lock: bool,
     /// Newest first.
     pub backups: Vec<WorldBackup>,
 }
@@ -88,6 +90,7 @@ impl Store {
         let about = read_pack(&pack)?;
         let plays = opens_worlds(&about.minecraft);
         let for_friends = about.loader != Loader::Vanilla && opens_for_friends(&about.minecraft);
+        let can_lock = for_friends && locks_for_friends(&about.minecraft);
         let backups = all_backups(&pack)?;
         let mut worlds = Vec::new();
         for folder in worlds_in(&pack.join("files").join(WORLDS))? {
@@ -96,6 +99,7 @@ impl Store {
             worlds.push(WorldInfo {
                 can_play,
                 for_friends,
+                can_lock,
                 ..describe(&path, folder, true, &backups)
             });
         }
@@ -440,6 +444,7 @@ fn describe(
         minecraft: level.minecraft,
         can_play: false,
         for_friends: false,
+        can_lock: false,
         size: files
             .filter(|e| e.file_type().is_file())
             .filter_map(|e| Some(e.metadata().ok()?.len()))
