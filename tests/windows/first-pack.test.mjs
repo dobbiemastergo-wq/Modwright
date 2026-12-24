@@ -1159,11 +1159,12 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
     await button("Packs").click();
     await button("Open pack").click();
-    // The pack says it too, without the backups that are gone.
+    // The pack says it too. Its own backups are still there.
     const taken = page.locator(".pack-size");
     await taken.getByText(/^Mods \d/).waitFor();
     await taken.getByText("Worlds less than 1 MB").waitFor();
-    assert.equal(await taken.getByText(/^Backups/).count(), 0);
+    assert.ok(readdirSync(join(packs, id, "backups")).length > 0);
+    await taken.getByText(/^Backups /).waitFor();
     await page.screenshot({ path: join(screenshots, "pack-size.png") });
   });
 
