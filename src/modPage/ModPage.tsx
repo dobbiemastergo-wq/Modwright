@@ -3,6 +3,7 @@ import type { Notice } from "../App";
 import { loaderNames, type Pack, type PackFile } from "../api";
 import { isOn, type Kind, kinds } from "../contentApi";
 import { downloads, useJob, waitingFor } from "../downloads/downloads";
+import { Heart } from "../favourites/Heart";
 import { Glyph } from "../icons";
 import { Dialog, Icon, Progress, Status } from "../ui";
 import type { Update } from "../updateApi";
@@ -173,6 +174,10 @@ export function ModPage(props: {
           </p>
         </div>
         <div className="buttons">
+          <Heart
+            item={{ project_id: project, kind, title, icon_url: page?.icon_url ?? viewing.icon_url }}
+            onError={onError}
+          />
           {file ? (
             <button disabled={working} onClick={() => props.onRemove(file)}>
               Remove

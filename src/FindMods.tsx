@@ -3,13 +3,12 @@ import type { Notice } from "./App";
 import * as api from "./api";
 import "./content.css";
 import * as content from "./contentApi";
+import { ContentRow } from "./ContentRow";
+import { FavouriteList } from "./favourites/FavouriteList";
 import { Glyph } from "./icons";
-import { JobProgress } from "./downloads/DownloadList";
 import type { Viewing } from "./modPage/ModPage";
-import { OpenPage } from "./modPage/OpenPage";
 import { FilterChoices, SearchTools } from "./search/FilterTools";
 import { useFilter } from "./search/filters";
-import { Icon } from "./ui";
 import { useAddContent } from "./useAddContent";
 
 const count = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -27,18 +26,22 @@ interface Props {
 export function FindMods(props: Props) {
   // Without a mod loader, only resource packs do something.
   const kinds = props.pack.loader === "vanilla" ? (["resourcepack"] as const) : content.allKinds;
-  const [picked, setPicked] = useState<content.Kind>("mod");
+  const [picked, setPicked] = useState<content.Kind | "favourites">("mod");
+  const favourites = picked === "favourites";
   const kind = kinds.find((k) => k === picked) ?? kinds[0];
   return (
     <>
       <div className="tabs kinds" role="group" aria-label="What to find">
         {kinds.map((k) => (
-          <button key={k} aria-pressed={k === kind} onClick={() => setPicked(k)}>
+          <button key={k} aria-pressed={!favourites && k === kind} onClick={() => setPicked(k)}>
             {content.kinds[k].title}
           </button>
         ))}
+        <button aria-pressed={favourites} onClick={() => setPicked("favourites")}>
+          Favourites
+        </button>
       </div>
-      <Results key={kind} kind={kind} {...props} />
+      {favourites ? <FavouriteList {...props} /> : <Results key={kind} kind={kind} {...props} />}
     </>
   );
 }
@@ -87,8 +90,6 @@ function Results(props: Props & { kind: content.Kind }) {
     }
   }
 
-  const have = new Map(pack.files.map((f) => [f.project_id, f]));
-
   return (
     <>
       <div className="search-row">
@@ -112,74 +113,17 @@ function Results(props: Props & { kind: content.Kind }) {
         </p>
       )}
       <ul className="list" aria-busy={searching}>
-        {page?.hits.map((hit) => {
-          const file = have.get(hit.project_id);
-          const { busy, job } = adding(hit.project_id);
-          return (
-            <li key={hit.project_id}>
-              <Icon url={hit.icon_url} title={hit.title} />
-              <div className="what">
-                <OpenPage
-                  title={hit.title}
-                  onOpen={() =>
-                    props.onOpen({
-                      project: hit.project_id,
-                      kind,
-                      title: hit.title,
-                      icon_url: hit.icon_url,
-                    })
-                  }
-                />
-                <span className="description">{hit.description}</span>
-                {job ? (
-                  <JobProgress job={job} />
-                ) : (
-                  <span>
-                    {file && (
-                      <>
-                        <span className="have">
-                          <Glyph name="check" />
-                          In your pack
-                        </span>
-                        {" · "}
-                      </>
-                    )}
-                    {hit.author} · {count.format(hit.downloads)} downloads
-                  </span>
-                )}
-              </div>
-              {file ? (
-                <button
-                  aria-label={`Remove ${hit.title}`}
-                  onClick={() => props.onRemove(file)}
-                >
-                  Remove
-                </button>
-              ) : (
-                <>
-                  {kind === "mod" && (
-                    <button
-                      className="try"
-                      aria-label={`Try ${hit.title}`}
-                      disabled={busy}
-                      onClick={() => void start(hit, true)}
-                    >
-                      Try
-                    </button>
-                  )}
-                  <button
-                    className="primary"
-                    aria-label={`Add ${hit.title}`}
-                    disabled={busy}
-                    onClick={() => void start(hit)}
-                  >
-                    {busy ? "Adding…" : "Add"}
-                  </button>
-                </>
-              )}
-            </li>
-          );
-        })}
+        {page?.hits.map((hit) => (
+          <ContentRow
+            key={hit.project_id}
+            {...props}
+            item={{ ...hit, kind }}
+            description={hit.description}
+            facts={`${hit.author} · ${count.format(hit.downloads)} downloads`}
+            adding={adding(hit.project_id)}
+            onAdd={(onTrial) => void start(hit, onTrial)}
+          />
+        ))}
       </ul>
       {page && page.hits.length < page.total_hits && (
         <button className="more" disabled={searching} onClick={() => void more()}>

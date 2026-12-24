@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { ExpectPack, Notice } from "./App";
 import { type Loader, loaderNames, minecraftVersions, type Pack } from "./api";
-import { loaderChoices } from "./CreatePack";
+import { loaderChoices } from "./useLoaders";
 import { downloads, useJob, waitingFor } from "./downloads/downloads";
 import * as api from "./moveApi";
 import { Dialog, Icon, Progress, Status } from "./ui";

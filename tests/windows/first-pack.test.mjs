@@ -448,6 +448,60 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Open pack").click();
   });
 
+  await t.test("make packs from favourites and a collection, with the quick search", async () => {
+    const remove = async (copy) => {
+      await page.locator(".notice").getByRole("button", { name: "Close" }).click();
+      await button("Delete").click();
+      await button("Delete pack").click();
+      await until("the pack to be deleted", () => !existsSync(join(packs, copy)));
+    };
+    const quick = page.getByRole("combobox", { name: "Quick search" });
+    const search = async (text, result) => {
+      await page.keyboard.press("Control+k");
+      await quick.fill(text);
+      await page.getByRole("option", { name: result }).first().waitFor();
+    };
+
+    await page.getByRole("button", { name: /^In this pack/ }).click();
+    await button("Favourite Mod Menu").click();
+    const saved = join(homedir(), "Packyard", "favourites.json");
+    await until("the favourite to be saved", () => existsSync(saved));
+    assert.match(readFileSync(saved, "utf8"), /Mod Menu/);
+
+    // The real search on Modrinth, for the open pack.
+    await search("Jade", /^Jade/);
+    await page.screenshot({ path: join(screenshots, "quick-search.png") });
+    await quick.press("Escape");
+
+    await search("new pack", /^New pack/);
+    await quick.press("Enter");
+    await page.getByLabel("Name", { exact: true }).fill("Liked");
+    await page.getByLabel("Minecraft version").selectOption("1.21.1");
+    await page.getByLabel("Add my favourites").check();
+    await page.getByText("It works with Fabric 1.21.1").waitFor();
+    await page.screenshot({ path: join(screenshots, "add-favourites.png") });
+    await button("Create pack").click();
+    await page.getByText("Liked was made", { exact: false }).waitFor();
+    const liked = packIds().find((name) => name !== id);
+    assert.ok(modsIn(liked).some((name) => name.startsWith("modmenu")), modsIn(liked).join());
+    assert.ok(modsIn(liked).some((name) => name.startsWith("fabric-api")), modsIn(liked).join());
+    await remove(liked);
+
+    await search("https://modrinth.com/collection/JSXAlxBY", "Make a pack from this collection");
+    await quick.press("Enter");
+    const make = page.getByRole("button", { name: /^Make pack with [1-9]/ });
+    await make.waitFor();
+    await page.screenshot({ path: join(screenshots, "collection.png") });
+    await page.getByLabel("Name", { exact: true }).fill("Collected");
+    await make.click();
+    await page.getByText("Collected was made", { exact: false }).waitFor({ timeout: 180_000 });
+    const collected = packIds().find((name) => name !== id);
+    assert.ok(modsIn(collected).length > 3, modsIn(collected).join());
+    await page.screenshot({ path: join(screenshots, "collected.png") });
+    await remove(collected);
+    await button("Open pack").click();
+  });
+
   await t.test("export for CurseForge, and import a pack that needs a download", async () => {
     const file = join(shared, "First pack.zip");
     await button("Export").click();

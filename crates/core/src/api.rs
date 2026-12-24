@@ -27,6 +27,8 @@ pub(crate) const IDS_PER_REQUEST: usize = 100;
 #[derive(Debug, Clone)]
 pub struct Endpoints {
     pub modrinth: String,
+    /// Its newer version, which is the only one with collections.
+    pub modrinth_v3: String,
     pub fabric: String,
     pub neoforge: String,
     pub neoforge_files: String,
@@ -45,6 +47,7 @@ impl Default for Endpoints {
     fn default() -> Self {
         Self {
             modrinth: "https://api.modrinth.com/v2".into(),
+            modrinth_v3: "https://api.modrinth.com/v3".into(),
             fabric: "https://meta.fabricmc.net/v2".into(),
             neoforge: "https://maven.neoforged.net/api/maven".into(),
             neoforge_files: "https://maven.neoforged.net/releases".into(),

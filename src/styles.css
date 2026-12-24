@@ -11,8 +11,8 @@
   /* The accent fills buttons and switches. For lines, icons and text there is --mark:
      the same colour, made darker or lighter until it stands out from what is behind it. */
   --accent: #ffcf5a;
-  --on-accent: #2a1e00;
   --mark: #ffcf5a;
+  --on-accent: #2a1e00;
   /* What the update check found. Always shown with a symbol and words too. */
   --safe: #86ddf0;
   --careful: #ffa566;

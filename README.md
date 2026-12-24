@@ -26,6 +26,14 @@ Packyard has no sign-in of its own and never asks for your Minecraft account. Yo
 
 Packyard is new. It backs up your packs and worlds before it updates them, but keep your own copy of a world you would hate to lose.
 
+## Packs from mods you like
+
+<img src="docs/img/collection.webp" width="820" alt="A pack made from the collection Cosy building: 9 of its 11 mods work with Fabric 1.21.1, and each has a checkbox.">
+
+Paste the link to a public collection on Modrinth under **Find packs**, and choose what goes in the pack. Packyard suggests the Minecraft version and mod loader that most of it is for, and adds what those mods need. Mods that clash are left out, and you see why.
+
+Press the heart next to a mod to make it a favourite. A new pack can start with all your favourites that work in it.
+
 ## Safe updates
 
 <img src="docs/img/updates.webp" width="720" alt="A list of updates. Sodium goes to the newest version that works, because Iris Shaders needs an older one than the very newest.">
@@ -37,6 +45,12 @@ Before a pack changes, Packyard checks what every new version needs and what it 
 <img src="docs/img/needs.webp" width="820" alt="A map that starts at BetterEnd. It needs BCLib, which needs World Weaver, which needs Fabric API. Mod Menu and EMI are optional.">
 
 Every mod has a map of the mods it needs, and of what those need. Packyard adds what is needed, and leaves the optional ones to you.
+
+## Find anything with Ctrl+K
+
+<img src="docs/img/quick.webp" width="680" alt="Quick search for far: the pack Far horizons, a way to play it, and two mods on Modrinth.">
+
+Quick search opens and plays your packs, goes to any page, and looks up mods on Modrinth for the pack you're in.
 
 ## When Minecraft crashes
 

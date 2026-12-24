@@ -5,6 +5,7 @@
 mod advancements;
 mod api;
 mod archive;
+mod collection;
 mod config;
 mod content;
 mod crash;
@@ -50,6 +51,7 @@ mod versions;
 
 pub use advancements::{Advancement, AdvancementTab};
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
+pub use collection::{Collection, Item};
 pub use config::{ConfigSetting, ConfigValue};
 pub use dependencies::{DependencyMap, Link, Related};
 pub use error::{Error, Result};
@@ -84,8 +86,8 @@ pub use store::{
     NewPackSettings, NewerVersion, NewerVersions, Origin, PackChange, PackInfo, PackList,
     PackScreenshot, PackSettingsPage, PackVersion, PlayTime, PlayedWorld, Problem, RecentServer,
     RecentWorld, Removal, Repaired, Risk, RunState, Screenshot, Search, SearchStep, SearchedMod,
-    Server, SettingsCopy, ShaderMod, ShareCode, SharedPack, Snapshot, Source, StartFrom, Store,
-    StoredBackup, StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked, Update,
+    Server, SettingsCopy, ShaderMod, ShareCode, SharedPack, Snapshot, Source, StartFrom, Started,
+    Store, StoredBackup, StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked, Update,
     UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldDetails,
     WorldInfo, WorldRule,
 };
