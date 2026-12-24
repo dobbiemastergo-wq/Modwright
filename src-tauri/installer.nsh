@@ -1,6 +1,6 @@
 ; Packyard used to be called Modwright. Windows sees that as another app, so this
 ; takes the place of an installed Modwright. Packs and skins aren't touched: they
-; stay in the user folder, where Packyard finds them.
+; stay in the user folder, and Packyard moves them to its own when it opens.
 
 !define OLD_NAME "Modwright"
 !define OLD_BINARY "modwright.exe"

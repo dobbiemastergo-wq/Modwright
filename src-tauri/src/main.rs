@@ -175,7 +175,8 @@ fn main() {
         .manage(opened::Opened::at_start())
         .setup(|app| {
             // Not in AppData: Windows can redirect what Microsoft Store apps, such
-            // as the official launcher, write there.
+            // as the official launcher, write there. This can move the folder, so it
+            // comes before anything that uses it.
             let data = modwright_core::data_folder(&app.path().home_dir()?);
             app.manage(Skins::open(data.join("skins"))?);
             app.manage(Packyard {
