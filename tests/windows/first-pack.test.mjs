@@ -1642,9 +1642,6 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     const left = () => readdirSync(packs).filter((name) => name !== ".updates").sort().join();
     await until("the cancelled install to be gone", () => left() === before.join());
 
-    await button("Find packs").click();
-    await page.getByLabel("Minecraft version").selectOption("1.21.1");
-    await page.getByLabel("Search modpacks").fill("Fabulously Optimized");
     await button("Install Fabulously Optimized").click();
     // The rest of the app keeps working meanwhile.
     await button("Skins").click();
