@@ -10,7 +10,7 @@ use std::{
 use serde::Serialize;
 
 use super::{
-    Store, read_pack,
+    Store, read_pack, resource_packs, schematics,
     switching::{Moves, switched},
     write_pack,
 };
@@ -50,10 +50,32 @@ impl Store {
     /// Copies files into the pack. What can't be used is refused, and the rest is
     /// still added.
     pub async fn add_files(&self, api: &Api, id: &str, files: &[PathBuf]) -> Result<AddedFiles> {
-        let folder = self.ready(id)?;
+        let (plans, files): (Vec<_>, Vec<_>) =
+            files.iter().partition(|f| schematics::is_schematic(f));
+        // Schematics can also be added while the game runs.
+        let folder = if files.is_empty() {
+            self.free(id)?
+        } else {
+            self.ready(id)?
+        };
         let mut pack = read_pack(&folder)?;
         let game = folder.join("files");
         let (mut added, mut refused, mut notes) = (Vec::new(), Vec::new(), Vec::new());
+        for from in plans {
+            let name = from.file_name().unwrap_or_default().to_string_lossy();
+            match schematics::add(&game, &pack, from) {
+                Ok(()) => added.push(name.into_owned()),
+                Err(error) => refused.push(error.to_string()),
+            }
+        }
+        if files.is_empty() {
+            return Ok(AddedFiles {
+                pack,
+                added,
+                refused,
+                notes,
+            });
+        }
 
         let temp = self.temp()?;
         for from in files {
@@ -81,6 +103,7 @@ impl Store {
         self.ready(id)?;
         let mut mods = Mods::of(&pack, &game, &fresh);
         let mut moves = Moves::default();
+        let mut looks = Vec::new();
         for file in fresh {
             let from = temp.path.join(safe_relative(&file.path)?);
             if let Some(other) = mods.add(&file, &from) {
@@ -101,12 +124,18 @@ impl Store {
             }
             moves.make(from, game.join(safe_relative(&file.path)?))?;
             added.push(file.title.clone());
+            if Kind::of(&file) == Some(Kind::ResourcePack) {
+                looks.push(file.path.clone());
+            }
             pack.files.push(file);
         }
         if !added.is_empty() {
             write_pack(&folder, &pack)?;
         }
         moves.keep();
+        if !looks.is_empty() && resource_packs::set(&game, &pack, &looks, true).is_err() {
+            notes.push("Switch resource packs on in the game under Options.".into());
+        }
         Ok(AddedFiles {
             pack,
             added,

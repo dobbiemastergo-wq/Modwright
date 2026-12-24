@@ -4,6 +4,7 @@
 mod app_update;
 mod by_hand;
 mod content;
+mod contents;
 mod crashed;
 mod culprit;
 mod desktop;
@@ -235,6 +236,12 @@ fn main() {
             content::apply_version,
             content::pin_file,
             content::open_link,
+            contents::contents,
+            contents::order_resource_packs,
+            contents::save_mod_group,
+            contents::remove_schematic,
+            contents::schematic_targets,
+            contents::copy_schematic,
             by_hand::find_by_hand,
             by_hand::add_files,
             by_hand::choose_files,

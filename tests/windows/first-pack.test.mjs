@@ -237,6 +237,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Add Faithful 32x").click();
     await button("Remove Faithful 32x").waitFor();
     assert.equal(files("resourcepacks").length, 1);
+    const options = () => readFileSync(join(packs, id, "files", "options.txt"), "utf8");
+    assert.match(options(), /^resourcePacks:.*"file\/[^"]*\.zip"\]/m);
 
     await button("Shaders").click();
     await page.getByRole("searchbox").fill("BSL Shaders");
@@ -269,6 +271,33 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       }
     }
     assert.deepEqual(modsIn(id), before);
+  });
+
+  await t.test("group mods, and switch a resource pack in the game's settings", async () => {
+    const options = () => readFileSync(join(packs, id, "files", "options.txt"), "utf8");
+    const look = page.getByRole("switch", { name: "Use Faithful 32x" });
+    await look.click();
+    await until("the resource pack to be off", () => !options().includes('"file/'));
+    await page.locator('[role=switch][aria-label="Use Faithful 32x"]:not(:checked)').waitFor();
+    await look.click();
+    await until("the resource pack to be on", () => options().includes('"file/'));
+
+    await button("More for this list").click();
+    await button("Make a group of mods").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name").fill("Menus");
+    await dialog.getByRole("checkbox", { name: "Mod Menu" }).check();
+    await button("Make the group").click();
+    const all = page.getByRole("switch", { name: "Use all of Menus" });
+    await all.click();
+    await until("the group to be off", () => modsIn(id).some((m) => /^modmenu.*disabled$/.test(m)));
+    await page.locator('[role=switch][aria-label="Use all of Menus"]:not(:checked)').waitFor();
+    await page.screenshot({ path: join(screenshots, "group.png"), fullPage: true });
+    await all.click();
+    await until("the group to be on", () => !modsIn(id).some((m) => /^modmenu.*disabled$/.test(m)));
+    await button("Change Menus").click();
+    await button("Ungroup").click();
+    await all.waitFor({ state: "detached" });
   });
 
   await t.test("find a file that was put in the folder by hand", async () => {
@@ -343,7 +372,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await library.click();
     await page.locator(".mod-page").getByRole("button", { name: "Remove", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByText("Mod Menu won't work without it.").waitFor();
+    await dialog.getByRole("checkbox", { name: /^Also remove Mod Menu, which won't/ }).uncheck();
     await dialog.getByRole("button", { name: "Remove", exact: true }).click();
     await page.locator(".mod-in-pack").waitFor({ state: "detached" });
     await page.locator(".mod-page .back", { hasText: "Mod Menu" }).click();
