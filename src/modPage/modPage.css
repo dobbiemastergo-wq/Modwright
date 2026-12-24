@@ -100,12 +100,14 @@ dialog:has(.large-picture) { width: min(1100px, 94vw); }
 .map-key span { display: inline-flex; align-items: center; gap: 10px; }
 .map-key i { width: 30px; border-top: 3px solid var(--mark); }
 .map-key i.optional { border-top: 3px dashed var(--muted); }
+.map-key i.embedded { border-top: 3px dotted var(--safe); }
 .map-scroll { overflow-x: auto; margin-top: 18px; padding-bottom: 8px; }
 .map { position: relative; margin: 0 auto; }
 .map > svg { position: absolute; inset: 0; fill: none; stroke-width: 2.5; stroke-linecap: round; }
 .map > svg path { transition: opacity 0.12s; }
 .map > svg .required { stroke: var(--mark); }
 .map > svg .optional { stroke: var(--muted); stroke-dasharray: 5 7; }
+.map > svg .embedded { stroke: var(--safe); stroke-dasharray: 0.1 6; stroke-width: 3; }
 .map.lit > svg path:not(.near) { opacity: 0.18; }
 .map ul { list-style: none; }
 .map li { position: absolute; }

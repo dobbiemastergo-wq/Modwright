@@ -232,6 +232,118 @@ async fn maps_everything_a_mod_needs() {
     assert_eq!(map.elsewhere, ["x.jar"]);
 }
 
+/// Sends the part of a file that is asked for, as Modrinth does.
+struct Parts(Vec<u8>);
+
+impl wiremock::Respond for Parts {
+    fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
+        let range = request.headers["range"].to_str().unwrap();
+        let (from, to) = range["bytes=".len()..].split_once('-').unwrap();
+        let (from, to): (usize, usize) = (from.parse().unwrap(), to.parse().unwrap());
+        ResponseTemplate::new(206).set_body_bytes(&self.0[from..=to])
+    }
+}
+
+#[tokio::test]
+async fn looks_in_mods_for_the_mods_inside_them() {
+    use DependencyKind::*;
+    let w = World::new().await;
+    let library = fabric("lib", "1.0", json!({}));
+    let modmenu = |parent| json!({ "custom": { "modmenu": { "parent": parent } } });
+    let small = |kind: &str| json!({ "custom": { kind: "stable" } });
+    let inner = [
+        ("known", library.clone()),
+        ("own_build", fabric("c", "1.0", json!({}))),
+        ("new", fabric("new", "1.0", json!({ "name": "New one" }))),
+        ("own_part", fabric("a-api", "1.0", modmenu("a"))),
+        (
+            "part",
+            fabric("part-1", "1.0", small("fabric-api:module-lifecycle")),
+        ),
+        (
+            "plain",
+            fabric(
+                "plain",
+                "1.0",
+                json!({ "custom": { "fabric-loom:generated": true } }),
+            ),
+        ),
+    ];
+    let paths: Vec<String> = inner.iter().map(|(n, _)| format!("{n}.jar")).collect();
+    let jars: Vec<Value> = paths.iter().map(|p| json!({ "file": p })).collect();
+    let info = json!({ "schemaVersion": 1, "id": "a", "version": "1.0", "jars": jars });
+    let info = info.to_string();
+    // Large enough to need more than one part.
+    let noise: Vec<u8> = (0..400_000u32)
+        .flat_map(|n| n.wrapping_mul(2_654_435_761).to_be_bytes())
+        .collect();
+    let mut files = vec![("fabric.mod.json", info.as_bytes()), ("noise", &noise)];
+    files.extend(
+        paths
+            .iter()
+            .map(String::as_str)
+            .zip(inner.iter().map(|(_, b)| &b[..])),
+    );
+    let body = updates::jar(&files);
+
+    let mut a = w.version("a", json!([needs("b"), says("lib", "optional")]));
+    a["files"][0]["url"] = json!(format!("{}/files/inside.jar", w.server.uri()));
+    a["files"][0]["size"] = json!(body.len());
+    w.get("/project/a/version", json!([a])).await;
+    Mock::given(path("/files/inside.jar"))
+        .respond_with(Parts(body))
+        .mount(&w.server)
+        .await;
+    w.publish("b", json!([needs("c")])).await;
+    w.publish("c", json!([])).await;
+    // Nobody has to get this once the library turns out to be there.
+    w.publish("lib", json!([needs("d")])).await;
+    w.publish("d", json!([])).await;
+    let known = json!({ updates::sha(&library): w.version("lib", json!([])) });
+    Mock::given(path("/version_files"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(known))
+        .mount(&w.server)
+        .await;
+    w.titles(&["a", "b", "c", "d", "lib"]).await;
+    let pack = w.pack().await;
+
+    let map = w.api.dependency_map(&pack, "a", Kind::Mod).await.unwrap();
+    assert_eq!(
+        drawn(&map),
+        [
+            ("a", "b", Required),
+            ("a", "lib", Embedded),
+            ("b", "c", Required),
+            ("a", "c", Embedded),
+            ("a", "inside:new", Embedded),
+            ("a", "inside:fabric-api", Embedded),
+        ]
+    );
+    let titles: Vec<_> = map
+        .projects
+        .iter()
+        .map(|p| (&*p.title, p.has_page))
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            ("A", true),
+            ("B", true),
+            ("LIB", true),
+            ("C", true),
+            ("New one", false),
+            ("Parts of Fabric API", false),
+        ]
+    );
+
+    // The second time it still knows.
+    let again = w.api.dependency_map(&pack, "a", Kind::Mod).await.unwrap();
+    assert_eq!(again, map);
+    let asked = w.server.received_requests().await.unwrap();
+    let parts = asked.iter().filter(|r| r.url.path() == "/files/inside.jar");
+    assert!((2..=4).contains(&parts.count()));
+}
+
 /// The real ones that went wrong before, in the order that was a problem.
 #[tokio::test]
 #[ignore = "needs the internet"]
@@ -288,5 +400,35 @@ async fn live_add_mods_that_are_hard_to_please() {
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
             println!("  with {:?}, {:?}", added.also_added, added.notes);
         }
+    }
+}
+
+/// Not one of these says on Modrinth what is inside it.
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_looks_inside_mods() {
+    let w = World::new().await;
+    let api = Api::new(Endpoints::default()).unwrap();
+    for (loader, name, inside) in [
+        (Loader::Fabric, "sodium", "Parts of Fabric API"),
+        (Loader::Fabric, "appleskin", "Cloth Config API"),
+        (Loader::Fabric, "xaeros-minimap", "XaeroLib"),
+        (Loader::NeoForge, "create", "Flywheel"),
+        (
+            Loader::NeoForge,
+            "lambdynamiclights",
+            "Yumi Minecraft Libraries",
+        ),
+    ] {
+        let mut pack = w.pack().await;
+        pack.loader = loader;
+        let project = api.project_page(name).await.unwrap().id;
+        let map = api
+            .dependency_map(&pack, &project, Kind::Mod)
+            .await
+            .unwrap();
+        let titles: Vec<&str> = map.projects.iter().map(|p| p.title.as_str()).collect();
+        println!("{loader:?} {name}: {titles:?}");
+        assert!(titles.contains(&inside), "{name}");
     }
 }
