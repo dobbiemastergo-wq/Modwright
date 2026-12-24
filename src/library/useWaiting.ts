@@ -11,8 +11,7 @@ const known = new Map<string, { waiting: Waiting; at: number }>();
 const busy = new Map<string, Promise<Waiting>>();
 
 function look(pack: Pack, key: string) {
-  const answer =
-    busy.get(key) ?? waitingUpdates(pack.id).finally(() => busy.delete(key));
+  const answer = busy.get(key) ?? waitingUpdates(pack.id).finally(() => busy.delete(key));
   busy.set(key, answer);
   return answer;
 }
