@@ -271,7 +271,21 @@ fn write_pack(folder: &Path, pack: &Pack) -> Result<()> {
 
 #[cfg(not(test))]
 pub(crate) fn discard(path: &Path) -> Result<()> {
-    trash::delete(path).map_err(|e| Error::msg(format!("Couldn't move it to the Recycle Bin: {e}")))
+    // Windows refuses while something still reads one of the files, such as a virus
+    // scanner or Packyard itself, and that is usually over within a moment.
+    let mut tries = 0;
+    loop {
+        let Err(error) = trash::delete(path) else {
+            return Ok(());
+        };
+        tries += 1;
+        if tries == 10 || !path.exists() {
+            return Err(Error::msg(format!(
+                "Couldn't move it to the Recycle Bin: {error}"
+            )));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
 }
 
 /// Tests shouldn't fill the Recycle Bin of whoever runs them.

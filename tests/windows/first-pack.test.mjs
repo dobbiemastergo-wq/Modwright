@@ -52,7 +52,9 @@ async function until(what, check, seconds = 60) {
     if (value) return value;
     await sleep(500);
   }
-  assert.fail(`Waited ${seconds} seconds for ${what}`);
+  const notice = page?.locator(".notice");
+  const said = await notice?.allTextContents().catch(() => []);
+  assert.fail(`Waited ${seconds} seconds for ${what}. Packyard said: ${said?.join() || "nothing"}`);
 }
 
 /** The first start of Java on a build machine can take a quarter of a minute. */
