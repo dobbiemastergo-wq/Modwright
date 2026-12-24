@@ -30,7 +30,7 @@ Packyard is new. It backs up your packs and worlds before it updates them, but k
 
 <img src="docs/img/updates.webp" width="720" alt="A list of updates. Sodium goes to the newest version that works, because Iris Shaders needs an older one than the very newest.">
 
-Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. If the newest version of a mod would, you get the newest one that works. If one mod holds back the updates of others, Packyard shows which, and can switch it off and update the rest. Every update can be undone. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
+Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. If the newest version of a mod would, you get the newest one that works. If one mod holds back the updates of others, Packyard shows which, and lets you choose what to switch off to update the rest. Every update can be undone. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
 
 ## What a mod brings along
 

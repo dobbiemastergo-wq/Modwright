@@ -16,6 +16,9 @@ use crate::{
 /// Stands for the mod loader where the key of a pack file is expected.
 pub const LOADER_KEY: &str = "loader";
 
+/// Newer than any version.
+const NEWEST: &str = "999999";
+
 /// One file in the mods folder.
 #[derive(Debug, Clone)]
 pub struct Installed {
@@ -55,6 +58,8 @@ pub struct Problem {
     pub text: String,
     /// Key of the file whose rule it is.
     pub by: String,
+    /// Key of the file that is too old for the other one.
+    pub behind: String,
     /// Keys of the files that could be the cause.
     pub involved: BTreeSet<String>,
 }
@@ -245,6 +250,13 @@ impl Setup<'_> {
             }
             (_, None) => format!("{owner} needs {wanted}."),
         };
+        // Would the newest version there can be solve it?
+        let newest = rule.range.contains(NEWEST);
+        let target_is_old = match rule.kind {
+            RuleKind::Needs | RuleKind::NeedsIfPresent => newest == Some(true),
+            RuleKind::Breaks | RuleKind::Discourages => newest == Some(false),
+        };
+        let old = there.first().filter(|_| target_is_old).map(|p| p.key);
         let involved = there.iter().map(|p| p.key.to_owned());
         Some(Problem {
             id: ProblemId {
@@ -255,6 +267,7 @@ impl Setup<'_> {
             fatal: rule.kind != RuleKind::Discourages,
             text,
             by: file.key.clone(),
+            behind: old.unwrap_or(&file.key).to_owned(),
             involved: involved.chain([file.key.clone()]).collect(),
         })
     }
@@ -280,6 +293,7 @@ impl Setup<'_> {
                 fatal: true,
                 text: format!("{} says it doesn't work with {}.", file.title, other.title),
                 by: file.key.clone(),
+                behind: file.key.clone(),
                 involved: BTreeSet::from([file.key.clone(), other.key.clone()]),
             })
             .collect()

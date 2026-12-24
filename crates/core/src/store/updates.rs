@@ -90,8 +90,11 @@ pub struct UpdateReport {
 /// Updates that work together, but not with one or more mods in the pack.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HeldBack {
-    /// Titles of the mods that hold them back.
+    /// Titles of the mods that hold them back, because they need a new version.
     pub by: Vec<String>,
+    /// Titles of the mods to switch off. The clash is also gone without the other
+    /// side of it, so these aren't always the ones in `by`.
+    pub off: Vec<String>,
     pub icon_url: Option<String>,
     pub reasons: Vec<String>,
     /// What can be updated once those are switched off.
@@ -99,6 +102,19 @@ pub struct HeldBack {
     /// Whether Packyard can switch them off, which it can't for files that it
     /// didn't put there.
     pub can_switch_off: bool,
+    /// Other mods that can be switched off instead.
+    pub instead: Vec<Instead>,
+}
+
+/// The other side of a clash between two mods.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Instead {
+    /// Its place in the list of groups, to apply it.
+    pub group: usize,
+    /// Titles of the mods to switch off.
+    pub off: Vec<String>,
+    /// What can be updated then.
+    pub updates: Vec<Update>,
 }
 
 #[derive(Debug, Serialize)]
@@ -163,21 +179,33 @@ impl Store {
         id: &str,
         progress: Progress<'_>,
     ) -> Result<UpdateReport> {
+        // What was downloaded to count them doesn't have to be downloaded again.
+        let api = api.with_local(downloaded(&self.waiting_cache(id)));
+        self.look_for_updates(&api, id, &self.cache(id), progress)
+            .await
+    }
+
+    async fn look_for_updates(
+        &self,
+        api: &Api,
+        id: &str,
+        cache: &Path,
+        progress: Progress<'_>,
+    ) -> Result<UpdateReport> {
         let folder = self.folder(id)?;
         let pack = read_pack(&folder)?;
         let game = folder.join("files");
         let (files, mut unchecked) = updatable(&pack, &game)?;
         let found = find_candidates(api, &pack, &files, &mut unchecked).await?;
         let (candidates, sources) = found.into_iter().unzip();
-        let cache = self.cache(id);
-        let check = prepare(api, pack.clone(), candidates, &game, &cache, progress).await?;
+        let check = prepare(api, pack.clone(), candidates, &game, cache, progress).await?;
         let Outcome {
             check,
             chosen,
             mut passed,
             held_back,
-        } = older::choose(api, check, sources, &cache, progress).await?;
-        let mut report = finish(&check, &chosen, &cache)?;
+        } = older::choose(api, check, sources, cache, progress).await?;
+        let mut report = finish(&check, &chosen, cache)?;
         // Those are explained together.
         report.updates.retain(|u| {
             let is_held =
@@ -390,6 +418,14 @@ fn inside(staged: &BTreeMap<&str, PathBuf>, file: &PackFile) -> Result<PathBuf> 
 
 pub(super) fn cached(file: &PackFile) -> String {
     format!("{}.jar", file.sha512.to_lowercase())
+}
+
+/// The files in a cache, by their hash.
+fn downloaded(cache: &Path) -> HashMap<String, PathBuf> {
+    let entries = fs::read_dir(cache).into_iter().flatten().flatten();
+    entries
+        .filter_map(|e| Some((e.path().file_stem()?.to_str()?.to_owned(), e.path())))
+        .collect()
 }
 
 pub(super) fn is_mod(file: &PackFile) -> bool {
