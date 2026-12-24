@@ -37,8 +37,8 @@ const PART_OF_PACK: [&str; 13] = [
     "resources",
 ];
 /// Logs and leftovers that are of no use to anyone else, and files that can hold
-/// sign-ins or typed commands. These are never offered.
-const NEVER: [&str; 16] = [
+/// sign-ins, typed commands or who someone plays with. These are never offered.
+const NEVER: [&str; 19] = [
     ABOUT_FOLDER,
     "logs",
     "crash-reports",
@@ -49,12 +49,15 @@ const NEVER: [&str; 16] = [
     ".fabric",
     ".cache",
     ".sl_password",
+    "banned-ips.json",
+    "banned-players.json",
     "command_history.txt",
     "realms_persistence.json",
     "servers.dat_old",
     "usercache.json",
     "usernamecache.json",
     "webcache2",
+    "whitelist.json",
 ];
 const NEVER_STARTS: [&str; 2] = ["launcher_", "hs_err_pid"];
 

@@ -2,6 +2,7 @@
 //! skins, finding and downloading mods, updating them safely, and reading and
 //! writing pack files.
 
+mod advancements;
 mod api;
 mod archive;
 mod config;
@@ -13,6 +14,7 @@ mod error;
 mod extras;
 #[cfg(windows)]
 mod file_type;
+mod friends;
 mod game;
 mod game_options;
 mod halt;
@@ -46,6 +48,7 @@ mod skins;
 mod store;
 mod versions;
 
+pub use advancements::{Advancement, AdvancementTab};
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
 pub use config::{ConfigSetting, ConfigValue};
 pub use dependencies::{DependencyMap, Link, Related};
@@ -53,13 +56,14 @@ pub use error::{Error, Result};
 pub use extras::Extra;
 #[cfg(windows)]
 pub use file_type::FileType;
+pub use friends::{E4MC, Friend, FriendList};
 pub use game::{playing, stop};
 pub use halt::Stop;
 pub use halving::Answer;
 pub use handoff::{Launcher, UnusedVersion, can_close_launcher, close_launcher, open_launcher};
 pub use home::data_folder;
 pub use java::Java;
-pub use join::Address;
+pub use join::{Address, Destination};
 pub use kind::Kind;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
@@ -70,19 +74,20 @@ pub use resolve::Wanted;
 pub use search::{Filter, Sort};
 pub use server_pack::ServerPack;
 pub use settings::{Defaults, LaunchOptions, MemoryAdvice, PackSettings, Window};
-pub use shortcut::{Desktop, PLAY};
+pub use shortcut::{Desktop, PLAY, PLAY_WORLD, Shortcut};
 pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
-    AddOutcome, AddedFiles, Adding, Applied, Basics, Broken, ByHand, Cause, Change, ChangeKind,
-    Claimed, Collected, ConfigChanged, ConfigFile, ConfigPage, ConfigUndo, Cover, Crash, CrashMod,
-    Faster, Fate, HeldBack, Imported, LastRun, LeftOut, Listed, LogFile, LogKind, LogText, Missing,
-    MoveReport, MovedMod, NewPack, NewPackSettings, NewerVersion, NewerVersions, Origin,
-    PackChange, PackInfo, PackList, PackScreenshot, PackSettingsPage, PackVersion, PlayTime,
-    PlayedWorld, Problem, RecentServer, Removal, Repaired, Risk, RunState, Screenshot, Search,
-    SearchStep, SearchedMod, Server, SettingsCopy, ShaderMod, ShareCode, SharedPack, Snapshot,
-    Source, StartFrom, Store, StoredBackup, StoredPack, Suggestion, Suspect, Switched, Trial,
-    Unchecked, Update, UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup,
-    WorldInfo,
+    AddOutcome, AddedDataPack, AddedFiles, Adding, AddingDataPack, Applied, Basics, Broken, ByHand,
+    Cause, Change, ChangeKind, Claimed, Collected, ConfigChanged, ConfigFile, ConfigPage,
+    ConfigUndo, Cover, Crash, CrashMod, DataPack, Faster, Fate, FriendsMod, HeldBack, Imported,
+    LastRun, LeftOut, Listed, LogFile, LogKind, LogText, Missing, MoveReport, MovedMod, NewPack,
+    NewPackSettings, NewerVersion, NewerVersions, Origin, PackChange, PackInfo, PackList,
+    PackScreenshot, PackSettingsPage, PackVersion, PlayTime, PlayedWorld, Problem, RecentServer,
+    RecentWorld, Removal, Repaired, Risk, RunState, Screenshot, Search, SearchStep, SearchedMod,
+    Server, SettingsCopy, ShaderMod, ShareCode, SharedPack, Snapshot, Source, StartFrom, Store,
+    StoredBackup, StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked, Update,
+    UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldDetails,
+    WorldInfo, WorldRule,
 };
 
 /// Called with (files finished, files in total) while downloads run.

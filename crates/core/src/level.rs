@@ -82,7 +82,10 @@ impl<'a> Reader<'a> {
                 match path {
                     "/Data/LastPlayed" => level.last_played = Some(number / 1000),
                     "/Data/GameType" => level.mode = Some(number),
-                    "/Data/hardcore" => level.hardcore = number != 0,
+                    // The second one is since Minecraft 26.1.
+                    "/Data/hardcore" | "/Data/difficulty_settings/hardcore" => {
+                        level.hardcore = number != 0
+                    }
                     _ => {}
                 }
             }

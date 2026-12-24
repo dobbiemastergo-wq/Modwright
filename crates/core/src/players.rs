@@ -3,8 +3,9 @@ use std::time::Duration;
 use base64::{Engine, prelude::BASE64_STANDARD};
 use reqwest::{Client, Response, StatusCode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use uuid::Uuid;
 
-use crate::{Arms, Error, Result, skins::LARGEST_PNG};
+use crate::{Arms, Error, Friend, Result, skins::LARGEST_PNG};
 
 /// Looks up the skins that players wear, through Mojang's public services.
 /// They need no key and no sign-in.
@@ -27,7 +28,7 @@ pub struct WornSkin {
 
 #[derive(Deserialize)]
 struct Player {
-    id: String,
+    id: Uuid,
     name: String,
 }
 
@@ -68,6 +69,12 @@ async fn json<T: DeserializeOwned>(response: Response) -> Result<T> {
     serde_json::from_slice(&response.bytes().await?).map_err(Error::BadReply)
 }
 
+fn unknown(name: &str) -> Error {
+    Error::msg(format!(
+        "There is no Minecraft: Java Edition player called {name}"
+    ))
+}
+
 impl Players {
     pub fn new() -> Result<Self> {
         Ok(Self {
@@ -81,13 +88,9 @@ impl Players {
         })
     }
 
-    pub async fn skin(&self, name: &str) -> Result<WornSkin> {
+    /// Finds a player by name, with the capitals they chose.
+    pub async fn find(&self, name: &str) -> Result<Friend> {
         let name = name.trim();
-        let unknown = || {
-            Error::msg(format!(
-                "There is no Minecraft: Java Edition player called {name}"
-            ))
-        };
         let usual = |c: char| c.is_ascii_alphanumeric() || c == '_';
         if name.is_empty() || name.len() > 25 || !name.chars().all(usual) {
             return Err(Error::msg(
@@ -96,9 +99,18 @@ impl Players {
         }
 
         let found = self.get(&self.names, name).await?;
-        let player: Player = json(found.ok_or_else(unknown)?).await?;
-        let found = self.get(&self.profiles, &player.id).await?;
-        let profile: Profile = json(found.ok_or_else(unknown)?).await?;
+        let player: Player = json(found.ok_or_else(|| unknown(name))?).await?;
+        Ok(Friend {
+            uuid: player.id,
+            name: player.name,
+        })
+    }
+
+    pub async fn skin(&self, name: &str) -> Result<WornSkin> {
+        let player = self.find(name).await?;
+        let id = player.uuid.simple().to_string();
+        let found = self.get(&self.profiles, &id).await?;
+        let profile: Profile = json(found.ok_or_else(|| unknown(&player.name))?).await?;
 
         let unreadable = || Error::msg("Mojang's answer about this player couldn't be understood");
         let textures = profile.properties.iter().find(|p| p.name == "textures");
@@ -157,10 +169,13 @@ mod tests {
         let server = MockServer::start().await;
         let value = BASE64_STANDARD.encode(json!({ "textures": textures }).to_string());
         for (at, answer) in [
-            ("/names/knight", json!({ "id": "abc", "name": "Knight" })),
             (
-                "/profiles/abc",
-                json!({ "id": "abc", "properties": [{ "name": "textures", "value": value }] }),
+                "/names/knight",
+                json!({ "id": "0000000000000000000000000000abcd", "name": "Knight" }),
+            ),
+            (
+                "/profiles/0000000000000000000000000000abcd",
+                json!({ "id": "0000000000000000000000000000abcd", "properties": [{ "name": "textures", "value": value }] }),
             ),
         ] {
             Mock::given(path(at))

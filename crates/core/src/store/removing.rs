@@ -7,7 +7,6 @@ use std::{
     path::Path,
 };
 
-use flate2::read::GzDecoder;
 use serde::Serialize;
 use zip::ZipArchive;
 
@@ -26,9 +25,6 @@ use crate::{
     paths::safe_relative,
     resolve::required,
 };
-
-/// Far more than a real `level.dat` has.
-const MAX_LEVEL_BYTES: u64 = 64 * 1024 * 1024;
 
 /// What to know before a file is removed.
 #[derive(Debug, Serialize)]
@@ -327,13 +323,7 @@ struct WorldMods {
 }
 
 fn mods_of(world: &Path) -> WorldMods {
-    let read = |name| {
-        let file = File::open(world.join(name)).ok()?;
-        let mut data = Vec::new();
-        let mut unzipped = std::io::Read::take(GzDecoder::new(file), MAX_LEVEL_BYTES);
-        std::io::Read::read_to_end(&mut unzipped, &mut data).ok()?;
-        Nbt::parse(&data)
-    };
+    let read = |name| Nbt::read(&world.join(name));
     let Some(level) = read("level.dat").or_else(|| read("level.dat_old")) else {
         return WorldMods::default();
     };

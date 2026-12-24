@@ -15,7 +15,7 @@ use sysinfo::{Pid, Process, ProcessesToUpdate, System};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
-    Address, Api, Error, Java, LaunchOptions, Loader, Pack, Result, api::FIRST_NEOFORGE, game,
+    Api, Destination, Error, Java, LaunchOptions, Loader, Pack, Result, api::FIRST_NEOFORGE, game,
     halt::WorkFolder, java, join, loaders::forge, paths::safe_file_name, settings::is_automatic,
 };
 
@@ -32,7 +32,8 @@ const PROFILE_FILES: [&str; 2] = [
 const LAUNCHER_PROCESSES: [&str; 2] = ["Minecraft.exe", "MinecraftLauncher.exe"];
 const LAUNCHER_TIME: Duration = Duration::from_secs(15);
 const STORE_PACKAGE: &str = "Microsoft.4297127D64EC6_8wekyb3d8bbwe";
-/// The one installation that joins a server. It is used again for the next server.
+/// The one installation that joins a server or opens a world. It is used again
+/// for the next one.
 const JOIN_KEY: &str = "modwright-join";
 const ICON: &[u8] = include_bytes!("../../../src-tauri/icons/128x128.png");
 
@@ -100,7 +101,7 @@ impl Launcher {
         let (lists, version) = self.install(api, pack, options).await?;
         for list in lists {
             edit(&list, |profiles| {
-                // Whoever wants to join that server again can do so from here.
+                // Whoever wants to go there again can do so from here.
                 profiles.shift_remove(JOIN_KEY);
                 add_profile(profiles, pack, game, &version, options);
             })?;
@@ -109,26 +110,26 @@ impl Launcher {
     }
 
     /// Does the same, with a second installation at the top that goes straight
-    /// to a server. The pack's own installation never does, so that playing it
-    /// from the launcher later on doesn't join a server by surprise. Returns the
-    /// name of the second one.
+    /// to a server or a world with this name. The pack's own installation never
+    /// does, so that playing it from the launcher later on doesn't go there by
+    /// surprise. Returns the name of the second one.
     pub async fn add_joining(
         &self,
         api: &Api,
         pack: &Pack,
         game: &Path,
         options: &LaunchOptions,
-        server: &str,
-        address: &Address,
+        place: &str,
+        to: &Destination,
     ) -> Result<String> {
         let (lists, own_version) = self.install(api, pack, options).await?;
         let file = self.folder.join("versions").join(&own_version);
         let file = file.join(format!("{own_version}.json"));
         let profile: Value = serde_json::from_slice(&fs::read(file)?)?;
-        let arguments = join::arguments(&pack.minecraft, address).await;
+        let arguments = join::arguments(&pack.minecraft, to).await;
         let version = self.write_version(&join::version(profile, &own_version, &arguments))?;
 
-        let name = format!("{}: {server}", pack.name);
+        let name = format!("{}: {place}", pack.name);
         for list in lists {
             edit(&list, |profiles| {
                 // Starts as a copy, to keep what the player set in the launcher.
@@ -325,6 +326,12 @@ impl Launcher {
     /// The newest Java the launcher (or the player) has installed.
     fn java(&self) -> Option<PathBuf> {
         java::programs(&self.java).max_by_key(|path| java::version(path))
+    }
+
+    /// The game itself, which the launcher downloads before it is first played.
+    pub fn game_file(&self, minecraft: &str) -> PathBuf {
+        let folder = self.folder.join("versions").join(minecraft);
+        folder.join(format!("{minecraft}.jar"))
     }
 
     /// The `.minecraft` folder, which may not exist.

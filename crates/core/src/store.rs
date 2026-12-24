@@ -19,6 +19,7 @@ mod choosing;
 mod claims;
 mod crashed;
 mod culprit;
+mod data_packs;
 mod exporting;
 mod fitting;
 mod game_settings;
@@ -44,6 +45,8 @@ mod switching;
 mod trying;
 mod updates;
 mod whole;
+mod with_friends;
+mod world_details;
 mod worlds;
 mod zipping;
 
@@ -55,6 +58,7 @@ pub use by_hand::{AddedFiles, ByHand, Listed};
 pub use claims::Claimed;
 pub use crashed::{Cause, Crash, CrashMod};
 pub use culprit::{Search, SearchStep, SearchedMod};
+pub use data_packs::{AddedDataPack, AddingDataPack, DataPack};
 pub use game_settings::{NewPackSettings, SettingsCopy, StartFrom};
 pub use importing::{Collected, Imported, Missing};
 pub use last_run::{LastRun, RunState, Suspect};
@@ -82,7 +86,9 @@ pub use updates::{
 pub use whole::{
     Basics, NewPack, NewerVersions, PackVersion, WholeApplied, WholeChoices, WholeReport,
 };
-pub use worlds::{WorldBackup, WorldInfo};
+pub use with_friends::FriendsMod;
+pub use world_details::{WorldDetails, WorldRule};
+pub use worlds::{RecentWorld, WorldBackup, WorldInfo};
 
 const PARALLEL_DOWNLOADS: usize = 6;
 /// Unfinished work lives in folders with this prefix, so that a crash never

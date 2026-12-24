@@ -9,6 +9,7 @@ mod culprit;
 mod desktop;
 mod downloads;
 mod faster;
+mod friends;
 mod game_settings;
 mod history;
 mod library;
@@ -27,8 +28,10 @@ mod storage;
 mod trying;
 mod updates;
 mod whole;
+mod worlds;
 
 use downloads::Downloads;
+use friends::Friends;
 use modwright_core::{
     Api, Desktop, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
 };
@@ -98,29 +101,29 @@ async fn delete_pack(app: App<'_>, id: String) -> Result<()> {
     // The pack is gone either way. A leftover entry in the official launcher or a
     // shortcut is harmless, and the player can delete it there.
     let _ = Launcher::find().and_then(|launcher| launcher.remove(&id));
-    let _ = Desktop::find().and_then(|desktop| desktop.remove(&id));
+    let _ = Desktop::find().and_then(|desktop| desktop.remove_pack(&id));
     Ok(())
 }
 
 /// Adds the pack to the official Minecraft Launcher and opens it.
 #[tauri::command]
 async fn play(app: App<'_>, id: String, progress: Channel<Step>) -> Result<()> {
-    let work = async {
-        let _turn = app.launcher.lock().await;
-        let store = app.store.lock().await.clone();
-        store.check_free(&id)?;
-        let launcher = Launcher::find()?;
-        launcher
-            .add(
-                &app.api,
-                &store.get(&id)?,
-                &store.game_folder(&id)?,
-                &store.launch_options(&id)?,
-            )
-            .await?;
-        open_launcher()
-    };
-    app.downloads.run(&progress, work).await
+    app.downloads.run(&progress, hand_over(&app, &id)).await
+}
+
+pub(crate) async fn hand_over(app: &App<'_>, id: &str) -> Result<()> {
+    let _turn = app.launcher.lock().await;
+    let store = app.store.lock().await.clone();
+    store.check_free(id)?;
+    Launcher::find()?
+        .add(
+            &app.api,
+            &store.get(id)?,
+            &store.game_folder(id)?,
+            &store.launch_options(id)?,
+        )
+        .await?;
+    open_launcher()
 }
 
 /// Whether the official launcher is in the way of playing, and may be closed.
@@ -182,6 +185,7 @@ fn main() {
             // comes before anything that uses it.
             let data = modwright_core::data_folder(&app.path().home_dir()?);
             app.manage(Skins::open(data.join("skins"))?);
+            app.manage(Friends::open(data.join("friends.json"))?);
             app.manage(Packyard {
                 api: Api::new(Endpoints::default())?,
                 store: Mutex::new(Store::open(data.join("packs"))?),
@@ -330,6 +334,17 @@ fn main() {
             trying::keep_mod,
             trying::check_removal,
             trying::remove_files,
+            worlds::recent_worlds,
+            worlds::play_world,
+            worlds::play_with_friends,
+            worlds::world_details,
+            worlds::list_data_packs,
+            worlds::search_data_packs,
+            worlds::add_data_pack,
+            worlds::remove_data_pack,
+            friends::list_friends,
+            friends::add_friend,
+            friends::remove_friend,
             whole::newer_versions,
             whole::check_whole,
             whole::compare_pack,
