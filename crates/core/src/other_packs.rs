@@ -41,15 +41,9 @@ struct Component {
     version: Option<String>,
 }
 
-pub async fn import_prism(
-    api: &Api,
-    zip: &mut Archive,
-    root: &str,
-    game: &Path,
-    fallback: &str,
-) -> Result<Pack> {
-    let text = zip.read(&format!("{root}{PRISM}"))?.unwrap_or_default();
-    let info: Prism = serde_json::from_slice(&text)?;
+/// The Minecraft version, and the mod loader with its version.
+pub fn read_prism(text: &[u8]) -> Result<(String, Loader, String)> {
+    let info: Prism = serde_json::from_slice(text)?;
     let version = |uid: &str| {
         let found = info.components.iter().find(|c| c.uid == uid);
         found.and_then(|c| c.version.clone())
@@ -70,6 +64,18 @@ pub async fn import_prism(
     .into_iter()
     .find_map(|(loader, uid)| Some((loader, version(uid)?)))
     .unwrap_or((Loader::Vanilla, String::new()));
+    Ok((minecraft, loader, loader_version))
+}
+
+pub async fn import_prism(
+    api: &Api,
+    zip: &mut Archive,
+    root: &str,
+    game: &Path,
+    fallback: &str,
+) -> Result<Pack> {
+    let text = zip.read(&format!("{root}{PRISM}"))?.unwrap_or_default();
+    let (minecraft, loader, loader_version) = read_prism(&text)?;
     let config = zip
         .read(&format!("{root}instance.cfg"))?
         .unwrap_or_default();
@@ -93,7 +99,7 @@ pub async fn import_prism(
     Ok(pack)
 }
 
-fn read_name(config: &str) -> Option<String> {
+pub fn read_name(config: &str) -> Option<String> {
     let mut lines = config.lines();
     let name = lines.find_map(|l| l.trim().strip_prefix("name="))?;
     let name = name.trim().trim_matches('"').trim();

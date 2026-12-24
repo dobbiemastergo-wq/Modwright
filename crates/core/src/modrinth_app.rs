@@ -4,9 +4,8 @@ use std::path::{Path, PathBuf};
 
 use reqwest::Url;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
-use serde::Serialize;
 
-use crate::{Error, Loader, Result, paths::safe_file_name};
+use crate::{App, AppPack, Error, Loader, Result, paths::safe_file_name};
 
 /// The app moved from `profiles` to `instances` in 2026. Players may have either.
 const INSTANCES: &str = "
@@ -16,19 +15,6 @@ const INSTANCES: &str = "
 const PROFILES: &str = "
     SELECT path, name, game_version, mod_loader, mod_loader_version
     FROM profiles ORDER BY COALESCE(last_played, 0) DESC, name";
-
-/// A pack in the Modrinth App.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct AppPack {
-    /// The name of its folder, which no other pack has.
-    pub folder: String,
-    pub name: String,
-    pub minecraft: String,
-    /// Nothing if it is plain Minecraft, or uses a loader Packyard doesn't know.
-    pub loader: Option<Loader>,
-    #[serde(skip)]
-    pub loader_version: Option<String>,
-}
 
 pub struct ModrinthApp {
     folder: PathBuf,
@@ -44,24 +30,13 @@ impl ModrinthApp {
 
     /// Its packs, last played first. Empty if the app isn't on this PC.
     pub fn packs(&self) -> Result<Vec<AppPack>> {
-        Ok(self.read()?.1)
+        self.read()
     }
 
-    /// One pack, and the full path of its game folder.
-    pub(crate) fn pack(&self, folder: &str) -> Result<(AppPack, PathBuf)> {
-        let (profiles, packs) = self.read()?;
-        let pack = packs
-            .into_iter()
-            .find(|p| p.folder == folder)
-            .ok_or_else(|| Error::msg("That pack is no longer in the Modrinth App"))?;
-        let game = profiles.join(&pack.folder);
-        Ok((pack, game))
-    }
-
-    fn read(&self) -> Result<(PathBuf, Vec<AppPack>)> {
+    fn read(&self) -> Result<Vec<AppPack>> {
         let database = self.folder.join("app.db");
         if !database.is_file() {
-            return Ok((self.folder.join("profiles"), Vec::new()));
+            return Ok(Vec::new());
         }
         query(&self.folder, &database).map_err(|e| {
             Error::msg(format!(
@@ -71,7 +46,7 @@ impl ModrinthApp {
     }
 }
 
-fn query(folder: &Path, database: &Path) -> rusqlite::Result<(PathBuf, Vec<AppPack>)> {
+fn query(folder: &Path, database: &Path) -> rusqlite::Result<Vec<AppPack>> {
     let db = open(database)?;
     let custom: Option<String> = db
         .query_row("SELECT custom_dir FROM settings", [], |row| row.get(0))
@@ -88,8 +63,11 @@ fn query(folder: &Path, database: &Path) -> rusqlite::Result<(PathBuf, Vec<AppPa
     let mut statement = db.prepare(sql)?;
     let rows = statement.query_map([], |row| {
         let loader: String = row.get(3)?;
+        let folder: String = row.get(0)?;
         Ok(AppPack {
-            folder: row.get(0)?,
+            app: App::Modrinth,
+            game: profiles.join(&folder),
+            folder,
             name: row.get(1)?,
             minecraft: row.get(2)?,
             loader: Loader::ALL
@@ -100,8 +78,8 @@ fn query(folder: &Path, database: &Path) -> rusqlite::Result<(PathBuf, Vec<AppPa
         })
     })?;
     let mut packs = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    packs.retain(|p| safe_file_name(&p.folder).is_ok() && profiles.join(&p.folder).is_dir());
-    Ok((profiles, packs))
+    packs.retain(|p| safe_file_name(&p.folder).is_ok() && p.game.is_dir());
+    Ok(packs)
 }
 
 /// Opens the database without being able to change it. The app may be running, so

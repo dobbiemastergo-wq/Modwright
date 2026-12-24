@@ -111,7 +111,7 @@ const item = (slug) => ({ ...named(slug), project_id: projects.get(slug).id, kin
 const link = (from, to, kind) => ({ from: projects.get(from).id, to: projects.get(to).id, kind });
 
 function page(p) {
-  return { ...p, members: [], gallery: [], donations: [], body: "", source_url: null, issues_url: null, wiki_url: null, discord_url: null };
+  return { ...p, members: [], organization: null, gallery: [], donations: [], body: "", source_url: null, issues_url: null, wiki_url: null, discord_url: null };
 }
 
 /** A modpack as it is on Modrinth, with what is in its newest full release. */
@@ -311,7 +311,10 @@ const answers = {
   favourites: ["sodium", "jade", "appleskin", "mouse-tweaks", "betterend"].map(item),
   minecraft_versions: ["1.21.4", "1.21.1", "1.20.1"],
   available_loaders: ["fabric", "neoforge", "forge", "quilt"],
-  modrinth_app_packs: [],
+  other_packs: [],
+  packs_folder: { folder: "D:\\Games\\Packyard packs", usual: false, away: false },
+  explains_crashes: true,
+  opens_pack_files: true,
   search_modpacks: { hits: [], offset: 0, total_hits: 0 },
 };
 const search = {

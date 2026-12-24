@@ -13,6 +13,7 @@ mod curseforge;
 mod dependencies;
 mod error;
 mod extras;
+mod file_id;
 #[cfg(windows)]
 mod file_type;
 mod friends;
@@ -37,8 +38,10 @@ mod modpacks;
 mod modrinth_app;
 mod mrpack;
 mod nbt;
+mod other_apps;
 mod other_packs;
 mod pack_format;
+mod packs_folder;
 mod pages;
 mod paths;
 mod players;
@@ -78,8 +81,10 @@ pub use kind::Kind;
 #[cfg(windows)]
 pub use link_type::LinkType;
 pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
-pub use modrinth_app::{AppPack, ModrinthApp};
+pub use modrinth_app::ModrinthApp;
 pub use mrpack::{Preview, preview};
+pub use other_apps::{App, AppPack, OtherApps};
+pub use packs_folder::{NewPlace, PacksFolder};
 pub use pages::{
     Contained, Found, InstallLink, LINKS, Made, Maker, MakerKind, ModpackContents, ModpackVersion,
     PageKind,

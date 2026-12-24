@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{Store, culprit::is_searching, read_pack};
+use super::{Store, culprit::is_searching, read_pack, zipping::looks};
 use crate::{
     Api, Pack, Result, curseforge,
     extras::{self, Extra, WORLDS},
@@ -23,7 +23,8 @@ impl Store {
         to: &Path,
     ) -> Result<()> {
         let (pack, game, extras) = self.parts(id, extras)?;
-        mrpack::export(api, &pack, &game, &extras, to)
+        let looks = looks(&self.folder(id)?)?;
+        mrpack::export(api, &pack, &game, &extras, looks, to)
     }
 
     pub async fn export_curseforge(&self, api: &Api, id: &str, to: &Path) -> Result<Vec<String>> {

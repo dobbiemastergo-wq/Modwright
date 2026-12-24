@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use crate::{Launcher, Result, game, handoff};
+use crate::{Launcher, Result, game, handoff, packs_folder::PLACE};
 
 /// Where packs and skins are kept, in the player's own folder.
 ///
@@ -19,7 +19,7 @@ pub fn data_folder(home: &Path) -> PathBuf {
 }
 
 /// The launcher writes its list when it closes, over any change made before that.
-fn is_busy() -> bool {
+pub(crate) fn is_busy() -> bool {
     handoff::is_running()
         || game::any_running()
         || !handoff::processes_named(&["modwright.exe"]).is_empty()
@@ -49,7 +49,8 @@ fn settle(home: &Path, launcher: Option<&Launcher>, busy: &dyn Fn() -> bool) -> 
 }
 
 fn in_use(folder: &Path) -> bool {
-    folder.join("packs").is_dir()
+    // The packs themselves can be somewhere else.
+    folder.join("packs").is_dir() || folder.join(PLACE).is_file()
 }
 
 fn move_over(old: &Path, new: &Path, launcher: Option<&Launcher>) -> Result<()> {
@@ -72,7 +73,7 @@ fn move_over(old: &Path, new: &Path, launcher: Option<&Launcher>) -> Result<()> 
 /// Gives the whole folder another name in one go, so that it is never half moved.
 /// Windows refuses while a file in it is open, which a virus scanner can cause for
 /// a moment.
-fn rename(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     let mut tries = 0;
     loop {
         match fs::rename(from, to) {

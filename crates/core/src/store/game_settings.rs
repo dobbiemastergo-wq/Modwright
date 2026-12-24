@@ -58,7 +58,7 @@ pub struct SettingsCopy {
 
 impl Store {
     fn new_packs_file(&self) -> PathBuf {
-        self.root.with_file_name(NEW_PACKS)
+        self.beside.join(NEW_PACKS)
     }
 
     pub fn new_pack_settings(&self) -> Result<NewPackSettings> {

@@ -16,7 +16,7 @@ export interface Collected {
   added: string[];
 }
 
-export type Format = "modrinth" | "curseforge" | "zip";
+export type Format = "modrinth" | "curseforge" | "zip" | "packyard";
 
 export interface Imported {
   pack: Pack;

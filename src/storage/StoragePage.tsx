@@ -81,7 +81,10 @@ export function StoragePage(props: {
       <div className="heading storage-heading">
         <div>
           <h1>Storage</h1>
-          <p>{packs && `Your packs and their backups use ${size(sum(packs))}.`}</p>
+          <p>
+            {packs &&
+              `Your packs and their backups use ${size(sum(packs))}. A mod that is in more than one backup takes up space once.`}
+          </p>
         </div>
         <button
           className="danger"

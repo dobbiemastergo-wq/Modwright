@@ -46,7 +46,7 @@ export function FindPacks(props: {
   const [appPacks, setAppPacks] = useState<packsApi.AppPack[]>([]);
 
   useEffect(() => {
-    packsApi.modrinthAppPacks().then(setAppPacks, onError);
+    packsApi.otherPacks().then(setAppPacks, onError);
     // Without the list, searching every version still works.
     api.minecraftVersions().then(setVersions, () => {});
   }, [onError]);
@@ -105,7 +105,7 @@ export function FindPacks(props: {
         </button>
         {appPacks.length > 0 && (
           <button aria-pressed={tab === "app"} onClick={() => setTab("app")}>
-            From the Modrinth App ({appPacks.length})
+            From other launchers ({appPacks.length})
           </button>
         )}
       </div>
@@ -261,52 +261,73 @@ function OnModrinth(props: {
 
 function FromApp(props: { packs: packsApi.AppPack[]; run: Run }) {
   const copying = useInstalls();
+  const apps = [...new Set(props.packs.map((pack) => pack.app))];
   return (
     <>
       <p className="none">
-        This copies a pack with its worlds and settings. The one in the Modrinth App stays as it
+        This copies a pack with its worlds and settings. The one in the other launcher stays as it
         is.
       </p>
-      <ul className="list">
-        {props.packs.map((pack) => {
-          const job = copying(pack.folder);
-          return (
-            <li key={pack.folder}>
-              <Icon url={null} title={pack.name} />
-              <div className="what">
-                <strong>{pack.name}</strong>
-                {job ? (
-                  <JobProgress job={job} />
-                ) : (
-                  <span>
-                    {pack.loader ? api.loaderNames[pack.loader] : "Minecraft"} {pack.minecraft}
-                    {/* Packs can share a name, but never a folder. */}
-                    {pack.folder !== pack.name && ` · folder ${pack.folder}`}
-                  </span>
-                )}
-              </div>
-              {pack.loader ? (
-                <button
-                  className="primary"
-                  aria-label={`Copy ${pack.name}`}
-                  disabled={job !== undefined}
-                  onClick={() =>
-                    props.run({
-                      label: `Copying ${pack.name}`,
-                      key: pack.folder,
-                      work: (onStep) => packsApi.bringOver(pack.folder, onStep),
-                    })
-                  }
-                >
-                  {job ? "Copying…" : "Copy"}
-                </button>
-              ) : (
-                <span className="no-loader">Unknown mod loader</span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {apps.map((app) => (
+        <section key={app} className="other-launcher" aria-label={packsApi.otherApps[app]}>
+          <h2>{packsApi.otherApps[app]}</h2>
+          <ul className="list">
+            {props.packs
+              .filter((pack) => pack.app === app)
+              .map((pack) => (
+                <AppPackRow
+                  key={pack.folder}
+                  pack={pack}
+                  job={copying(`${app}/${pack.folder}`)}
+                  run={props.run}
+                />
+              ))}
+          </ul>
+        </section>
+      ))}
     </>
+  );
+}
+
+function AppPackRow(props: {
+  pack: packsApi.AppPack;
+  job: ReturnType<ReturnType<typeof useInstalls>>;
+  run: Run;
+}) {
+  const { pack, job } = props;
+  return (
+    <li>
+      <Icon url={null} title={pack.name} />
+      <div className="what">
+        <strong>{pack.name}</strong>
+        {job ? (
+          <JobProgress job={job} />
+        ) : (
+          <span>
+            {pack.loader ? api.loaderNames[pack.loader] : "Minecraft"} {pack.minecraft}
+            {/* Packs can share a name, but never a folder. */}
+            {pack.folder !== pack.name && ` · folder ${pack.folder}`}
+          </span>
+        )}
+      </div>
+      {pack.loader ? (
+        <button
+          className="primary"
+          aria-label={`Copy ${pack.name}`}
+          disabled={job !== undefined}
+          onClick={() =>
+            props.run({
+              label: `Copying ${pack.name}`,
+              key: `${pack.app}/${pack.folder}`,
+              work: (onStep) => packsApi.bringOver(pack, onStep),
+            })
+          }
+        >
+          {job ? "Copying…" : "Copy"}
+        </button>
+      ) : (
+        <span className="no-loader">Unknown mod loader</span>
+      )}
+    </li>
   );
 }

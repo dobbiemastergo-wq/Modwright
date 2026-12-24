@@ -46,6 +46,7 @@ impl Store {
         // The pack is made in there, and only moves to the others once it's done.
         let inside = Store {
             root: temp.path.clone(),
+            beside: temp.path.clone(),
             claims: Claims::default(),
             held: None,
         };

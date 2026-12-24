@@ -14,6 +14,8 @@ pub enum Format {
     Modrinth,
     CurseForge,
     Zip,
+    /// A small file to send to a friend.
+    Packyard,
 }
 
 /// Returns nothing when the player closes the file picker.
@@ -26,7 +28,7 @@ pub async fn import_pack(
     let picker = handle
         .dialog()
         .file()
-        .add_filter("Modpack", &["mrpack", "zip"]);
+        .add_filter("Modpack", &["mrpack", "packyard", "zip"]);
     let Some(file) = picker.blocking_pick_file() else {
         return Ok(None);
     };
@@ -66,6 +68,7 @@ pub async fn export_pack(
         Format::Modrinth => ("Modrinth pack", "mrpack"),
         Format::CurseForge => ("CurseForge pack", "zip"),
         Format::Zip => ("Zip file", "zip"),
+        Format::Packyard => ("Packyard pack", "packyard"),
     };
     let picker = handle
         .dialog()
@@ -89,6 +92,7 @@ pub async fn export_pack(
                 .await?
         }
         Format::Zip => store.export_zip(&id, extras.as_deref(), &file)?,
+        Format::Packyard => store.share_file(&app.api, &id, &file).await?,
     }))
 }
 

@@ -36,6 +36,7 @@ mod loaders;
 mod mod_settings;
 mod modpacks;
 mod moving;
+mod once;
 mod origin;
 mod pages;
 mod repairing;
