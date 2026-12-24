@@ -526,14 +526,15 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByLabel("Height").press("Enter");
     await page.screenshot({ path: join(screenshots, "settings.png") });
 
-    // The window has to follow too, which the page notices as what the system prefers.
+    // Asks the window itself, because Playwright decides what the page thinks the system prefers.
     const shows = (theme) =>
-      page.waitForFunction(
-        (theme) =>
-          document.documentElement.dataset.theme === theme &&
-          matchMedia(`(prefers-color-scheme: ${theme})`).matches,
-        theme,
-      );
+      until(`the ${theme} theme`, async () => {
+        const now = await page.evaluate(async () => [
+          document.documentElement.dataset.theme,
+          await window.__TAURI_INTERNALS__.invoke("plugin:window|theme", { label: "main" }),
+        ]);
+        return now.every((shown) => shown === theme);
+      });
     await shows("dark");
     await button("Look").click();
     await button("Light").click();
