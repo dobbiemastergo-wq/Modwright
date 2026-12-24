@@ -42,6 +42,7 @@ mod trying;
 mod updates;
 mod whole;
 mod worlds;
+mod zipping;
 
 pub(crate) use adding::SHADER_MODS;
 pub use adding::{AddOutcome, Adding, ShaderMod};

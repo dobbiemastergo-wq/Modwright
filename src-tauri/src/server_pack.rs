@@ -17,6 +17,8 @@ pub async fn make_server(
     app: App<'_>,
     last: State<'_, LastServer>,
     id: String,
+    extras: Option<Vec<String>>,
+    host: bool,
 ) -> Result<Option<ServerPack>> {
     let name = app.store.lock().await.get(&id)?.name;
     let legal: String = name
@@ -34,7 +36,9 @@ pub async fn make_server(
     let file = local(file)?;
     // Nothing may change the pack while its files are read.
     let store = app.store.lock().await.claim(&id)?;
-    let made = store.make_server(&app.api, &id, &file).await?;
+    let made = store
+        .make_server(&app.api, &id, extras.as_deref(), host, &file)
+        .await?;
     *last.0.lock().await = Some(file);
     Ok(Some(made))
 }

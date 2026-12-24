@@ -42,7 +42,11 @@ impl Store {
         curseforge::export(api, &pack, &self.missing(id)?, &game, &extras, to).await
     }
 
-    fn parts(&self, id: &str, extras: Option<&[String]>) -> Result<(Pack, PathBuf, Vec<String>)> {
+    pub(super) fn parts(
+        &self,
+        id: &str,
+        extras: Option<&[String]>,
+    ) -> Result<(Pack, PathBuf, Vec<String>)> {
         let folder = self.folder(id)?;
         let game = folder.join("files");
         let extras = extras::choose(&game, extras)?;

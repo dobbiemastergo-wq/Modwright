@@ -13,6 +13,7 @@ use crate::{App, Step, game_settings, local, reporter};
 pub enum Format {
     Modrinth,
     CurseForge,
+    Zip,
 }
 
 /// Returns nothing when the player closes the file picker.
@@ -64,6 +65,7 @@ pub async fn export_pack(
     let (kind, ending) = match format {
         Format::Modrinth => ("Modrinth pack", "mrpack"),
         Format::CurseForge => ("CurseForge pack", "zip"),
+        Format::Zip => ("Zip file", "zip"),
     };
     let picker = handle
         .dialog()
@@ -86,6 +88,7 @@ pub async fn export_pack(
                 .export_curseforge_with(&app.api, &id, extras.as_deref(), &file)
                 .await?
         }
+        Format::Zip => store.export_zip(&id, extras.as_deref(), &file)?,
     }))
 }
 

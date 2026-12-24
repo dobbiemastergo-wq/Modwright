@@ -117,6 +117,155 @@ async fn packs_in_extra_folders_stay_out_of_curseforge_files() {
     assert_eq!(inside(&out), ["global_packs/order.json"]);
 }
 
+/// Everything in a zip, with changes to the text that says what the pack is.
+fn rezip(w: &World, file: &Path, change: impl Fn(&mut Value)) -> PathBuf {
+    let mut zip = zip::ZipArchive::new(fs::File::open(file).unwrap()).unwrap();
+    let mut all = Vec::new();
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).unwrap();
+        let name = entry.name().unwrap().into_owned();
+        let mut body = Vec::new();
+        std::io::Read::read_to_end(&mut entry, &mut body).unwrap();
+        if name == "packyard/pack.json" {
+            let mut about = serde_json::from_slice(&body).unwrap();
+            change(&mut about);
+            body = about.to_string().into_bytes();
+        }
+        all.push((name, body));
+    }
+    let all: Vec<(&str, &[u8])> = all.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
+    w.zip_of("changed.zip", &all)
+}
+
+#[tokio::test]
+async fn a_plain_zip_brings_everything_back() {
+    let w = World::new().await;
+    knows_nothing(&w).await;
+    let mut pack = w.pack().await;
+    write(
+        &w,
+        &pack,
+        &[
+            ("mods/a.jar", "a"),
+            ("mods/off.jar.disabled", "off"),
+            ("config/a.toml", "x = 1"),
+            ("options.txt", "fov:1\nlastServer:play.example.com\n"),
+            ("saves/World/level.dat", "world"),
+            ("logs/latest.log", "log"),
+            ("packyard/pack.json", "from an older zip"),
+        ],
+    );
+    let folder = w.dir.path().join("packs").join(&pack.id);
+    crate::content::list_rest(&w.api, &mut pack.files, &folder.join("files"), pack.loader)
+        .await
+        .unwrap();
+    assert_eq!(pack.files.len(), 2);
+    pack.files[0].pinned = true;
+    pack.files[1].automatic = true;
+    let source = Source::Modrinth {
+        project: "p".into(),
+        version: "v".into(),
+    };
+    pack.origin = Some(Origin::save(&folder, source.clone()).await.unwrap());
+    write_pack(&folder, &pack).unwrap();
+    let own = crate::PackSettings {
+        memory: Some(Some(1)),
+        java_args: Some("-Da=secret".into()),
+        java: Some("java.exe".into()),
+        ..Default::default()
+    };
+    w.store.save_settings(&pack.id, &own).unwrap();
+    fs::write(folder.join("picture.jpg"), b"\xff\xd8\xffpicture").unwrap();
+    fs::write(folder.join("icon.png"), b"\x89PNG\r\n\x1a\nicon").unwrap();
+
+    let out = w.dir.path().join("out.zip");
+    let left_out = w.store.export_zip(&pack.id, None, &out).unwrap();
+    assert!(left_out.is_empty());
+    let mut zip = zip::ZipArchive::new(fs::File::open(&out).unwrap()).unwrap();
+    let mut names = Vec::new();
+    for i in 0..zip.len() {
+        names.push(zip.by_index(i).unwrap().name().unwrap().into_owned());
+    }
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "config/a.toml",
+            "mods/a.jar",
+            "mods/off.jar.disabled",
+            "options.txt",
+            "packyard/icon.png",
+            "packyard/pack.json",
+            "packyard/picture.jpg",
+        ]
+    );
+    let mut about = String::new();
+    let mut entry = zip.by_name("packyard/pack.json").unwrap();
+    std::io::Read::read_to_string(&mut entry, &mut about).unwrap();
+    for private in ["secret", "java.exe", pack.id.as_str()] {
+        assert!(!about.contains(private), "{private}");
+    }
+
+    let copy = w.store.import(&w.api, &out, &quiet).await.unwrap();
+    let origin = copy.origin.clone().unwrap();
+    assert_eq!(origin.source, source);
+    let same = Pack {
+        id: copy.id.clone(),
+        origin: copy.origin.clone(),
+        ..pack.clone()
+    };
+    assert_eq!(copy, same);
+    let made = w.dir.path().join("packs").join(&copy.id);
+    assert_eq!(
+        origin.files(&made),
+        pack.origin.as_ref().unwrap().files(&folder)
+    );
+    assert!(!made.join("files").join("packyard").exists());
+    assert_eq!(
+        w.store.picture(&copy.id).unwrap(),
+        w.store.picture(&pack.id).unwrap()
+    );
+    let settings = w.store.settings(&copy.id).unwrap().own;
+    assert_eq!(settings.memory, Some(Some(1)));
+    assert_eq!((settings.java, settings.java_args), (None, None));
+
+    // One that asks for more than any PC has, and wants to run something.
+    let greedy = rezip(&w, &out, |about| {
+        about["memory"] = json!(100_000);
+        about["java_args"] = json!("-javaagent:mods/a.jar");
+        about["follows"][1]["../../evil"] = json!("x");
+    });
+    let copy = w.store.import(&w.api, &greedy, &quiet).await.unwrap();
+    let settings = w.store.settings(&copy.id).unwrap().own;
+    assert_eq!(settings, crate::PackSettings::default());
+    let made = w.dir.path().join("packs").join(&copy.id);
+    let record = copy.origin.unwrap().files(&made).unwrap();
+    assert!(!record.contains_key("../../evil"));
+
+    let newer = rezip(&w, &out, |about| {
+        *about = json!({ "format": 2, "loader": "something new" });
+    });
+    let error = w.store.import(&w.api, &newer, &quiet).await.unwrap_err();
+    assert!(error.to_string().contains("newer Packyard"), "{error}");
+    w.assert_tidy();
+}
+
+#[tokio::test]
+async fn a_plain_zip_says_what_the_pack_itself_lacks() {
+    let w = World::new().await;
+    knows_nothing(&w).await;
+    let mut pack = w.pack().await;
+    write(&w, &pack, &[("mods/a.jar", "a")]);
+    let folder = w.dir.path().join("packs").join(&pack.id);
+    crate::content::list_rest(&w.api, &mut pack.files, &folder.join("files"), pack.loader)
+        .await
+        .unwrap();
+    write_pack(&folder, &pack).unwrap();
+    fs::remove_file(w.file(&pack, "mods/a.jar")).unwrap();
+    let out = w.dir.path().join("out.zip");
+    assert_eq!(w.store.export_zip(&pack.id, None, &out).unwrap(), ["a.jar"]);
+}
+
 #[tokio::test]
 async fn a_pack_without_a_mod_loader_works_everywhere() {
     let w = World::new().await;

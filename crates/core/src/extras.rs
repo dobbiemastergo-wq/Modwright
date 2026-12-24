@@ -15,6 +15,9 @@ use crate::{Error, Result, mrpack::SHARED_FOLDERS};
 
 pub const OPTIONS: &str = "options.txt";
 pub const WORLDS: &str = "saves";
+/// What Packyard adds to a plain zip. It is in the game folder of someone who
+/// unzipped one.
+pub const ABOUT_FOLDER: &str = "packyard";
 
 /// The game's own settings, and folders in which mods keep what a pack maker
 /// put there.
@@ -35,7 +38,8 @@ const PART_OF_PACK: [&str; 13] = [
 ];
 /// Logs and leftovers that are of no use to anyone else, and files that can hold
 /// sign-ins or typed commands. These are never offered.
-const NEVER: [&str; 15] = [
+const NEVER: [&str; 16] = [
+    ABOUT_FOLDER,
     "logs",
     "crash-reports",
     "debug",

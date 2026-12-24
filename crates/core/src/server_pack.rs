@@ -1,6 +1,7 @@
-//! Makes a server out of a pack: a zip with the mods that work on a server, the
-//! settings, and a script that starts it. The game itself isn't in there. The
-//! script gets it from Mojang, after whoever runs it has agreed with the EULA.
+//! Makes a server out of a pack: a zip with the mods that work on a server and the
+//! settings, to put in any server. For hosting it on this PC, a script that starts
+//! it goes in too. The game itself is never in there. The script gets it from
+//! Mojang, after whoever runs it has agreed with the EULA.
 
 use std::{
     collections::HashSet,
@@ -17,6 +18,7 @@ use crate::{
     Api, Error, Loader, Pack, Result,
     api::FIRST_NEOFORGE,
     content::{hash_content, recognise},
+    extras::OPTIONS,
     jar::{self, RuleKind, Side},
     kind::OFF,
     loaders::forge::build_number,
@@ -30,6 +32,14 @@ const START_SH: &str = include_str!("server_pack/start.sh");
 const HOW_TO: &str = include_str!("server_pack/How to start.txt");
 /// Only players see what is in these.
 const PLAYER_FOLDERS: [&str; 2] = ["resourcepacks", "shaderpacks"];
+/// The same for these extras.
+const PLAYER_EXTRAS: [&str; 5] = [
+    OPTIONS,
+    "optionsof.txt",
+    "optionsshaders.txt",
+    "screenshots",
+    "servers.dat",
+];
 /// Quilt's installer and loader need at least this, also for older Minecraft.
 const QUILT_JAVA: u32 = 17;
 
@@ -57,11 +67,14 @@ struct Candidate {
     needs: HashSet<String>,
 }
 
+/// `host` adds what it takes to run the server on this PC.
 pub async fn make(
     api: &Api,
     pack: &Pack,
     missing: &[Missing],
     game: &Path,
+    extras: &[String],
+    host: bool,
     to: &Path,
 ) -> Result<ServerPack> {
     let candidates = candidates(api, pack, game).await?;
@@ -84,12 +97,22 @@ pub async fn make(
         names.sort_by_key(|name| name.to_lowercase());
     }
 
-    let java = api.server_java(pack).await?;
     let temp = tempfile_beside(to);
     let jar = temp.with_extension("jar");
     let made = async {
-        let start = api.server_start(pack, &jar).await?;
-        write(&temp, game, &leave, &start, &java, &jar)?;
+        let mut zip = ZipWriter::new(File::create(&temp)?);
+        if host {
+            let java = api.server_java(pack).await?;
+            let start = api.server_start(pack, &jar).await?;
+            add_start(&mut zip, &start, &java, &jar)?;
+        }
+        let added = add_files(&mut zip, game, extras, &leave)?;
+        if added == 0 && !host {
+            return Err(Error::msg(
+                "This pack has nothing that goes on a server yet",
+            ));
+        }
+        zip.finish()?;
         Ok(fs::rename(&temp, to)?)
     }
     .await;
@@ -441,15 +464,7 @@ fn with_break(text: &str) -> String {
     format!("{}\n", text.trim_end())
 }
 
-fn write(
-    to: &Path,
-    game: &Path,
-    leave: &HashSet<String>,
-    start: &Start,
-    java: &Java,
-    jar: &Path,
-) -> Result<()> {
-    let mut zip = ZipWriter::new(File::create(to)?);
+fn add_start(zip: &mut ZipWriter<File>, start: &Start, java: &Java, jar: &Path) -> Result<()> {
     let options = SimpleFileOptions::default();
     let how_to = HOW_TO.replace("\r\n", "\n").replace('\n', "\r\n");
     zip.start_file("How to start.txt", options)?;
@@ -460,14 +475,32 @@ fn write(
     zip.write_all(start.sh(java).as_bytes())?;
     if let Some(name) = start.jar {
         zip.start_file(name, options)?;
-        io::copy(&mut File::open(jar)?, &mut zip)?;
+        io::copy(&mut File::open(jar)?, zip)?;
     }
+    Ok(())
+}
 
-    let folders = SHARED_FOLDERS
+/// Returns how many files went in.
+fn add_files(
+    zip: &mut ZipWriter<File>,
+    game: &Path,
+    extras: &[String],
+    leave: &HashSet<String>,
+) -> Result<usize> {
+    let options = SimpleFileOptions::default();
+    let mut added = 0;
+    let shared = SHARED_FOLDERS
         .into_iter()
         .filter(|f| !PLAYER_FOLDERS.contains(f));
-    for folder in folders.map(|f| game.join(f)).filter(|f| f.is_dir()) {
-        for entry in WalkDir::new(folder).sort_by_file_name() {
+    let extras = extras
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !PLAYER_EXTRAS.contains(&name.to_lowercase().as_str()));
+    for top in shared.chain(extras).map(|f| game.join(f)) {
+        if !top.exists() {
+            continue;
+        }
+        for entry in WalkDir::new(top).sort_by_file_name() {
             let entry = entry.map_err(io::Error::from)?;
             let Ok(relative) = entry.path().strip_prefix(game) else {
                 continue;
@@ -475,13 +508,15 @@ fn write(
             let name = relative.to_string_lossy().replace('\\', "/");
             let lower = name.to_lowercase();
             let off = lower.ends_with(".disabled");
-            if !entry.file_type().is_file() || off || leave.contains(&lower) {
+            // The game keeps session.lock locked while a world is open.
+            let lock = entry.file_name() == "session.lock";
+            if !entry.file_type().is_file() || off || lock || leave.contains(&lower) {
                 continue;
             }
             zip.start_file(name, options)?;
-            io::copy(&mut File::open(entry.path())?, &mut zip)?;
+            io::copy(&mut File::open(entry.path())?, zip)?;
+            added += 1;
         }
     }
-    zip.finish()?;
-    Ok(())
+    Ok(added)
 }
