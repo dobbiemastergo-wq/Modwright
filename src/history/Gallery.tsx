@@ -84,7 +84,7 @@ export function Gallery(props: {
       )}
       {open && at >= 0 && (
         <div className="wide-dialog">
-          <Dialog title={title(open)} onClose={close}>
+          <Dialog title={title(open)} closeBeside={!deleting} onClose={close}>
             <Picture
               load={() => api.readScreenshot(open.pack, open.name)}
               of={key(open)}

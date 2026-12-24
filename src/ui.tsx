@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Step } from "./api";
 import { Glyph } from "./icons";
 
@@ -49,8 +49,19 @@ export function RowProgress({ label, step }: { label: string; step: Step | null 
 }
 
 /** A native dialog: it traps the keyboard focus and closes with Escape. */
-export function Dialog(props: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog(props: {
+  title: string;
+  onClose: () => void;
+  /** Also closes with a click beside it. Not for a dialog that asks something. */
+  closeBeside?: boolean;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressedBeside = useRef(false);
+  function isBeside({ clientX: x, clientY: y }: MouseEvent) {
+    const { left, right, top, bottom } = ref.current!.getBoundingClientRect();
+    return x < left || x > right || y < top || y > bottom;
+  }
   useEffect(() => {
     ref.current?.showModal();
   }, []);
@@ -61,6 +72,14 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
       onCancel={(e) => {
         e.preventDefault();
         props.onClose();
+      }}
+      onMouseDown={(e) => {
+        pressedBeside.current = isBeside(e);
+      }}
+      onClick={(e) => {
+        // Not when the mouse was dragged out of it. The keyboard clicks at 0, 0.
+        const beside = e.target === ref.current && pressedBeside.current && isBeside(e);
+        if (props.closeBeside && beside) props.onClose();
       }}
     >
       <h2>{props.title}</h2>
