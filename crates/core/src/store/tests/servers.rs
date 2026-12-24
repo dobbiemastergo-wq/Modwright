@@ -4,7 +4,7 @@ use flate2::{Compression, write::GzEncoder};
 
 use super::*;
 use crate::{
-    Address,
+    Destination,
     nbt::tests::{named, text},
 };
 
@@ -113,7 +113,7 @@ async fn joins_a_server_once() {
     let key = format!("modwright-{}", pack.id);
 
     for (name, address) in [("One", "one.example.net"), ("Two", "two.example.net:7")] {
-        let to: Address = address.parse().unwrap();
+        let to = Destination::Server(address.parse().unwrap());
         let joining = launcher.add_joining(&w.api, &pack, &game, &options, name, &to);
         assert_eq!(joining.await.unwrap(), format!("My pack: {name}"));
         let entries = entries();
@@ -141,9 +141,14 @@ async fn joins_a_server_once() {
     assert!(entries().get("modwright-join").is_none());
     assert_eq!(entries()[&key]["lastVersionId"], own);
 
-    let to: Address = "one.example.net".parse().unwrap();
+    let to = Destination::World("New World".into());
     let joining = launcher.add_joining(&w.api, &pack, &game, &options, "One", &to);
     joining.await.unwrap();
+    let version = format!("versions/{own}-join/{own}-join.json");
+    let version = fs::read(folder.join(version)).unwrap();
+    let version: Value = serde_json::from_slice(&version).unwrap();
+    let expected = json!(["--quickPlaySingleplayer", "New World"]);
+    assert_eq!(version["arguments"]["game"], expected);
     launcher.remove(&pack.id).unwrap();
     assert_eq!(entries(), json!({}));
 }

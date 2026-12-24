@@ -32,6 +32,12 @@ export interface Notice {
 /** See `expectPack` in the app. */
 export type ExpectPack = () => (pack: api.Pack, notice: Notice) => Promise<void>;
 
+/** A pack, or one world in it by the name of its folder. */
+export interface ToPlay {
+  id: string;
+  world: string | null;
+}
+
 type Page = "packs" | "skins" | "screenshots" | "settings" | "storage";
 
 export function App() {
@@ -44,8 +50,8 @@ export function App() {
   const [usingCode, setUsingCode] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  /** The pack that a shortcut wants to play, until its page starts it. */
-  const [toPlay, setToPlay] = useState<string | null>(null);
+  /** What a shortcut wants to play, until its page starts it. */
+  const [toPlay, setToPlay] = useState<ToPlay | null>(null);
   const [shortcuts, setShortcuts] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
 
@@ -142,7 +148,7 @@ export function App() {
     if (opened.kind === "play") {
       go("packs");
       setOpenId(opened.id);
-      setToPlay(opened.id);
+      setToPlay(opened);
       setShortcuts((count) => count + 1);
     } else {
       setFiles((all) => (all.includes(opened.path) ? all : [...all, opened.path]));
@@ -150,7 +156,7 @@ export function App() {
   });
 
   useEffect(() => {
-    if (!packs || !toPlay || packs.some((p) => p.id === toPlay)) return;
+    if (!packs || !toPlay || packs.some((p) => p.id === toPlay.id)) return;
     setToPlay(null);
     fail("That pack isn't on this PC any more. You can delete its shortcut.");
   }, [packs, toPlay, fail]);
@@ -211,7 +217,7 @@ export function App() {
             key={`${open.id} ${shortcuts}`}
             pack={open}
             trials={trials}
-            play={toPlay === open.id}
+            play={toPlay?.id === open.id ? toPlay : null}
             onPlay={() => setToPlay(null)}
             onChange={update}
             onBack={() => setOpenId(null)}

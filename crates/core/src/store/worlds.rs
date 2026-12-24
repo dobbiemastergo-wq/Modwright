@@ -21,11 +21,17 @@ use walkdir::WalkDir;
 use super::{
     Store, TEMP_PREFIX,
     backups::{BACKUPS, INFO, KEEP, WORLDS, copy, folders_in},
-    discard,
+    culprit::is_searching,
+    discard, read_pack,
 };
-use crate::{Error, Result, level};
+use crate::{
+    Destination, Error, Loader, Result,
+    join::{can_open, locks_for_friends, opens_for_friends, opens_worlds},
+    level::{self, Level},
+};
 
 pub(super) const WORLD_BACKUPS: &str = "world-backups";
+const MAX_RECENT: usize = 6;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Info {
@@ -57,8 +63,23 @@ pub struct WorldInfo {
     pub mode: Option<&'static str>,
     pub minecraft: Option<String>,
     pub size: u64,
+    /// Whether the game can go straight to it when it starts.
+    pub can_play: bool,
+    /// Whether there is a mod that opens it for friends.
+    pub for_friends: bool,
+    /// Whether that mod can keep everyone else out.
+    pub can_lock: bool,
     /// Newest first.
     pub backups: Vec<WorldBackup>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct RecentWorld {
+    pub pack_id: String,
+    pub folder: String,
+    pub name: String,
+    /// Seconds since 1970.
+    pub last_played: i64,
 }
 
 impl Store {
@@ -66,11 +87,21 @@ impl Store {
     /// but still have a backup.
     pub fn worlds(&self, id: &str) -> Result<Vec<WorldInfo>> {
         let pack = self.folder(id)?;
+        let about = read_pack(&pack)?;
+        let plays = opens_worlds(&about.minecraft);
+        let for_friends = about.loader != Loader::Vanilla && opens_for_friends(&about.minecraft);
+        let can_lock = for_friends && locks_for_friends(&about.minecraft);
         let backups = all_backups(&pack)?;
         let mut worlds = Vec::new();
         for folder in worlds_in(&pack.join("files").join(WORLDS))? {
             let path = pack.join("files").join(WORLDS).join(&folder);
-            worlds.push(describe(&path, folder, true, &backups));
+            let can_play = plays && can_open(&folder);
+            worlds.push(WorldInfo {
+                can_play,
+                for_friends,
+                can_lock,
+                ..describe(&path, folder, true, &backups)
+            });
         }
         for (_, folder, path) in &backups {
             if !worlds.iter().any(|w| same(&w.folder, folder)) {
@@ -79,6 +110,56 @@ impl Store {
         }
         worlds.sort_by_key(|w| (!w.here, std::cmp::Reverse(w.last_played)));
         Ok(worlds)
+    }
+
+    /// The worlds that were played last, in any pack whose game can go straight to
+    /// them.
+    pub fn recent_worlds(&self) -> Result<Vec<RecentWorld>> {
+        let mut all = Vec::new();
+        for pack in self.list()?.packs {
+            let folder = self.folder(&pack.id)?;
+            // While looking for a broken mod, the only worlds there are for testing.
+            if !opens_worlds(&pack.minecraft) || is_searching(&folder) {
+                continue;
+            }
+            let saves = folder.join("files").join(WORLDS);
+            // One pack that can't be read shouldn't hide the others.
+            let mut worlds = worlds_in(&saves).unwrap_or_default();
+            worlds.retain(|world| can_open(world));
+            for world in worlds {
+                let path = saves.join(&world);
+                let level = read_level(&path);
+                if let Some(last_played) = last_played(&level, &path) {
+                    all.push(RecentWorld {
+                        pack_id: pack.id.clone(),
+                        name: name_of(&level, &world),
+                        folder: world,
+                        last_played,
+                    });
+                }
+            }
+        }
+        all.sort_by_key(|w| std::cmp::Reverse(w.last_played));
+        all.truncate(MAX_RECENT);
+        Ok(all)
+    }
+
+    /// What the game needs to go straight to a world, and the world's own name.
+    pub fn world_to_play(&self, id: &str, world: &str) -> Result<(String, Destination)> {
+        let pack = self.folder(id)?;
+        let path = existing(&pack, world)?;
+        if !opens_worlds(&read_pack(&pack)?.minecraft) {
+            return Err(Error::msg(
+                "Only Minecraft 1.20 and newer can go straight to a world. Play the pack and open it there.",
+            ));
+        }
+        if !can_open(world) {
+            return Err(Error::msg(
+                "The game can't go straight to a world with this folder name. Play the pack and open it there.",
+            ));
+        }
+        let name = name_of(&read_level(&path), world);
+        Ok((name, Destination::World(world.to_owned())))
     }
 
     /// Makes a backup of one world.
@@ -172,7 +253,7 @@ impl Store {
         Ok(icon.is_file().then_some(icon))
     }
 
-    fn ready_for_worlds(&self, id: &str) -> Result<PathBuf> {
+    pub(super) fn ready_for_worlds(&self, id: &str) -> Result<PathBuf> {
         let pack = self.ready(id)?;
         // Left over from a copy that was cut short. The world itself is elsewhere.
         for name in folders_in(&pack.join(WORLD_BACKUPS))? {
@@ -306,7 +387,7 @@ pub(super) fn worlds_in(saves: &Path) -> Result<Vec<String>> {
 
 /// The folder of a world in the pack. Only names that were found there are
 /// accepted, which keeps paths out of here.
-fn existing(pack: &Path, world: &str) -> Result<PathBuf> {
+pub(super) fn existing(pack: &Path, world: &str) -> Result<PathBuf> {
     let saves = pack.join("files").join(WORLDS);
     let found = worlds_in(&saves)?.into_iter().find(|name| name == world);
     let name = found.ok_or_else(|| Error::msg("That world is no longer in this pack"))?;
@@ -318,27 +399,40 @@ fn same(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 
+fn read_level(world: &Path) -> Level {
+    level::read(&world.join("level.dat"))
+        .or_else(|| level::read(&world.join("level.dat_old")))
+        .unwrap_or_default()
+}
+
+fn name_of(level: &Level, folder: &str) -> String {
+    let name = level.name.as_ref().filter(|name| !name.trim().is_empty());
+    name.map_or(folder, |name| name).to_owned()
+}
+
+fn last_played(level: &Level, world: &Path) -> Option<i64> {
+    let changed = || {
+        let time = fs::metadata(world.join("level.dat"))
+            .ok()?
+            .modified()
+            .ok()?;
+        i64::try_from(time.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()
+    };
+    level.last_played.or_else(changed)
+}
+
 fn describe(
     path: &Path,
     folder: String,
     here: bool,
     backups: &[(WorldBackup, String, PathBuf)],
 ) -> WorldInfo {
-    let level = level::read(&path.join("level.dat"))
-        .or_else(|| level::read(&path.join("level.dat_old")))
-        .unwrap_or_default();
-    let changed = || {
-        let time = fs::metadata(path.join("level.dat")).ok()?.modified().ok()?;
-        i64::try_from(time.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()
-    };
+    let level = read_level(path);
     let files = WalkDir::new(path).into_iter().filter_map(|e| e.ok());
     WorldInfo {
-        name: level
-            .name
-            .filter(|name| !name.trim().is_empty())
-            .unwrap_or_else(|| folder.clone()),
+        name: name_of(&level, &folder),
         here,
-        last_played: level.last_played.or_else(changed),
+        last_played: last_played(&level, path),
         mode: match level.mode {
             _ if level.hardcore => Some("Hardcore"),
             Some(0) => Some("Survival"),
@@ -348,6 +442,9 @@ fn describe(
             _ => None,
         },
         minecraft: level.minecraft,
+        can_play: false,
+        for_friends: false,
+        can_lock: false,
         size: files
             .filter(|e| e.file_type().is_file())
             .filter_map(|e| Some(e.metadata().ok()?.len()))

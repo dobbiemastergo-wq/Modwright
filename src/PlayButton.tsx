@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { Notice } from "./App";
+import type { Notice, ToPlay } from "./App";
 import * as api from "./api";
 import { GAME_ENDED } from "./crash/Crash";
 import { downloads, useJobs } from "./downloads/downloads";
 import { changing, type Task } from "./downloads/queue";
 import { Glyph } from "./icons";
 import { Dialog } from "./ui";
+import { playWorld } from "./worlds/api";
 
 const CHECK_EVERY = 2000;
 
@@ -50,11 +51,79 @@ export function prepareToPlay<T>(pack: api.Pack, task: Pick<Task<T>, "work" | "d
   });
 }
 
+/** Asks to close the official launcher first, because it only reads its list once. */
+export function useLauncher(pack: api.Pack, onError: (error: unknown) => void) {
+  const [next, setNext] = useState<(() => void) | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await action();
+    } catch (error) {
+      onError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  /** Does nothing if the player wants to keep the launcher open. */
+  const whenClosed = (go: () => void) =>
+    run(async () => {
+      if (await api.canCloseLauncher()) setNext(() => go);
+      else go();
+    });
+  const close = (go: () => void) =>
+    run(async () => {
+      setNext(null);
+      await api.closeLauncher();
+      go();
+    });
+
+  const question = next && (
+    <Dialog title="Close the Minecraft Launcher?" onClose={() => setNext(null)}>
+      <p>It can't pick up {pack.name} while it's open. Close it now? It opens again by itself.</p>
+      <div className="buttons">
+        <button onClick={() => setNext(null)}>Cancel</button>
+        <button className="primary" onClick={() => void close(next)}>
+          Close it and play
+        </button>
+      </div>
+    </Dialog>
+  );
+  return { busy, whenClosed, question };
+}
+
+/** What to do in the official launcher to go straight to a world or a server. */
+export const pickText = (installation: string) =>
+  `The Minecraft Launcher is opening. Pick “${installation}” next to its Play button, then press Play.`;
+
+/** For a list of worlds or servers, which each have their own button to play. */
+export function useStraightTo(
+  pack: api.Pack,
+  messages: { onNotice: (notice: Notice) => void; onError: (error: unknown) => void },
+) {
+  const launcher = useLauncher(pack, messages.onError);
+  const jobs = useJobs();
+  const [mine, setMine] = useState(0);
+  const busy = launcher.busy || jobs.some((job) => job.id === mine);
+
+  const start = (work: Task<string>["work"]) =>
+    void launcher.whenClosed(() =>
+      setMine(
+        prepareToPlay(pack, {
+          work,
+          done: (installation) => messages.onNotice({ text: pickText(installation), stay: true }),
+        }),
+      ),
+    );
+  return { busy, change: changing(jobs, pack.id), start, question: launcher.question };
+}
+
 /** Hands the pack to the official launcher, and shows when its game is running. */
 export function PlayButton(props: {
   pack: api.Pack;
   /** Play it right away, as a shortcut asks for. */
-  play?: boolean;
+  play?: ToPlay | null;
   onPlay?: () => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
@@ -62,7 +131,7 @@ export function PlayButton(props: {
   const { pack } = props;
   const [playing, setPlaying] = usePlaying(pack.id);
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const launcher = useLauncher(pack, props.onError);
   const jobs = useJobs();
   const change = changing(jobs, pack.id);
   const preparing = jobs.find((job) => job.task.key === playKey(pack.id));
@@ -83,26 +152,21 @@ export function PlayButton(props: {
     }
   }
 
-  const play = (closeLauncher: boolean) =>
+  const play = (world: string | null) =>
     run(async () => {
-      setAsking(false);
       // The game would start with half of a change, or keep it from finishing.
       await downloads.until(() => !changing(downloads.jobs, pack.id));
       // Someone who went elsewhere doesn't expect a game anymore.
       if (!shown.current) return;
-      if (closeLauncher) {
-        await api.closeLauncher();
-      } else if (await api.canCloseLauncher()) {
-        setAsking(true);
-        return;
-      }
-      prepareToPlay(pack, {
-        work: (onStep) => api.play(pack.id, onStep),
-        done: () =>
-          props.onNotice({
-            text: `The Minecraft Launcher is opening with ${pack.name} selected. Just press Play there.`,
-            stay: true,
-          }),
+      await launcher.whenClosed(() => {
+        prepareToPlay(pack, {
+          work: async (onStep) => {
+            if (world !== null) return pickText(await playWorld(pack.id, world, onStep));
+            await api.play(pack.id, onStep);
+            return `The Minecraft Launcher is opening with ${pack.name} selected. Just press Play there.`;
+          },
+          done: (text) => props.onNotice({ text, stay: true }),
+        });
       });
     });
   const stop = () =>
@@ -119,7 +183,7 @@ export function PlayButton(props: {
     props.onPlay?.();
     const running = await api.playing().catch((): string[] => []);
     const already = downloads.jobs.some((job) => job.task.key === playKey(pack.id));
-    if (!already && !running.includes(pack.id)) await play(false);
+    if (!already && !running.includes(pack.id)) await play(props.play.world);
   }
   useEffect(() => void start(), [props.play]);
 
@@ -136,34 +200,23 @@ export function PlayButton(props: {
       </>
     );
   }
+  const starting = busy || launcher.busy;
   let text = "Play";
   if (busy && change) text = "Starts after download…";
   else if (preparing && !preparing.hidden) text = `Setting up ${api.loaderNames[pack.loader]}…`;
-  else if (busy || preparing) text = "Getting ready…";
+  else if (starting || preparing) text = "Getting ready…";
   return (
     <>
       <button
         className="primary big"
-        disabled={busy || preparing !== undefined}
+        disabled={starting || preparing !== undefined}
         title={busy ? change?.task.label : undefined}
-        onClick={() => void play(false)}
+        onClick={() => void play(null)}
       >
         <Glyph name="play" />
         {text}
       </button>
-      {asking && (
-        <Dialog title="Close the Minecraft Launcher?" onClose={() => setAsking(false)}>
-          <p>
-            It can't pick up {pack.name} while it's open. Close it now? It opens again by itself.
-          </p>
-          <div className="buttons">
-            <button onClick={() => setAsking(false)}>Cancel</button>
-            <button className="primary" onClick={() => void play(true)}>
-              Close it and play
-            </button>
-          </div>
-        </Dialog>
-      )}
+      {launcher.question}
     </>
   );
 }
