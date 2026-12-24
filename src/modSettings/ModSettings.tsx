@@ -89,7 +89,7 @@ export function ModSettings(props: { pack: Pack; onError: (error: unknown) => vo
         </button>
       </div>
       <p className="mod-settings-help">
-        Changes are saved right away, and count from the next time you start the game.
+        Changes count from the next time you start the game.
       </p>
       {!found.length && <p className="none">No mod setting matches “{text.trim()}”.</p>}
       <ul className="settings-files" key={tries}>

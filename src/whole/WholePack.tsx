@@ -42,7 +42,7 @@ export function WholePack(props: {
     <section className="whole">
       <div className="whole-text">
         <h2>{title}</h2>
-        <p>{text}</p>
+        {text && <p>{text}</p>}
       </div>
       <div className="buttons">
         {newer && newer.versions.length > 1 && (

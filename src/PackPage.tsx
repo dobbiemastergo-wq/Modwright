@@ -3,8 +3,8 @@ import type { ExpectPack, Notice, ToPlay } from "./App";
 import * as api from "./api";
 import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
-import { CrashReport, offersSearch, useCrash } from "./crash/Crash";
-import { CulpritOffer, CulpritSearch, StartSearch, useSearch } from "./culprit/FindCulprit";
+import { CrashReport, useCrash } from "./crash/Crash";
+import { CulpritSearch, StartSearch, useSearch } from "./culprit/FindCulprit";
 import { ExportPack } from "./ExportPack";
 import type { FindStart } from "./FindPacks";
 import { DropFiles } from "./files/DropFiles";
@@ -265,9 +265,6 @@ export function PackPage(props: {
         </button>
       </div>
 
-      {tab === "mods" && !offersSearch(pack, crashing.crash) && (
-        <CulpritOffer pack={pack} onStart={() => setStartingSearch(true)} />
-      )}
       {tab === "settings" ? (
         <ToSetting value={setting ? { title: setting, onShown: () => setSetting(null) } : null}>
           <PackSettings
@@ -324,6 +321,7 @@ export function PackPage(props: {
           onChange={props.onChange}
           onRemove={setRemoving}
           onFind={() => setTab("find")}
+          onFindBroken={() => setStartingSearch(true)}
           tools={
             <>
               <button disabled={adding.busy} onClick={() => void adding.choose()}>

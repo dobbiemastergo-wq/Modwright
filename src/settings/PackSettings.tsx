@@ -36,7 +36,7 @@ function NameAndPicture(props: {
 
   return (
     <>
-      <Setting title="Name" text="Also what the Minecraft Launcher calls it.">
+      <Setting title="Name">
         <TextSetting
           key={tries}
           label="Pack name"
@@ -45,7 +45,7 @@ function NameAndPicture(props: {
           onChange={(name) => void rename(name)}
         />
       </Setting>
-      <Setting title="Picture" text="Shown here and in the Minecraft Launcher.">
+      <Setting title="Picture">
         <div className="buttons">
           <button onClick={() => setChoosing(true)}>Choose a landscape</button>
           <button onClick={() => file.current?.click()}>
@@ -193,7 +193,7 @@ export function PackSettings(props: {
           <>
               <NameAndPicture pack={pack} onChange={props.onChange} onError={onError} />
               <ShortcutSetting id={pack.id} onError={onError} />
-              <Setting title="Delete pack" text="Moves it to the Recycle Bin, with the worlds in it.">
+              <Setting title="Delete pack" text="Moves it to the Recycle Bin, worlds too.">
                 <div className="buttons">
                   <button className="danger" onClick={props.onDelete}>
                     Delete this pack
@@ -206,7 +206,7 @@ export function PackSettings(props: {
           <>
               <Setting
                 title="RAM"
-                text="How much memory Minecraft may use. More than a pack needs doesn't make it faster."
+                text="More than a pack needs doesn't make it faster."
                 onReset={reset("memory")}
               >
                 <Memory
@@ -220,7 +220,6 @@ export function PackSettings(props: {
               </Setting>
               <Setting
                 title="Window size"
-                text="How large Minecraft's window opens."
                 onReset={reset("window")}
               >
                 <WindowSize value={all.window} onChange={(window) => set({ window })} />

@@ -26,7 +26,7 @@ Sizes come from there too, so that every page looks like the same app:
 - One button on a page is `primary`: what someone most likely came to do. Others are plain, or `quiet` when they are rarely needed.
 - Parts of a page are `page-tabs`. A choice between two or three things sits in one box, as in Settings.
 
-Texts in the app are short and plain, and say what happens instead of how it works.
+Texts in the app are short and plain, and say what happens instead of how it works. A line under a title is only for what the title and the button next to it don't say already.
 
 ## Keep the website and README current
 

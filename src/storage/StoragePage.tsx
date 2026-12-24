@@ -83,7 +83,7 @@ export function StoragePage(props: {
           <h1>Storage</h1>
           <p>
             {packs &&
-              `Your packs and their backups use ${size(sum(packs))}. A mod that is in more than one backup takes up space once.`}
+              `Your packs and their backups use ${size(sum(packs))}.`}
           </p>
         </div>
         <button
@@ -110,8 +110,7 @@ export function StoragePage(props: {
             <div>
               <h2>Loader versions no pack uses</h2>
               <p>
-                Packyard put these in the Minecraft Launcher's folder for packs that have changed or
-                are gone. If a pack needs one again, it comes back when you press Play.
+                If a pack needs one again, it comes back when you press Play.
               </p>
             </div>
             <button disabled={busy} onClick={() => setAsking("versions")}>

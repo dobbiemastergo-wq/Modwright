@@ -84,7 +84,7 @@ export function RepairSetting(props: {
   return (
     <Setting
       title="Check and repair"
-      text="Looks for mods and other files that are damaged or gone, and downloads them again."
+      text="Downloads damaged and missing files again."
     >
       <div className="buttons">
         <button

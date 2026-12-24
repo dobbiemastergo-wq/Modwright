@@ -58,11 +58,16 @@ export function Worlds(
           <div className="what">
             <strong>{world.name}</strong>
             <span>
-              {[world.mode, world.minecraft && `Minecraft ${world.minecraft}`, size(world.size)]
+              {[
+                world.mode,
+                // Only worth a look when it isn't the pack's own.
+                world.minecraft && world.minecraft !== pack.minecraft && `Minecraft ${world.minecraft}`,
+                size(world.size),
+                world.last_played !== null && `Played ${when(world.last_played)}`,
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
-            {world.last_played !== null && <span>Played {when(world.last_played)}</span>}
           </div>
           {world.can_play && (
             <button
@@ -86,6 +91,7 @@ export function Worlds(
             </button>
           )}
           <button
+            className={world.here ? "quiet" : undefined}
             aria-label={`${world.here ? "More for" : "Bring back"} ${world.name}`}
             disabled={busy !== null}
             onClick={() => setOpenFolder(world.folder)}
