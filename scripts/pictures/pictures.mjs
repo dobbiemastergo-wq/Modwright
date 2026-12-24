@@ -289,7 +289,10 @@ const answers = {
   favourites: ["sodium", "jade", "appleskin", "mouse-tweaks", "betterend"].map(item),
   minecraft_versions: ["1.21.4", "1.21.1", "1.20.1"],
   available_loaders: ["fabric", "neoforge", "forge", "quilt"],
-  modrinth_app_packs: [],
+  other_packs: [],
+  packs_folder: { folder: "D:\\Games\\Packyard packs", usual: false, away: false },
+  explains_crashes: true,
+  opens_pack_files: true,
   search_modpacks: { hits: [], offset: 0, total_hits: 0 },
 };
 const search = {

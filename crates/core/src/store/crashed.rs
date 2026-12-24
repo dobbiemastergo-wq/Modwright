@@ -112,7 +112,7 @@ pub struct Crash {
 
 impl Store {
     fn explain_file(&self) -> PathBuf {
-        self.root.with_file_name(EXPLAIN)
+        self.beside.join(EXPLAIN)
     }
 
     /// Whether the player wants crashes explained.

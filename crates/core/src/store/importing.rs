@@ -111,7 +111,7 @@ impl Store {
     pub fn skip_missing(&self, id: &str, page: &str) -> Result<Vec<Missing>> {
         let mut missing = self.missing(id)?;
         missing.retain(|m| m.page != page);
-        write_missing(&self.folder(id)?, &missing)?;
+        write_missing(&self.free(id)?, &missing)?;
         Ok(missing)
     }
 

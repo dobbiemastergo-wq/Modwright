@@ -101,7 +101,7 @@ fn replace(file: &Path, same: &Path) -> io::Result<()> {
 }
 
 /// Whether this is a file that is kept only once.
-pub(super) fn is_packed(path: &Path) -> bool {
+pub(crate) fn is_packed(path: &Path) -> bool {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let name = name.to_lowercase();
     let name = name.strip_suffix(OFF).unwrap_or(&name);

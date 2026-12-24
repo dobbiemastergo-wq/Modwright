@@ -19,6 +19,7 @@ mod modpacks;
 mod moving;
 mod opened;
 mod pack_files;
+mod packs_folder;
 mod repairing;
 mod server_pack;
 mod servers;
@@ -34,7 +35,8 @@ mod worlds;
 use downloads::Downloads;
 use friends::Friends;
 use modwright_core::{
-    Api, Desktop, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
+    Api, Desktop, Endpoints, Error, Launcher, Loader, Pack, PackList, PacksFolder, Result, Store,
+    open_launcher,
 };
 use serde::Serialize;
 use skins::Skins;
@@ -49,6 +51,7 @@ struct Packyard {
     /// Such work uses a copy of the store: as it is to make a new pack or only read
     /// one, or a claimed one to change a pack.
     store: Mutex<Store>,
+    folder: PacksFolder,
     /// Locked while the official launcher's files change.
     launcher: Mutex<()>,
     downloads: Downloads,
@@ -187,11 +190,13 @@ fn main() {
             let data = modwright_core::data_folder(&app.path().home_dir()?);
             app.manage(Skins::open(data.join("skins"))?);
             app.manage(Friends::open(data.join("friends.json"))?);
-            let store = Store::open(data.join("packs"))?;
+            let folder = PacksFolder::new(&data);
+            let store = folder.open()?;
             storage::tidy(&store);
             app.manage(Packyard {
                 api: Api::new(Endpoints::default())?,
                 store: Mutex::new(store),
+                folder,
                 launcher: Mutex::default(),
                 downloads: Downloads::default(),
             });
@@ -237,6 +242,10 @@ fn main() {
             library::set_group,
             library::copy_pack,
             library::waiting_updates,
+            packs_folder::packs_folder,
+            packs_folder::choose_packs_folder,
+            packs_folder::usual_packs_folder,
+            packs_folder::move_packs,
             pack_files::import_pack,
             pack_files::export_extras,
             pack_files::export_pack,

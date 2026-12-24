@@ -18,6 +18,7 @@ export function SettingsPage(props: {
   tab: SettingsTab;
   onTab: (tab: SettingsTab) => void;
   onStorage: () => void;
+  onMoved: (text: string) => Promise<void>;
   onError: (error: unknown) => void;
 }) {
   const { tab, onError } = props;
@@ -37,7 +38,9 @@ export function SettingsPage(props: {
       <div className="settings">
         {tab === "minecraft" && <MinecraftSettings onError={onError} />}
         {tab === "look" && <LookSettings />}
-        {tab === "general" && <GeneralSettings onStorage={props.onStorage} onError={onError} />}
+        {tab === "general" && (
+          <GeneralSettings onStorage={props.onStorage} onMoved={props.onMoved} onError={onError} />
+        )}
       </div>
     </>
   );

@@ -110,11 +110,12 @@ fn game_folders() -> Vec<(PathBuf, Pid)> {
         .collect()
 }
 
-/// The pack a game folder belongs to: `…/packs/<id>/files`.
+/// The pack a game folder belongs to: `…/packs/<id>/files`, or in a folder that the
+/// player chose for them.
 fn pack_of(game: &Path) -> Option<String> {
     let pack = game.ends_with("files").then(|| game.parent())??;
     let id = pack.file_name()?.to_str()?;
-    let in_packs = pack.parent()?.ends_with("packs");
+    let in_packs = pack.parent()?.ends_with("packs") || pack.join("pack.json").is_file();
     (in_packs && Uuid::try_parse(id).is_ok()).then(|| id.to_owned())
 }
 

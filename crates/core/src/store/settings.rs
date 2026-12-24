@@ -16,7 +16,7 @@ use crate::{
     settings::{java_args, needed_memory},
 };
 
-/// Both for every pack, next to the folder of all packs, and in a pack's own folder.
+/// Both for every pack, in Packyard's own folder, and in a pack's own folder.
 pub(super) const SETTINGS: &str = "settings.json";
 pub(super) const PICTURE: &str = "picture.jpg";
 /// A small square version of the picture, for the official launcher.
@@ -52,9 +52,10 @@ pub struct PackSettingsPage {
 }
 
 impl Store {
-    /// Not in the folder of all packs, because everything in there is a pack.
+    /// Not in the folder of all packs, because everything in there is a pack, and
+    /// that folder can be on another drive.
     pub(super) fn defaults_file(&self) -> PathBuf {
-        self.root.with_file_name(SETTINGS)
+        self.beside.join(SETTINGS)
     }
 
     pub fn defaults(&self) -> Result<Defaults> {
@@ -83,7 +84,7 @@ impl Store {
 
     pub fn save_settings(&self, id: &str, own: &PackSettings) -> Result<()> {
         own.check()?;
-        write(&self.folder(id)?.join(SETTINGS), &serde_json::to_vec(own)?)
+        write(&self.free(id)?.join(SETTINGS), &serde_json::to_vec(own)?)
     }
 
     /// How much memory this pack may use, in GB.
@@ -143,7 +144,7 @@ impl Store {
 
     /// Both are base64: the picture a JPEG, and the icon a PNG.
     pub fn set_picture(&self, id: &str, picture: &str, icon: &str) -> Result<()> {
-        let folder = self.folder(id)?;
+        let folder = self.free(id)?;
         let picture = image(picture, JPEG)?;
         let icon = image(icon, PNG)?;
         write(&folder.join(ICON), &icon)?;
@@ -159,7 +160,7 @@ impl Store {
 
     /// Replaces the picture, if there is one. The icon is a PNG, as base64.
     pub fn set_cover(&self, id: &str, cover: &Cover, icon: &str) -> Result<()> {
-        let folder = self.folder(id)?;
+        let folder = self.free(id)?;
         let icon = image(icon, PNG)?;
         write(&folder.join(ICON), &icon)?;
         write(&folder.join(COVER), &serde_json::to_vec(cover)?)?;
@@ -169,7 +170,7 @@ impl Store {
 
     /// Also forgets a chosen landscape, so the pack gets its automatic one.
     pub fn remove_picture(&self, id: &str) -> Result<()> {
-        let folder = self.folder(id)?;
+        let folder = self.free(id)?;
         for name in [PICTURE, COVER, ICON] {
             remove(&folder.join(name))?;
         }

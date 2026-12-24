@@ -235,7 +235,7 @@ function FromApp(props: { packs: packsApi.AppPack[]; run: Run }) {
         is.
       </p>
       {apps.map((app) => (
-        <section key={app} aria-label={packsApi.otherApps[app]}>
+        <section key={app} className="other-launcher" aria-label={packsApi.otherApps[app]}>
           <h2>{packsApi.otherApps[app]}</h2>
           <ul className="list">
             {props.packs

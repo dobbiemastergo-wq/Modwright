@@ -110,7 +110,7 @@ export function Library(props: {
           <div className="feature-body">
             <div>
               <h1>No packs yet</h1>
-              <p>Find one on Modrinth, bring yours over from the Modrinth App, or start a new one.</p>
+              <p>Find one on Modrinth, bring yours over from another launcher, or start a new one.</p>
             </div>
             {buttons}
           </div>

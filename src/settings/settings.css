@@ -16,6 +16,7 @@
 .setting p { color: var(--muted); }
 .setting-text button { min-height: 32px; margin: 6px 0 0 -14px; padding: 0 14px; font-size: 14px; }
 .setting-control { display: grid; gap: 14px; }
+.setting-control .folder { color: var(--text); overflow-wrap: anywhere; }
 .setting-control .tabs { margin: 0; }
 .setting-control .status { white-space: normal; }
 

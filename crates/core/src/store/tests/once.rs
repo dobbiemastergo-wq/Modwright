@@ -105,7 +105,7 @@ async fn what_happens_to_a_mod_stays_in_its_own_pack() {
 async fn older_backups_get_smaller_too() {
     let w = World::new().await;
     let pack = w.pack().await;
-    w.write(&pack, "mods/same.jar", &"x".repeat(LARGE));
+    w.write(&pack, "mods/same.jar", "x".repeat(LARGE));
     let backups = [(); 3].map(|()| w.store.back_up(&pack.id).unwrap());
     let files = backups
         .each_ref()
