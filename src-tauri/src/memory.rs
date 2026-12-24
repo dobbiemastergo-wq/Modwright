@@ -1,42 +1,63 @@
 //! Gives memory back while nobody looks at Packyard, because Minecraft can use it.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
-use tauri::{Manager, WebviewWindow, Window, WindowEvent};
+use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
 
-/// What decides whether the window may be slow for a moment when it's looked at again.
+/// What decides how much memory the window may use.
 #[derive(Default)]
 pub struct Memory {
     playing: AtomicBool,
+    /// Whether another window is in use.
+    away: AtomicBool,
+    minimised: AtomicBool,
     /// Whether the window was told to use little memory.
     low: AtomicBool,
 }
 
-/// Goes with every event of the window.
-pub fn follow(window: &Window, event: &WindowEvent) {
-    if let WindowEvent::Focused(_) | WindowEvent::Resized(_) = event
-        && let Some(window) = window.get_webview_window(window.label())
-    {
-        update(&window);
+impl Memory {
+    fn wanted(&self) -> bool {
+        self.minimised.load(SeqCst) || (self.away.load(SeqCst) && self.playing.load(SeqCst))
     }
+}
+
+/// Goes with every event of the window. Asking the window itself for something here
+/// can keep it from closing, so this only uses what the event says.
+pub fn follow(window: &Window, event: &WindowEvent) {
+    let memory = window.state::<Memory>();
+    match event {
+        WindowEvent::Focused(focused) => memory.away.store(!focused, SeqCst),
+        // Windows makes a minimised window this small.
+        WindowEvent::Resized(size) => memory
+            .minimised
+            .store(size.width == 0 || size.height == 0, SeqCst),
+        _ => return,
+    }
+    update(window.app_handle());
 }
 
 /// Goes with every look at which games are running.
-pub fn games(window: &WebviewWindow, playing: bool) {
-    let memory = window.state::<Memory>();
-    if memory.playing.swap(playing, Ordering::Relaxed) != playing {
-        update(window);
-    }
+pub fn games(app: &AppHandle, playing: bool) {
+    app.state::<Memory>().playing.store(playing, SeqCst);
+    update(app);
 }
 
-fn update(window: &WebviewWindow) {
-    let memory = window.state::<Memory>();
-    let away = !window.is_focused().unwrap_or(true);
-    let low =
-        window.is_minimized().unwrap_or(false) || (away && memory.playing.load(Ordering::Relaxed));
-    if memory.low.swap(low, Ordering::Relaxed) != low {
-        set(window, low);
+fn update(app: &AppHandle) {
+    let memory = app.state::<Memory>();
+    if memory.wanted() == memory.low.load(SeqCst) {
+        return;
     }
+    let app = app.clone();
+    // After the event, for the same reason.
+    tauri::async_runtime::spawn(async move {
+        let memory = app.state::<Memory>();
+        let low = memory.wanted();
+        if memory.low.swap(low, SeqCst) != low
+            && let Some(window) = app.get_webview_window("main")
+        {
+            set(&window, low);
+        }
+    });
 }
 
 /// Older versions of WebView2 can't do this. Then everything stays as it is.

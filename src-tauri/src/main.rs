@@ -149,9 +149,9 @@ async fn close_launcher() -> Result<()> {
 
 /// Ids of the packs whose game is running.
 #[tauri::command(async)]
-fn playing(window: tauri::WebviewWindow) -> Vec<String> {
+fn playing(app: tauri::AppHandle) -> Vec<String> {
     let games = modwright_core::playing();
-    memory::games(&window, !games.is_empty());
+    memory::games(&app, !games.is_empty());
     games
 }
 
