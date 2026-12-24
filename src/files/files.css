@@ -1,6 +1,6 @@
 .drop-files {
   position: fixed;
-  z-index: 3;
+  z-index: 12;
   inset: 12px;
   display: grid;
   place-items: center;
