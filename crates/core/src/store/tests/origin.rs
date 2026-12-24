@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::{Origin, Source};
+use crate::{Origin, Source, store::origin::Known};
 
 impl World {
     /// The files a pack had when it was installed.
@@ -42,6 +42,42 @@ async fn remembers_a_pack_file_and_what_was_in_it() {
     assert_eq!(w.store.get(&pack.id).unwrap(), pack);
 }
 
+/// The hashes come from the downloads and the zip, and these are the ones where that
+/// goes wrong when nobody looks at what is there in the end.
+#[tokio::test]
+async fn remembers_what_is_there_when_files_replace_each_other() {
+    let w = World::new().await;
+    for name in ["a", "b", "c"] {
+        w.publish(name, json!([])).await;
+    }
+    let zip = w.zip(
+        &w.index(json!([
+            w.index_file("a", "mods/a.jar"),
+            w.index_file("b", "mods/b.jar"),
+            w.index_file("c", "mods/c.jar"),
+        ])),
+        &[
+            ("overrides/mods/a.jar", "another a"),
+            // On Windows this is the same file.
+            ("overrides/mods/B.jar", "another b"),
+            ("overrides/options.txt", "first"),
+            ("client-overrides/options.txt", "second"),
+        ],
+    );
+    let pack = w.store.import(&w.api, &zip, &quiet).await.unwrap();
+    let record = w.record(&pack);
+    for (path, sha512) in &record {
+        assert_eq!(
+            *sha512,
+            sha(fs::read(w.file(&pack, path)).unwrap()),
+            "{path}"
+        );
+    }
+    assert_eq!(record["mods/a.jar"], sha("another a"));
+    assert_eq!(record["mods/c.jar"], sha("jar of c"));
+    assert_eq!(record["options.txt"], sha("second"));
+}
+
 #[tokio::test]
 async fn remembers_a_code_without_the_text_around_it() {
     let w = World::new().await;
@@ -64,7 +100,7 @@ async fn going_back_to_a_backup_also_goes_back_to_its_origin() {
     let folder = w.store.folder(&old.id).unwrap();
     let next = Source::Code { code: "new".into() };
     let new = Pack {
-        origin: Some(Origin::save(&folder, next).await.unwrap()),
+        origin: Some(Origin::save(&folder, next, Known::default()).await.unwrap()),
         ..old.clone()
     };
     write_pack(&folder, &new).unwrap();

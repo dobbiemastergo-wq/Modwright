@@ -7,7 +7,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Origin, Source, Store, read_pack, write_pack, zipping};
+use super::{Origin, Source, Store, origin::Known, read_pack, write_pack, zipping};
 use crate::{
     Api, Error, Pack, Progress, Result, ServerPack,
     api::hash_file,
@@ -215,6 +215,7 @@ pub(super) async fn unpack(
     let game = folder.join("files");
     fs::create_dir(&game)?;
     let mut zip = Archive::open(file)?;
+    zip.remember();
     let id = Uuid::new_v4().to_string();
     let name = file.file_stem().unwrap_or_default().to_string_lossy();
     let whole = |pack| Imported {
@@ -246,7 +247,8 @@ pub(super) async fn unpack(
     };
 
     if imported.pack.origin.is_none() {
-        imported.pack.origin = Some(Origin::save(folder, source).await?);
+        let known = Known::new(&imported.pack.files, zip.unpacked());
+        imported.pack.origin = Some(Origin::save(folder, source, known).await?);
     }
     write_missing(folder, &imported.missing)?;
     write_pack(folder, &imported.pack)?;

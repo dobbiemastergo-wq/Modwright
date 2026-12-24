@@ -1,5 +1,6 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Step } from "./api";
+import { isFinishing, stepText } from "./downloads/steps";
 import { Glyph } from "./icons";
 
 export function Icon({ url, title }: { url: string | null; title: string }) {
@@ -25,11 +26,18 @@ export function Status({ kind, text }: { kind: keyof typeof statusGlyphs; text: 
   );
 }
 
+/** A bar that says how far it is, or only moves when that isn't known. */
+export const bar = (step: Step | null) =>
+  step && !isFinishing(step) ? { value: step.done, max: step.total } : {};
+
+const stepLabel = (label: string, step: Step | null) =>
+  step?.total ? `${label} (${stepText(step)})` : label;
+
 export function Progress({ label, step }: { label: string; step: Step | null }) {
   return (
     <div className="progress" role="status">
-      <span>{step?.total ? `${label} (${step.done} of ${step.total})` : label}</span>
-      <progress value={step?.total ? step.done : undefined} max={step?.total || undefined} />
+      <span>{stepLabel(label, step)}</span>
+      <progress {...bar(step)} />
     </div>
   );
 }
@@ -38,12 +46,8 @@ export function Progress({ label, step }: { label: string; step: Step | null }) 
 export function RowProgress({ label, step }: { label: string; step: Step | null }) {
   return (
     <span role="status">
-      {step?.total ? `${label} (${step.done} of ${step.total})` : label}
-      <progress
-        aria-label={label}
-        value={step?.total ? step.done : undefined}
-        max={step?.total || undefined}
-      />
+      {stepLabel(label, step)}
+      <progress aria-label={label} {...bar(step)} />
     </span>
   );
 }
