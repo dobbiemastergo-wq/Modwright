@@ -3,7 +3,7 @@ import { type Loader, reporting, type Step } from "./api";
 import type { Imported } from "./packFilesApi";
 
 /** What the player opened Packyard with. */
-export type Opened = { kind: "play"; id: string } | { kind: "file"; path: string };
+export type Opened = { kind: "play"; id: string; world: string | null } | { kind: "file"; path: string };
 
 export interface Preview {
   name: string;
@@ -23,9 +23,13 @@ export const importOpened = (path: string, onStep: (step: Step) => void) =>
     progress: reporting(onStep),
   });
 
-export const hasShortcut = (id: string) => invoke<boolean>("has_shortcut", { id });
-export const addShortcut = (id: string) => invoke<void>("add_shortcut", { id });
-export const removeShortcut = (id: string) => invoke<void>("remove_shortcut", { id });
+/** These are about the pack, or about one world in it. */
+export const hasShortcut = (id: string, world: string | null = null) =>
+  invoke<boolean>("has_shortcut", { id, world });
+export const addShortcut = (id: string, world: string | null = null) =>
+  invoke<void>("add_shortcut", { id, world });
+export const removeShortcut = (id: string, world: string | null = null) =>
+  invoke<void>("remove_shortcut", { id, world });
 
 export const opensPackFiles = () => invoke<boolean>("opens_pack_files");
 /** False if the player has to choose it in the Windows settings, which then open. */

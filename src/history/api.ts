@@ -19,6 +19,12 @@ export interface World {
   mode: string | null;
   minecraft: string | null;
   size: number;
+  /** Whether the game can go straight to it when it starts. */
+  can_play: boolean;
+  /** Whether there is a mod that opens it for friends. */
+  for_friends: boolean;
+  /** Whether that mod can keep everyone else out. */
+  can_lock: boolean;
   /** Newest first. */
   backups: WorldBackup[];
 }

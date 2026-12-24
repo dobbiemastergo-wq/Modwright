@@ -25,19 +25,25 @@ interface Group {
   choices: (string | [name: string, label: string])[];
 }
 
+const modGroups: Group[] = [
+  {
+    title: "Category",
+    choices: [
+      "adventure", "cursed", "decoration", "economy", "equipment", "food",
+      ["game-mechanics", "Game mechanics"], "library", "magic", "management", "minigame", "mobs",
+      "optimization", "social", "storage", "technology", "transportation", "utility",
+      ["worldgen", "World generation"],
+    ],
+  },
+];
+
+export type Searched = Kind | "modpack" | "datapack";
+
 /** From https://api.modrinth.com/v2/tag/category */
-export const groups: Record<Kind | "modpack", Group[]> = {
-  mod: [
-    {
-      title: "Category",
-      choices: [
-        "adventure", "cursed", "decoration", "economy", "equipment", "food",
-        ["game-mechanics", "Game mechanics"], "library", "magic", "management", "minigame", "mobs",
-        "optimization", "social", "storage", "technology", "transportation", "utility",
-        ["worldgen", "World generation"],
-      ],
-    },
-  ],
+export const groups: Record<Searched, Group[]> = {
+  mod: modGroups,
+  // These are mods too, for Modrinth.
+  datapack: modGroups,
   resourcepack: [
     {
       title: "Category",
@@ -105,7 +111,7 @@ export const labelOf = (choice: Group["choices"][number]) =>
   typeof choice === "string" ? choice[0].toUpperCase() + choice.slice(1) : choice[1];
 
 /** Turns the chosen categories into what the search needs. */
-export function categories(of: Kind | "modpack", chosen: ReadonlySet<string>) {
+export function categories(of: Searched, chosen: ReadonlySet<string>) {
   return groups[of].flatMap((group) => {
     const names = group.choices.map(nameOf).filter((name) => chosen.has(name));
     if (names.length === 0) return [];
@@ -113,7 +119,7 @@ export function categories(of: Kind | "modpack", chosen: ReadonlySet<string>) {
   });
 }
 
-export function useFilter(of: Kind | "modpack") {
+export function useFilter(of: Searched) {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [sort, setSort] = useState<Sort | null>(null);

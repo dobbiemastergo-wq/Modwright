@@ -24,6 +24,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { gzipSync } from "node:zlib";
 import { chromium } from "playwright-core";
 
 assert.ok(process.env.CI, "This test changes the PC it runs on. Run it on a build machine.");
@@ -41,6 +42,7 @@ const desktop = execFileSync(
   { encoding: "utf8" },
 ).trim();
 const shortcut = join(desktop, "First pack.lnk");
+const worldShortcut = join(desktop, "My house.lnk");
 const screenshots = "test-screenshots";
 const shared = mkdtempSync(join(tmpdir(), "packyard-"));
 
@@ -68,6 +70,29 @@ const button = (name) => page.getByRole("button", { name, exact: true });
 const packIds = () => readdirSync(packs).filter((name) => !name.startsWith("."));
 const modsIn = (pack) => readdirSync(join(packs, pack, "files", "mods")).sort();
 const entries = () => JSON.parse(readFileSync(list, "utf8")).profiles;
+
+/** What the game writes down about a world, with only what this test looks at. */
+function levelFile(name, seed) {
+  const text = (value) => {
+    const size = Buffer.alloc(2);
+    size.writeUInt16BE(value.length);
+    return Buffer.concat([size, Buffer.from(value)]);
+  };
+  const long = (value) => {
+    const data = Buffer.alloc(8);
+    data.writeBigInt64BE(BigInt(value));
+    return data;
+  };
+  const tag = (kind, key, data) => Buffer.concat([Buffer.from([kind]), text(key), data]);
+  const group = (key, ...tags) => tag(10, key, Buffer.concat([...tags, Buffer.from([0])]));
+  const data = group(
+    "Data",
+    tag(8, "LevelName", text(name)),
+    tag(4, "LastPlayed", long(Date.now())),
+    group("WorldGenSettings", tag(4, "seed", long(seed))),
+  );
+  return gzipSync(group("", data));
+}
 
 /** Answers the Windows file picker that the last click opened. */
 function chooseFile(path) {
@@ -685,10 +710,13 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
     await button("Worlds and logs").click();
     await page.getByText("Played for 30 minutes", { exact: false }).waitFor();
-    await button("Back up Home").click();
+    await button("More for Home").click();
+    await button("Backups").click();
+    await button("Back up now").click();
     await page.getByText("Home was backed up").waitFor();
     writeFileSync(region, "new");
     await button("More for Home").click();
+    await button("Backups").click();
     await page.getByRole("button", { name: /^Go back to/ }).click();
     await button("Go back").click();
     await page.getByText("Home is back to how it was", { exact: false }).waitFor();
@@ -703,7 +731,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Bring back Home").click();
     await page.getByRole("button", { name: /^Bring back to/ }).first().click();
     await button("Bring back").click();
-    await button("Back up Home").waitFor();
+    await button("Play Home").waitFor();
     assert.equal(readFileSync(region, "utf8"), "new");
 
     await page.getByRole("button", { name: /^Screenshot of/ }).click();
@@ -1134,6 +1162,79 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByText("The Minecraft Launcher is opening", { exact: false }).waitFor();
   });
 
+  await t.test("play a world, and see what is known about it", async () => {
+    const home = join(packs, id, "files", "saves", "Home");
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(home, "level.dat"), levelFile("My house", 4815162342108));
+    const joining = () => entries()["modwright-join"];
+
+    await button("Worlds and logs").click();
+    await button("Play My house").click();
+    const { name, lastVersionId, lastUsed } = await until("the world to reach the launcher", joining);
+    assert.equal(name, "First pack: My house");
+    const file = join(minecraft, "versions", lastVersionId, `${lastVersionId}.json`);
+    const { arguments: options } = JSON.parse(readFileSync(file, "utf8"));
+    assert.deepEqual(options.game.slice(-2), ["--quickPlaySingleplayer", "Home"]);
+
+    await button("More for My house").click();
+    await page.getByText("4815162342108").waitFor();
+    await button("Add to desktop").click();
+    await button("Remove from desktop").waitFor();
+    assert.ok(existsSync(worldShortcut), "the shortcut is on the desktop");
+    await page.screenshot({ path: join(screenshots, "world.png") });
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    doubleClick(worldShortcut);
+    await until("the shortcut to play the world", () => joining()?.lastUsed !== lastUsed);
+    await button("Packs").click();
+    const recent = page.getByRole("region", { name: "Jump back in" });
+    await recent.getByRole("button", { name: "Play My house" }).waitFor();
+    await button("Open pack").click();
+  });
+
+  await t.test("add a data pack to a world, and remove it", async () => {
+    const pack = join(packs, id);
+    const inWorld = () => readdirSync(join(pack, "files", "saves", "Home", "datapacks"));
+    await button("Worlds and logs").click();
+    await button("More for My house").click();
+    await button("Data packs").click();
+    await page.getByRole("searchbox").fill("Terralith");
+    await button("Add Terralith").click();
+    await button("Remove Terralith").waitFor();
+    assert.ok(inWorld().some((name) => /terralith/i.test(name)), inWorld().join());
+    await page.screenshot({ path: join(screenshots, "data-packs.png") });
+
+    const backups = () => readdirSync(join(pack, "world-backups")).length;
+    const before = backups();
+    await button("Remove Terralith").click();
+    await button("Remove").click();
+    await button("Remove Terralith").waitFor({ state: "detached" });
+    await until("the data pack to be gone", () => !inWorld().some((n) => /terralith/i.test(n)));
+    assert.equal(backups(), before + 1);
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  });
+
+  await t.test("open a world for friends, and keep others out", async () => {
+    const game = join(packs, id, "files");
+    const names = () => JSON.parse(readFileSync(join(game, "whitelist.json"), "utf8")).map((f) => f.name);
+    await button("Play My house with friends").click();
+    await page.getByText("Nobody can join yet.", { exact: false }).waitFor();
+    await page.getByLabel("Minecraft name of a friend").fill("jeb_");
+    await button("Add friend").click();
+    await button("Remove jeb_").waitFor();
+    await page.screenshot({ path: join(screenshots, "with-friends.png") });
+    await page.getByRole("dialog").getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByText("choose Open to LAN", { exact: false }).waitFor();
+    assert.ok(modsIn(id).some((name) => name.startsWith("e4mc")), modsIn(id).join());
+    assert.match(readFileSync(join(game, "config", "e4mc", "e4mc.toml"), "utf8"), /^useWhiteList = true$/m);
+    assert.deepEqual(names(), ["jeb_"]);
+
+    await button("Play My house with friends").click();
+    await button("Remove jeb_").click();
+    await until("them to be off the list", () => names().length === 0);
+    await button("Cancel").click();
+  });
+
   await t.test("open a pack file that is double-clicked", async () => {
     const file = join(shared, "Friend's pack.mrpack");
     const zip = `
@@ -1419,6 +1520,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     execFileSync(join(installed, "uninstall.exe"), ["/S"]);
     await until("the uninstall", () => !existsSync(join(installed, "packyard.exe")));
     assert.ok(!existsSync(shortcut), "the shortcut is gone");
+    assert.ok(!existsSync(worldShortcut), "the shortcut to a world is gone");
     assert.throws(() =>
       execFileSync("reg", ["query", "HKCU\\Software\\Classes\\Packyard.mrpack"], { stdio: "ignore" }),
     );
