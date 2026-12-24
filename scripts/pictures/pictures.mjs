@@ -117,6 +117,14 @@ const skins = await Promise.all(
 // The one that is open in the editor comes first.
 skins.sort((a, b) => (b.name === "Ranger") - (a.name === "Ranger"));
 
+const server = async (icon, name, pack_id, hours) => ({
+  name,
+  pack_id,
+  address: `${icon}.example`,
+  icon: (await readFile(new URL(`servers/${icon}.png`, here))).toString("base64"),
+  last_played: now - hours * HOUR - 60,
+});
+
 /** What the app would say, by command. */
 const answers = {
   list_packs: { packs, unreadable: [] },
@@ -194,6 +202,12 @@ const search = {
   switch_off: false,
 };
 
+const servers = await Promise.all([
+  server("friends", "Friends SMP", "winter", 2),
+  server("trains", "Tom's railway", "trains", 26),
+  server("sky", "Skyblock", "sky", 75),
+]);
+
 const button = (tab, name) => tab.getByRole("button", { name });
 
 /** Each opens the app, goes somewhere and gives what to take a picture of. */
@@ -216,6 +230,27 @@ const pictures = {
     go: async (tab) => {
       await button(tab, "Open pack").click();
       return tab.locator("section").filter({ hasText: "off for now" });
+    },
+  },
+  servers: {
+    width: 900,
+    height: 1200,
+    answers: { recent_servers: servers },
+    go: (tab) => tab.getByRole("region", { name: "Jump back in" }),
+  },
+  share: {
+    width: 900,
+    answers: {
+      share_pack: {
+        code: "MW1-EFpvw6sncyBwYWNrIPCfjq4GMS4yMS4xAQ4yMS4xLjc3LWJldGErMwABAAEAAQAAAAHGlERvAP8AAAAAAAB3nmE",
+        left_out: [],
+        off: 0,
+      },
+    },
+    go: async (tab) => {
+      await button(tab, "Open pack").click();
+      await tab.getByRole("button", { name: "Share", exact: true }).click();
+      return tab.getByRole("dialog");
     },
   },
   needs: {
@@ -258,14 +293,24 @@ function pretend({ answers, looks, waiting }) {
   };
 }
 
-const wanted = process.argv.slice(2);
-const unknown = wanted.filter((name) => !(name in pictures));
-if (unknown.length) {
-  throw new Error(`There is no ${unknown.join(", ")}. There is: ${Object.keys(pictures).join(", ")}`);
+/** The picture that shows when someone shares a link. It has its own page. */
+async function takeSocial() {
+  const tab = await browser.newPage({ viewport: { width: 1280, height: 640 } });
+  await tab.goto("http://localhost:1430/scripts/pictures/social.html", { waitUntil: "networkidle" });
+  await tab.evaluate(() => document.fonts.ready);
+  await tab.screenshot({ path: fileURLToPath(new URL("social.png", out)) });
+  console.log("social.png");
+  await tab.close();
 }
 
-const server = await createServer({ root: fileURLToPath(root), server: { port: 1430 }, logLevel: "error" });
-await server.listen();
+const wanted = process.argv.slice(2);
+const unknown = wanted.filter((name) => name !== "social" && !(name in pictures));
+if (unknown.length) {
+  throw new Error(`There is no ${unknown.join(", ")}. There is: ${Object.keys(pictures).join(", ")}, social`);
+}
+
+const vite = await createServer({ root: fileURLToPath(root), server: { port: 1430 }, logLevel: "error" });
+await vite.listen();
 const path = process.env.BROWSER_PATH;
 const browser = await chromium.launch(path ? { executablePath: path } : { channel: "msedge" });
 let failed = false;
@@ -290,7 +335,9 @@ async function take(name) {
   await tab.waitForTimeout(1000); // for the 3D player and the fonts
   // A part of a page gets the room around it that it has in the app.
   const png = await (part ?? tab).screenshot({
-    style: ".update-section { padding: 28px; } .update-section, .mod-panel { border-radius: 0 !important; }",
+    style: `.update-section, [aria-label="Jump back in"] { padding: 28px; }
+      [aria-label="Jump back in"] .heading { margin-top: 0; }
+      .update-section, .mod-panel, dialog { border-radius: 0 !important; }`,
   });
   const webp = await tab.evaluate(async (data) => {
     const image = new Image();
@@ -313,7 +360,10 @@ async function take(name) {
 try {
   await mkdir(out, { recursive: true });
   // Goes on after a problem, so that one run shows all of them.
-  const results = await Promise.allSettled((wanted.length ? wanted : Object.keys(pictures)).map(take));
+  const results = await Promise.allSettled((wanted.length ? wanted : [...Object.keys(pictures), "social"]).map((name) =>
+      name === "social" ? takeSocial() : take(name),
+    ),
+  );
   for (const { reason } of results) {
     if (!reason) continue;
     failed = true;
@@ -321,6 +371,6 @@ try {
   }
 } finally {
   await browser.close();
-  await server.close();
+  await vite.close();
 }
 if (failed) process.exit(1);
