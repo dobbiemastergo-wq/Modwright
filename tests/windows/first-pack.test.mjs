@@ -423,6 +423,10 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Delete this pack").click();
     await button("Delete pack").click();
     await button("Import a pack").waitFor();
+    await page.getByText("First pack was moved to the Recycle Bin").waitFor();
+    // The library may not ask about the deleted pack, which would end in an error.
+    await page.waitForTimeout(1000);
+    assert.equal(await page.getByRole("alert").count(), 0);
     await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
     await button("Open pack").click();
   });
