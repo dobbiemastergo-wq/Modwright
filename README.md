@@ -32,6 +32,12 @@ Packyard is new. It backs up your packs and worlds before it updates them, but k
 
 Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. Every update can be undone. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
 
+## What a mod brings along
+
+<img src="docs/img/needs.webp" width="820" alt="A map that starts at BetterEnd. It needs BCLib, which needs World Weaver, which needs Fabric API. Mod Menu and EMI are optional.">
+
+Every mod has a map of the mods it needs, and of what those need. Packyard adds what is needed, and leaves the optional ones to you.
+
 ## Finding the broken mod
 
 <img src="docs/img/culprit.webp" width="720" alt="The third try of a search: 3 of 12 mods are off, with the question whether the problem still happens.">
@@ -44,7 +50,7 @@ When a pack crashes or acts strange, Packyard switches part of the mods off. You
 - Fabric, NeoForge, Forge and Quilt packs, or Minecraft without mods.
 - Mods, resource packs and shaders from Modrinth. What a mod needs is added by itself.
 - Your own files: drag them onto a pack.
-- Mod pages with descriptions, pictures, changelogs, a choice of version, and a map of what the mod needs.
+- Mod pages with descriptions, pictures, changelogs and a choice of version.
 - **Make it faster** suggests performance mods that fit the pack.
 - Try a mod, then keep it, or undo it with everything it brought along.
 

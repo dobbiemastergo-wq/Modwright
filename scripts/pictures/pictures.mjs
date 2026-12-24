@@ -1,0 +1,322 @@
+// Makes the pictures on the website and in the README, from the app's own interface
+// with example packs. Run it when something in them looks different:
+//
+//   npm run pictures              all of them
+//   npm run pictures updates      only docs/img/updates.webp
+//
+// Nothing here is installed or changed. It answers the interface's questions to the
+// app itself, and gets names and icons from Modrinth. If it says that a question has
+// no answer, add one to `answers`.
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+const here = new URL("./", import.meta.url);
+const root = new URL("../../", here);
+const out = new URL("docs/img/", root);
+const HOUR = 3600;
+const now = Math.floor(Date.now() / 1000);
+
+// What is in the example packs. The version is what the pack has now.
+const mods = {
+  sodium: "0.6.9",
+  lithium: "0.15.0",
+  iris: "1.8.8",
+  "fabric-api": "0.116.7",
+  modmenu: "11.0.3",
+  jade: "15.10.3",
+  appleskin: "3.0.6",
+  "simple-voice-chat": "2.6.20",
+  "ferrite-core": "7.0.2",
+  entityculling: "1.8.2",
+  "mouse-tweaks": "2.26",
+  "xaeros-minimap": "25.2.10",
+  waystones: "21.1.20",
+  "cloth-config": "15.0.140",
+  create: "6.0.8",
+  jei: "15.20.0",
+  "farmers-delight": "1.2.8",
+  supplementaries: "3.1.30",
+  distanthorizons: "2.3.4",
+  terralith: "2.5.8",
+  betterend: "21.0.11",
+  bclib: "21.0.13",
+  worldweaver: "21.0.13",
+  "placeholder-api": "2.4.2",
+  emi: "1.1.22",
+};
+const valley = ["sodium", "lithium", "iris", "fabric-api", "modmenu", "jade", "appleskin", "simple-voice-chat", "ferrite-core", "entityculling", "mouse-tweaks", "xaeros-minimap", "waystones", "cloth-config"];
+const trains = ["create", "jei", "farmers-delight", "jade", "supplementaries", "waystones"];
+const far = ["sodium", "lithium", "distanthorizons", "iris", "fabric-api", "terralith"];
+
+async function modrinth(path) {
+  const answer = await fetch(`https://api.modrinth.com/v2/${path}`, {
+    headers: { "User-Agent": "packyard-pictures" },
+  });
+  if (!answer.ok) throw new Error(`Modrinth said ${answer.status} for ${path}`);
+  return answer.json();
+}
+
+const projects = new Map();
+for (const p of await modrinth(`projects?ids=${encodeURIComponent(JSON.stringify(Object.keys(mods)))}`)) {
+  // Some names have an emoji, which looks different on every computer.
+  p.title = p.title.replace(/\s*\p{Extended_Pictographic}/gu, "");
+  projects.set(p.slug, p);
+}
+const missing = Object.keys(mods).filter((slug) => !projects.has(slug));
+if (missing.length) throw new Error(`Not on Modrinth any more: ${missing.join(", ")}`);
+
+const named = (slug) => ({ title: projects.get(slug).title, icon_url: projects.get(slug).icon_url });
+const file = (slug) => ({
+  ...named(slug),
+  path: `mods/${slug}.jar`,
+  version_number: mods[slug],
+  project_id: projects.get(slug).id,
+  version_id: slug,
+  automatic: slug === "fabric-api" || slug === "cloth-config",
+  dependencies: [],
+});
+const fabric = { minecraft: "1.21.1", loader: "fabric", loader_version: "0.16.14", version: "1" };
+const forge = { minecraft: "1.20.1", loader: "forge", loader_version: "47.4.0", version: "1" };
+const packs = [
+  { id: "valley", name: "Cosy Valley", ...fabric, files: valley.map(file) },
+  { id: "trains", name: "Trains with Tom", ...forge, files: trains.map(file) },
+  { id: "far", name: "Far horizons", ...fabric, files: far.map(file) },
+  { id: "sky", name: "Skyblock nights", ...fabric, files: valley.slice(0, 9).map(file) },
+  { id: "winter", name: "Winter SMP", ...forge, files: trains.slice(1).map(file) },
+];
+const looks = { valley: "village", trains: "autumn", far: "aurora", sky: "islands", winter: "festive" };
+const waiting = { valley: 5, far: 2 };
+
+const update = (slug, to, risk, ...reasons) => ({
+  ...named(slug),
+  key: slug,
+  from: mods[slug],
+  to,
+  risk,
+  reasons,
+  also_adds: [],
+});
+const related = (slug) => ({ ...named(slug), id: projects.get(slug).id, kind: "mod", available: true });
+const link = (from, to, kind) => ({ from: projects.get(from).id, to: projects.get(to).id, kind });
+
+function page(p) {
+  return { ...p, members: [], gallery: [], donations: [], body: "", source_url: null, issues_url: null, wiki_url: null, discord_url: null };
+}
+
+const skins = await Promise.all(
+  (await readdir(new URL("skins/", here))).map(async (name) => ({
+    id: name,
+    name: name.replace(".png", ""),
+    arms: "classic",
+    png: (await readFile(new URL(`skins/${encodeURIComponent(name)}`, here))).toString("base64"),
+  })),
+);
+// The one that is open in the editor comes first.
+skins.sort((a, b) => (b.name === "Ranger") - (a.name === "Ranger"));
+
+/** What the app would say, by command. */
+const answers = {
+  list_packs: { packs, unreadable: [] },
+  library: Object.fromEntries(
+    packs.map((p, i) => [
+      p.id,
+      {
+        group: p.id === "trains" || p.id === "winter" ? "With friends" : null,
+        last_played: now - (2 + 20 * i) * HOUR,
+        created: now - 300 * HOUR,
+        worlds: 2,
+      },
+    ]),
+  ),
+  recent_servers: [],
+  list_trials: [],
+  take_opened: [],
+  find_app_update: null,
+  playing: [],
+  current_search: null,
+  last_run: null,
+  missing_files: [],
+  find_by_hand: null,
+  newer_versions: null,
+  pack_picture: null,
+  list_backups: [],
+  search_content: { hits: [{ ...projects.get("betterend"), project_id: projects.get("betterend").id, author: "" }], offset: 0, total_hits: 1 },
+  project_page: page(projects.get("betterend")),
+  version_choices: [
+    { id: "1", version_number: mods.betterend, version_type: "release", date_published: projects.get("betterend").updated, changelog: "" },
+  ],
+  dependency_map: {
+    projects: ["betterend", "modmenu", "emi", "bclib", "placeholder-api", "worldweaver", "fabric-api"].map(related),
+    links: [
+      link("betterend", "modmenu", "optional"),
+      link("betterend", "emi", "optional"),
+      link("betterend", "bclib", "required"),
+      link("bclib", "worldweaver", "required"),
+      link("worldweaver", "fabric-api", "required"),
+      link("modmenu", "placeholder-api", "required"),
+      link("modmenu", "fabric-api", "required"),
+    ],
+    elsewhere: [],
+  },
+  check_updates: {
+    updates: [
+      update("sodium", "0.8.15", "would_break", "Iris Shaders needs Sodium 0.6.x. This pack would have 0.8.15."),
+      update("iris", "1.8.14-beta.1", "needs_a_look", "It is a test version, not a full release."),
+      update("lithium", "0.15.4", "safe"),
+      update("simple-voice-chat", "2.6.28", "safe"),
+      update("jade", "15.11.1", "safe"),
+    ],
+    already_broken: [],
+    unchecked: [],
+  },
+  list_skins: { skins, unreadable: [] },
+};
+const search = {
+  step: "halve",
+  played: 2,
+  left: 2,
+  total: 12,
+  possible: 3,
+  off: ["waystones", "jade", "mouse-tweaks"].map(named),
+  found: [],
+  one_of: [],
+  dependents: [],
+  sure: false,
+  world: "Home",
+  ready: true,
+  ending: false,
+  switch_off: false,
+};
+
+const button = (tab, name) => tab.getByRole("button", { name });
+
+/** Each opens the app, goes somewhere and gives what to take a picture of. */
+const pictures = {
+  library: { height: 945 },
+  updates: {
+    width: 1000,
+    height: 1200,
+    go: async (tab) => {
+      await button(tab, "Open pack").click();
+      await tab.getByRole("button", { name: "Updates", exact: true }).click();
+      await button(tab, "Check for updates").click();
+      return tab.locator(".update-section").filter({ has: tab.locator(".update-heading") });
+    },
+  },
+  culprit: {
+    width: 900,
+    height: 1200,
+    answers: { current_search: search },
+    go: async (tab) => {
+      await button(tab, "Open pack").click();
+      return tab.locator("section").filter({ hasText: "off for now" });
+    },
+  },
+  needs: {
+    width: 1180,
+    height: 1200,
+    go: async (tab) => {
+      await button(tab, "Open pack").click();
+      await button(tab, "Add more").click();
+      await tab.getByText("BetterEnd", { exact: true }).click();
+      await button(tab, "Dependencies").click();
+      return tab.locator(".dependencies .mod-panel").first();
+    },
+  },
+  editor: {
+    go: async (tab) => {
+      await button(tab, "Skins").click();
+      await button(tab, "Paint").click();
+    },
+  },
+};
+
+/** Stands in for the app, in the page. */
+function pretend({ answers, looks, waiting }) {
+  let count = 0;
+  localStorage.setItem("last-pack", "valley");
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+    transformCallback: () => ++count,
+    unregisterCallback() {},
+    async invoke(command, args) {
+      if (command.startsWith("plugin:")) return 1;
+      if (command === "pack_cover") return { look: looks[args.id], seed: 3 };
+      if (command === "waiting_updates") {
+        return { modpack: args.id === "sky" ? "2.0" : null, files: waiting[args.id] ?? 0 };
+      }
+      if (!(command in answers)) console.error(`no answer for ${command}`);
+      return answers[command] ?? null;
+    },
+  };
+}
+
+const wanted = process.argv.slice(2);
+const unknown = wanted.filter((name) => !(name in pictures));
+if (unknown.length) {
+  throw new Error(`There is no ${unknown.join(", ")}. There is: ${Object.keys(pictures).join(", ")}`);
+}
+
+const server = await createServer({ root: fileURLToPath(root), server: { port: 1430 }, logLevel: "error" });
+await server.listen();
+const path = process.env.BROWSER_PATH;
+const browser = await chromium.launch(path ? { executablePath: path } : { channel: "msedge" });
+let failed = false;
+
+async function take(name) {
+  const { width = 1180, height = 760, go, answers: more } = pictures[name];
+  const tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
+  tab.setDefaultTimeout(8000);
+  const complain = (text) => {
+    failed = true;
+    console.error(`${name}: ${text}`);
+  };
+  tab.on("pageerror", (error) => complain(error.message));
+  tab.on("console", (message) => {
+    if (message.text().startsWith("no answer")) complain(message.text());
+  });
+  await tab.addInitScript(pretend, { answers: { ...answers, ...more }, looks, waiting });
+  await tab.goto("http://localhost:1430");
+  const part = await go?.(tab);
+  await tab.waitForLoadState("networkidle");
+  await tab.mouse.move(2, 2);
+  await tab.waitForTimeout(1000); // for the 3D player and the fonts
+  // A part of a page gets the room around it that it has in the app.
+  const png = await (part ?? tab).screenshot({
+    style: ".update-section { padding: 28px; } .update-section, .mod-panel { border-radius: 0 !important; }",
+  });
+  const webp = await tab.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const scale = Math.min(1, 2000 / image.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width * scale;
+    canvas.height = image.height * scale;
+    const context = canvas.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return { size: `${canvas.width} by ${canvas.height}`, data: canvas.toDataURL("image/webp", 0.88).split(",")[1] };
+  }, png.toString("base64"));
+  await writeFile(new URL(`${name}.webp`, out), webp.data, "base64");
+  console.log(`${name}.webp, ${webp.size}`);
+  await tab.close();
+}
+
+try {
+  await mkdir(out, { recursive: true });
+  // Goes on after a problem, so that one run shows all of them.
+  const results = await Promise.allSettled((wanted.length ? wanted : Object.keys(pictures)).map(take));
+  for (const { reason } of results) {
+    if (!reason) continue;
+    failed = true;
+    console.error(reason.message);
+  }
+} finally {
+  await browser.close();
+  await server.close();
+}
+if (failed) process.exit(1);
