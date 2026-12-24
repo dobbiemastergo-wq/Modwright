@@ -144,7 +144,10 @@ test(`${OLD} becomes ${NEW}${LIVE ? " with its own button" : ""}`, async () => {
   await browser.close();
   await connect();
   await button("New pack").waitFor();
-  await sleep(5000); // It works on the old backups after it opens.
+  // After it opens, the old backups start to share their mods.
+  const backedUp = Object.keys(old).find((n) => /backups.*modmenu/.test(n) && n.includes(kept.id));
+  await until("the backups to share", () => statSync(join(pack, backedUp)).nlink === 2);
+  await sleep(3000);
 
   const same = (inside = "") => {
     const now = contents(pack);
