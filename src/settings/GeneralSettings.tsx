@@ -1,4 +1,5 @@
 import { explainCrashes, explainsCrashes } from "../crash/api";
+import { About } from "./About";
 import { Check, Setting } from "./controls";
 import { LinksSetting, PackFilesSetting } from "./desktop";
 import { useSaved } from "./useSaved";
@@ -12,6 +13,7 @@ export function GeneralSettings(props: {
 
   return (
     <>
+      <About onError={props.onError} />
       <Setting title="Crashes" text="After a crash, see what went wrong and how to fix it.">
         {explains !== null && (
           <Check label="Explain crashes" checked={explains} onChange={setExplains} />

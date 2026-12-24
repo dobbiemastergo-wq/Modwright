@@ -8,6 +8,8 @@ use std::{
 use serde::Serialize;
 use walkdir::WalkDir;
 
+use crate::minecraft::release_of;
+
 /// Where installers of Java put it, inside Program Files.
 const MAKERS: [&str; 6] = [
     "Java",
@@ -96,6 +98,7 @@ fn without_console(program: &Path) -> PathBuf {
 
 /// The oldest Java that can run this Minecraft, or 0 if that isn't known.
 pub(crate) fn needed(minecraft: &str) -> u32 {
+    let minecraft = release_of(minecraft).unwrap_or(minecraft);
     let mut parts = minecraft.split('.').map_while(|n| n.parse::<u32>().ok());
     let mut next = || parts.next();
     match (next(), next().unwrap_or(0), next().unwrap_or(0)) {
@@ -107,6 +110,28 @@ pub(crate) fn needed(minecraft: &str) -> u32 {
         // Since 2026, versions start with the year.
         _ => 25,
     }
+}
+
+/// Where the official launcher keeps its Java programs in this folder: every one
+/// that is there, and the one it is going to download for this Minecraft.
+pub(crate) fn launchers_own(runtime: &Path, minecraft: Option<&str>) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = programs(&[runtime.to_owned()])
+        .map(|program| program.with_file_name("javaw.exe"))
+        .collect();
+    let name = match minecraft.map(needed) {
+        Some(8) => "jre-legacy",
+        Some(16) => "java-runtime-alpha",
+        Some(17) => "java-runtime-gamma",
+        Some(21) => "java-runtime-delta",
+        Some(25) => "java-runtime-epsilon",
+        _ => return all,
+    };
+    let next = runtime.join(name).join("windows-x64").join(name);
+    let next = next.join("bin").join("javaw.exe");
+    if !all.contains(&next) {
+        all.push(next);
+    }
+    all
 }
 
 #[cfg(test)]
@@ -123,10 +148,31 @@ mod tests {
             ("1.20.5", 21),
             ("1.21.1", 21),
             ("26.1", 25),
+            ("26.4-snapshot-3", 25),
+            ("25w14a", 21),
+            ("1.20.5-rc1", 21),
+            ("23w31a", 17),
             ("odd", 0),
         ] {
             assert_eq!(needed(minecraft), java, "{minecraft}");
         }
+    }
+
+    #[test]
+    fn knows_where_the_launcher_puts_java() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).join("windows-x64").join(name);
+        let bin = at("java-runtime-delta").join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let program = if cfg!(windows) { "java.exe" } else { "java" };
+        fs::write(bin.join(program), "").unwrap();
+        let delta = bin.join("javaw.exe");
+        let epsilon = at("java-runtime-epsilon").join("bin").join("javaw.exe");
+        let own = |minecraft| launchers_own(dir.path(), minecraft);
+        let both = [delta, epsilon];
+        assert_eq!(own(None), both[..1]);
+        assert_eq!(own(Some("1.21.1")), both[..1]);
+        assert_eq!(own(Some("26.4")), both);
     }
 
     #[test]

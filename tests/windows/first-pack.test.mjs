@@ -149,10 +149,14 @@ async function connect() {
   page.setDefaultTimeout(60_000);
 }
 
-/** By name, because a shortcut can have opened it. */
+/** Like clicking its X. By name, because a shortcut can have opened it. */
 async function close() {
   await browser.close();
-  spawnSync("taskkill", ["/F", "/IM", "packyard.exe"]);
+  spawnSync("taskkill", ["/IM", "packyard.exe"]);
+  await until("Packyard to close", () => {
+    const { stdout } = spawnSync("tasklist", ["/FI", "IMAGENAME eq packyard.exe"]);
+    return !stdout.toString().includes("packyard.exe");
+  }, 20);
   await sleep(2000);
 }
 
@@ -184,6 +188,10 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(await page.getByRole("radio", { name: "Fabric" }).isDisabled());
     assert.ok(await page.getByRole("radio", { name: "Forge", exact: false }).last().isChecked());
     await page.screenshot({ path: join(screenshots, "new-pack.png") });
+    await page.getByLabel("Show snapshots").check();
+    await page.getByLabel("Minecraft version").selectOption("25w15a");
+    await page.getByText("This is a test version of Minecraft", { exact: false }).waitFor();
+    await page.getByLabel("Show snapshots").uncheck();
     await page.getByLabel("Minecraft version").selectOption("1.21.1");
     await button("Create pack").click();
     await page.getByRole("searchbox").fill("Mod Menu");
@@ -286,6 +294,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     const copy = packIds().find((name) => name !== id);
     assert.deepEqual(modsIn(copy), modsIn(id));
 
+    // Every pack in the list can be played from there.
+    await button("Play First pack copy").waitFor();
     await button("More for First pack copy").click();
     await button("Move to a group").click();
     await page.getByLabel("New group").fill("With friends");
@@ -660,6 +670,12 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Yellow").click();
     await button("Dark").click();
     await shows("dark");
+
+    await button("General").click();
+    await setting("Packyard").getByText(/^Version \d+\.\d+\.\d+$/).waitFor();
+    await button("What's new").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await page.screenshot({ path: join(screenshots, "general.png") });
 
     await button("Packs").click();
     await button("Open pack").click();
@@ -1147,9 +1163,22 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
     await button("Updates").click();
     const row = page.getByRole("listitem").filter({ hasText: "Before making it faster" });
-    await row.getByRole("button").click();
+    await row.getByRole("button", { name: /^Go back/ }).click();
     await dialog.getByRole("button", { name: "Go back" }).click();
     await until("the mods to be gone", () => modsIn(id).join() === before.join());
+
+    // Name a backup, and delete it.
+    const folder = join(packs, id, "backups");
+    await row.getByRole("button", { name: /^Name the backup/ }).click();
+    await dialog.getByLabel("Name").fill("My own name");
+    await dialog.getByRole("button", { name: "Save name" }).click();
+    const named = page.getByRole("listitem").filter({ hasText: "My own name" });
+    await named.waitFor();
+    await page.screenshot({ path: join(screenshots, "backups.png") });
+    const count = readdirSync(folder).length;
+    await named.getByRole("button", { name: /^Delete the backup/ }).click();
+    await dialog.getByRole("button", { name: "Delete backup" }).click();
+    await until("the backup to be gone", () => readdirSync(folder).length === count - 1);
   });
 
   await t.test("explain a crash without an update, unless the player doesn't want that", async () => {

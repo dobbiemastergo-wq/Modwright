@@ -1,9 +1,10 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import type { ExpectPack } from "./App";
 import * as api from "./api";
 import { useFavourites } from "./favourites/favourites";
 import { fitWords } from "./favourites/words";
 import { startPack, useFit } from "./favourites/start";
+import { MinecraftVersion } from "./MinecraftVersion";
 import { Dialog } from "./ui";
 import { loaderChoices, useLoaders } from "./useLoaders";
 
@@ -13,22 +14,11 @@ export function CreatePack(props: {
   expectPack: ExpectPack;
 }) {
   const [name, setName] = useState("");
-  const [versions, setVersions] = useState<string[]>([]);
   const [minecraft, setMinecraft] = useState("");
   const [picked, setPicked] = useState<api.Loader>("fabric");
   const [withFavourites, setWithFavourites] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    api.minecraftVersions().then(
-      (all) => {
-        setVersions(all);
-        setMinecraft(all[0] ?? "");
-      },
-      (e) => setError(String(e)),
-    );
-  }, []);
 
   const { loader, exists, checking } = useLoaders(minecraft, picked);
   const favourites = useFavourites();
@@ -61,14 +51,14 @@ export function CreatePack(props: {
           Name
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />
         </label>
-        <label>
-          Minecraft version
-          <select value={minecraft} onChange={(e) => setMinecraft(e.target.value)}>
-            {versions.map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </label>
+        <MinecraftVersion
+          value={minecraft}
+          onChange={(version) => {
+            setMinecraft(version);
+            setError("");
+          }}
+          onError={(e) => setError(String(e))}
+        />
         <fieldset>
           <legend>Mod loader</legend>
           <div className="choices">

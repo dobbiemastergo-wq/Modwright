@@ -38,6 +38,9 @@ struct Info {
     created: i64,
     reason: String,
     by_hand: bool,
+    /// Only backups of a whole pack can have a name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -275,6 +278,7 @@ impl Info {
             created: now.max(newest.unwrap_or(0) + 1),
             reason: reason.to_owned(),
             by_hand,
+            name: None,
         })
     }
 
@@ -392,7 +396,7 @@ pub(super) fn all_backups(pack: &Path) -> Result<Vec<(WorldBackup, String, PathB
                 let backup = WorldBackup {
                     id: id.clone(),
                     created: info.created,
-                    reason: info.reason.clone(),
+                    reason: info.name.as_ref().unwrap_or(&info.reason).clone(),
                     by_hand: info.by_hand,
                     of_pack,
                 };

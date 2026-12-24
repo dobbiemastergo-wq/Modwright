@@ -29,6 +29,7 @@ use crate::{
     content::{hash_content, recognise, unknown},
     jar::{self, Mod},
     kind::{Kind, OFF},
+    minecraft::is_older,
     paths::{safe_file_name, safe_relative},
     resolve::{self, Wanted, plan_all, required},
     rules::{Installed, Problem, ProblemId, Setup},
@@ -177,7 +178,8 @@ impl Store {
         mods.sort_by_key(|m| m.title.to_lowercase());
         let extras = extras(movers.iter().filter(|m| m.out.is_none()));
         Ok(MoveReport {
-            older: is_newer(&plan.before.minecraft, &plan.after.minecraft),
+            older: is_older(&plan.after.minecraft, &plan.before.minecraft)
+                .unwrap_or_else(|| is_newer(&plan.before.minecraft, &plan.after.minecraft)),
             worlds: folders_in(&game.join(WORLDS))?,
             mods,
             also_adds: extras.into_iter().map(|f| f.title.clone()).collect(),
