@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { find, isCollection } from "./find";
+import { find, isCollection, startsWords } from "./find";
 
 const all = ["Far horizons", "Cosy Valley", "Valley of Tom", "Mod Menu", "Evalley"];
 const search = (text: string) => find(all, text, (one) => one);
@@ -15,6 +15,11 @@ test("needs every word, in any order", () => {
 
 test("gives everything when there is no search", () => {
   expect(search(" ")).toEqual(all);
+});
+
+test("tells the start of a word from the middle of one", () => {
+  expect(startsWords("RAM memory gb", "mem ram")).toBe(true);
+  expect(startsWords("Framed blocks", "ram")).toBe(false);
 });
 
 test("knows a link to a collection", () => {

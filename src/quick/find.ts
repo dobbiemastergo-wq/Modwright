@@ -1,6 +1,12 @@
 /** The words in a text that is searched for. */
 const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
 
+/** Whether every word of the search starts one in the text. */
+export function startsWords(text: string, search: string) {
+  const has = words(text);
+  return words(search).every((w) => has.some((h) => h.startsWith(w)));
+}
+
 /**
  * What has every word somewhere in its text. What starts with the search comes
  * first, then what has a word that does.
@@ -8,9 +14,8 @@ const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
 export function find<T>(all: readonly T[], search: string, textOf: (one: T) => string) {
   const wanted = words(search);
   const rank = (text: string) => {
-    const has = words(text);
     if (text.toLowerCase().startsWith(wanted.join(" "))) return 0;
-    return wanted.every((w) => has.some((h) => h.startsWith(w))) ? 1 : 2;
+    return startsWords(text, search) ? 1 : 2;
   };
   return all
     .map((one) => ({ one, text: textOf(one) }))

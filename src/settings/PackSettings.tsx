@@ -10,6 +10,7 @@ import { ShareOptions } from "./GameSettings";
 import { ShortcutSetting } from "./desktop";
 import { changeCover, changePicture, removePicture, useArt } from "./pictures";
 import "./settings.css";
+import { type PackGroup, packGroups, packSettings } from "./settingsList";
 import { useSaved } from "./useSaved";
 
 function NameAndPicture(props: {
@@ -147,6 +148,8 @@ function JavaChoice(props: {
 
 export function PackSettings(props: {
   pack: packs.Pack;
+  group: PackGroup;
+  onGroup: (group: PackGroup) => void;
   repair: ReturnType<typeof useRepair>;
   /** Asks before it removes the file. */
   onRemove: (file: packs.PackFile) => void;
@@ -155,7 +158,7 @@ export function PackSettings(props: {
   onChange: (pack: packs.Pack) => void;
   onError: (error: unknown) => void;
 }) {
-  const { pack, onError } = props;
+  const { pack, group, onError } = props;
   const [page, setPage] = useSaved(
     () => api.packSettings(pack.id),
     (next) => api.savePackSettings(pack.id, next.own),
@@ -177,60 +180,92 @@ export function PackSettings(props: {
   const mods = page.mods === 1 ? "1 mod" : `${page.mods} mods`;
 
   return (
-    <div className="settings">
-      <NameAndPicture pack={pack} onChange={props.onChange} onError={onError} />
-      <ShortcutSetting id={pack.id} onError={onError} />
-      <Setting
-        title="RAM"
-        text="How much memory Minecraft may use. More than a pack needs doesn't make it faster."
-        onReset={reset("memory")}
-      >
-        <Memory
-          value={all.memory}
-          advice={page.memory}
-          suggested={page.suggested}
-          needed={page.needed}
-          automaticText={`${page.suggested} GB, which suits ${mods} on this PC.`}
-          onChange={(memory) => set({ memory })}
-        />
-      </Setting>
-      <Setting
-        title="Window size"
-        text="How large Minecraft's window opens."
-        onReset={reset("window")}
-      >
-        <WindowSize value={all.window} onChange={(window) => set({ window })} />
-      </Setting>
-      <ShareOptions pack={pack} onError={onError} />
-      <RepairSetting pack={pack} repair={props.repair} onRemove={props.onRemove} />
-      <Setting title="Java" text="Automatic is right for nearly every pack.">
-        <JavaChoice
-          value={own.java}
-          needed={page.java_needed}
-          minecraft={pack.minecraft}
-          onChange={(java) => set({ java })}
-          onError={onError}
-        />
-      </Setting>
-      <Setting
-        title="Extra Java options"
-        text="Only if a mod or a guide asks for them."
-        onReset={reset("java_args")}
-      >
-        <TextSetting
-          label="Extra Java options"
-          value={all.java_args}
-          placeholder="None"
-          onChange={(java_args) => set({ java_args })}
-        />
-      </Setting>
-      <Setting title="Delete pack" text="Moves it to the Recycle Bin, with the worlds in it.">
-        <div className="buttons">
-          <button className="danger" onClick={props.onDelete}>
-            Delete this pack
-          </button>
-        </div>
-      </Setting>
+    <div className="settings-page">
+      <nav className="tabs" aria-label="Pack settings">
+        {(Object.keys(packGroups) as PackGroup[]).map((id) => {
+          const inside = packSettings.filter((setting) => setting.group === id);
+          const titles = inside.map((setting) => setting.title);
+          return (
+            <button
+              key={id}
+              aria-label={packGroups[id]}
+              aria-description={titles.join(", ")}
+              aria-pressed={group === id}
+              onClick={() => props.onGroup(id)}
+            >
+              <span>{packGroups[id]}</span>
+              <small>{titles.join(" · ")}</small>
+            </button>
+          );
+        })}
+      </nav>
+      <div className="settings">
+        {group === "general" && (
+          <>
+              <NameAndPicture pack={pack} onChange={props.onChange} onError={onError} />
+              <ShortcutSetting id={pack.id} onError={onError} />
+              <Setting title="Delete pack" text="Moves it to the Recycle Bin, with the worlds in it.">
+                <div className="buttons">
+                  <button className="danger" onClick={props.onDelete}>
+                    Delete this pack
+                  </button>
+                </div>
+              </Setting>
+          </>
+        )}
+        {group === "play" && (
+          <>
+              <Setting
+                title="RAM"
+                text="How much memory Minecraft may use. More than a pack needs doesn't make it faster."
+                onReset={reset("memory")}
+              >
+                <Memory
+                  value={all.memory}
+                  advice={page.memory}
+                  suggested={page.suggested}
+                  needed={page.needed}
+                  automaticText={`${page.suggested} GB, which suits ${mods} on this PC.`}
+                  onChange={(memory) => set({ memory })}
+                />
+              </Setting>
+              <Setting
+                title="Window size"
+                text="How large Minecraft's window opens."
+                onReset={reset("window")}
+              >
+                <WindowSize value={all.window} onChange={(window) => set({ window })} />
+              </Setting>
+              <Setting title="Java" text="Automatic is right for nearly every pack.">
+                <JavaChoice
+                  value={own.java}
+                  needed={page.java_needed}
+                  minecraft={pack.minecraft}
+                  onChange={(java) => set({ java })}
+                  onError={onError}
+                />
+              </Setting>
+              <Setting
+                title="Extra Java options"
+                text="Only if a mod or a guide asks for them."
+                onReset={reset("java_args")}
+              >
+                <TextSetting
+                  label="Extra Java options"
+                  value={all.java_args}
+                  placeholder="None"
+                  onChange={(java_args) => set({ java_args })}
+                />
+              </Setting>
+          </>
+        )}
+        {group === "files" && (
+          <>
+              <ShareOptions pack={pack} onError={onError} />
+              <RepairSetting pack={pack} repair={props.repair} onRemove={props.onRemove} />
+          </>
+        )}
+      </div>
     </div>
   );
 }

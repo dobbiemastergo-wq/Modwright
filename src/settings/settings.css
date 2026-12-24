@@ -1,6 +1,8 @@
 .settings-page { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 32px; align-items: start; }
 .settings-page > nav.tabs { position: sticky; top: 80px; display: grid; gap: 2px; margin: 0 0 0 -12px; }
 .settings-page > nav.tabs button { justify-content: start; padding: 0 12px; }
+.settings-page > nav.tabs button:has(small) { display: grid; gap: 1px; padding-block: 8px; text-align: left; white-space: normal; }
+.settings-page > nav.tabs small { color: var(--muted); font-size: var(--small); font-weight: 400; line-height: 1.35; }
 .settings-page > div > p { margin-bottom: 14px; color: var(--muted); }
 @media (max-width: 900px) { .settings-page { grid-template-columns: 140px minmax(0, 1fr); gap: 20px; } }
 /* One panel, with a line between what is in it. */
@@ -11,14 +13,16 @@
 .setting {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 16px 40px;
+  gap: 12px 32px;
   align-items: center;
-  padding: 18px 22px;
+  padding: 13px 20px;
 }
 .setting h2 { font-size: var(--strong); }
 .setting p { color: var(--muted); }
 .setting-text button { min-height: 32px; margin: 6px 0 0 -14px; padding: 0 14px; font-size: var(--small); }
-.setting-control { display: grid; gap: 14px; }
+.setting-control { display: grid; gap: 10px; }
+.setting.found { animation: setting-found 1.8s ease-out; }
+@keyframes setting-found { 0%, 45% { background: var(--raised); box-shadow: inset 3px 0 var(--mark); } }
 .setting-control .folder { color: var(--text); overflow-wrap: anywhere; }
 .setting-control .tabs { gap: 3px; width: fit-content; margin: 0; padding: 3px; border-radius: var(--round); background: var(--back); }
 .setting-control .tabs button { min-height: 32px; border-radius: 7px; }
