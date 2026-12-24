@@ -386,12 +386,19 @@ async fn live_install_quilt() {
 #[tokio::test]
 #[ignore = "needs the internet"]
 async fn live_install_forge() {
-    let tries = [
-        (Loader::Forge, "1.20.1", Some("Jade")),
-        (Loader::Forge, "1.21.1", None),
-        (Loader::Forge, NEWEST, None),
-    ];
-    live_install(&tries).await;
+    live_install(&[(Loader::Forge, "1.20.1", Some("Jade"))]).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_install_newer_forge() {
+    live_install(&[(Loader::Forge, "1.21.1", None)]).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_install_newest_forge() {
+    live_install(&[(Loader::Forge, NEWEST, None)]).await;
 }
 
 #[tokio::test]

@@ -6,7 +6,10 @@ import "../share.css";
 import { Dialog, Icon, Progress } from "../ui";
 import * as api from "./api";
 
-export type Task = { kind: "modrinth"; version: string } | { kind: "friend" } | { kind: "compare" };
+export type Task =
+  | { kind: "modrinth"; version: string; test: boolean }
+  | { kind: "friend" }
+  | { kind: "compare" };
 
 const KEY = "whole pack";
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -71,7 +74,7 @@ export function WholeDialog(props: {
 
   // A version from Modrinth needs nothing more from the player.
   useEffect(() => {
-    if (task.kind === "modrinth") check(task);
+    if (task.kind === "modrinth") check({ kind: "modrinth", version: task.version });
   }, []);
 
   const title = comparing
@@ -98,7 +101,14 @@ export function WholeDialog(props: {
           {done ? (
             <p>{comparing ? "You have the same mods." : "You already have all of this."}</p>
           ) : (
-            <Details report={report} comparing={comparing} />
+            <>
+              {task.kind === "modrinth" && task.test && (
+                <p className="whole-warning">
+                  This is a test version, not a full release. Things can still break.
+                </p>
+              )}
+              <Details report={report} comparing={comparing} />
+            </>
           )}
         </div>
       ) : (
@@ -166,7 +176,7 @@ export function WholeDialog(props: {
           </button>
         )}
         {!report && task.kind === "modrinth" && error && (
-          <button className="primary" onClick={() => check(task)}>
+          <button className="primary" onClick={() => check({ kind: "modrinth", version: task.version })}>
             Try again
           </button>
         )}
