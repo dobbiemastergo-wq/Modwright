@@ -37,7 +37,7 @@ export function NewPacks({ onError }: { onError: (error: unknown) => void }) {
   return (
     <Setting
       title="Options for new packs"
-      text="New packs start with your Minecraft options and keybinds. A pack that brings its own options keeps those."
+      text="Your options and keybinds, unless a pack brings its own."
     >
       <select
         aria-label="Take options from"
@@ -188,7 +188,7 @@ export function ShareOptions(props: { pack: Pack; onError: (error: unknown) => v
       text={
         undoable
           ? "Options from another pack were copied to this one."
-          : "Use this pack's Minecraft options in your other packs too."
+          : "For your other packs."
       }
     >
       <div className="buttons">

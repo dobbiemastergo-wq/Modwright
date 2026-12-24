@@ -75,8 +75,8 @@ export function SharePack({ pack, onClose }: { pack: Pack; onClose: () => void }
             <div>
               <strong>Or send a small file</strong>
               <p>
-                It also has the settings of your mods, the pack's own picture, and mods that aren't
-                on Modrinth. Your worlds and keys aren't in it.
+                Also has your mod settings, the picture, and mods that aren't on Modrinth. No worlds
+                or keys.
               </p>
             </div>
             <button disabled={saving === "busy"} onClick={() => void save()}>

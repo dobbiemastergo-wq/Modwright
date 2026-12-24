@@ -1311,7 +1311,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       await lookAgain();
     };
     await explain(false);
-    await button("Find the broken mod").waitFor();
+    await button("More for this list").waitFor();
     assert.equal(await crash.count(), 0);
     await explain(true);
     await crash.getByRole("button", { name: "Hide" }).click();
@@ -1332,6 +1332,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     const menu = before.find((name) => name.startsWith("modmenu"));
 
     await page.getByRole("button", { name: /^In this pack/ }).click();
+    await button("More for this list").click();
     await button("Find the broken mod").click();
     await page.getByLabel("Try it in").selectOption("Home");
     await page.screenshot({ path: join(screenshots, "find-broken-mod.png") });
@@ -1688,7 +1689,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
     await button("Settings").click();
     await button("General").click();
-    await page.getByText("Packyard opens, and shows", { exact: false }).waitFor();
+    await page.getByText("They open Packyard").waitFor();
     await button("Packs").click();
   });
 

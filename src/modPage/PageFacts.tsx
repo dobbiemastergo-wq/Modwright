@@ -96,7 +96,6 @@ export function PageFacts(props: {
       )}
       <h2>Details</h2>
       <p>Published {day(page.published)}</p>
-      <p>Updated {day(page.updated)}</p>
       {license &&
         (licenseLink ? (
           <button className="quiet licence" title={licenseLink} onClick={() => onLink(licenseLink)}>

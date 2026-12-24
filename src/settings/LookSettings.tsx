@@ -19,7 +19,7 @@ export function LookSettings() {
 
   return (
     <>
-      <Setting title="Theme" text="Dark, light, or what Windows uses.">
+      <Setting title="Theme">
         <div className="tabs">
           {themes.map(([theme, name]) => (
             <button key={theme} aria-pressed={look.theme === theme} onClick={() => change({ theme })}>
@@ -28,7 +28,7 @@ export function LookSettings() {
           ))}
         </div>
       </Setting>
-      <Setting title="Colour" text="For buttons and highlights. Pick one, or mix your own.">
+      <Setting title="Colour">
         <div className="swatches">
           {colours.map(({ name, colour }) => (
             <button

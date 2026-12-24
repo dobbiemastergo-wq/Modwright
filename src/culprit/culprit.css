@@ -1,4 +1,3 @@
-.culprit-offer { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 0; background: none; color: var(--muted); }
 .culprit-world { display: grid; gap: 6px; margin: 18px 0; font-weight: 600; }
 .culprit-world select { font-weight: 400; }
 .culprit-safe { display: flex; gap: 10px; }

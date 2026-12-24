@@ -47,7 +47,7 @@ export function WithFriends(props: {
     <div className="with-friends">
       <Dialog title={`Play ${world.name} with friends`} onClose={props.onClose}>
         <p>
-          Friends can join from anywhere while you have the world open. This uses{" "}
+          Friends can join from anywhere while the world is open. This uses{" "}
           <button
             className="link"
             onClick={() =>
@@ -56,8 +56,8 @@ export function WithFriends(props: {
           >
             e4mc
           </button>
-          , a free mod by someone else. The connection runs through e4mc's servers.
-          {!hasMod && " Packyard adds the mod to this pack."}
+          , a free mod by someone else, and its servers.
+          {!hasMod && " Packyard adds it to this pack."}
         </p>
         {world.can_lock ? (
           <fieldset>
@@ -87,7 +87,7 @@ export function WithFriends(props: {
             <p className={friends === 0 ? "careful" : undefined}>
               {friends === 0
                 ? "Nobody can join yet. Add your friends first."
-                : "This list is the same for all your packs. A change counts the next time you open a world."}
+                : "For all your packs. Changes count the next time you open a world."}
             </p>
           </>
         )}

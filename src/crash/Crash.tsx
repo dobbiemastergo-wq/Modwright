@@ -50,10 +50,6 @@ const hasMods = (pack: Pack) => pack.files.some((f) => kindOf(f) === "mod" && is
 const possible = (pack: Pack, crash: api.Crash) =>
   fixes(crash).filter((fix) => fix.do !== "find" || hasMods(pack));
 
-/** Whether the explanation already offers to find the broken mod. */
-export const offersSearch = (pack: Pack, crash: api.Crash | null) =>
-  crash !== null && possible(pack, crash).some((fix) => fix.do === "find");
-
 /** Explains the last crash on top of the pack, whatever tab is open. */
 export function CrashReport(props: {
   pack: Pack;

@@ -5,12 +5,9 @@ import "./settings.css";
 
 /** A new kind of setting gets a tab here, and its own component below. */
 const tabs = {
-  minecraft: {
-    name: "Minecraft",
-    text: "For all your packs. A pack can have its own RAM, window size and Java options in its Pack settings.",
-  },
-  look: { name: "Look", text: "How Packyard looks." },
-  general: { name: "General", text: "What Packyard does, and what it keeps on your PC." },
+  minecraft: "Minecraft",
+  look: "Look",
+  general: "General",
 };
 export type SettingsTab = keyof typeof tabs;
 
@@ -31,12 +28,12 @@ export function SettingsPage(props: {
         <nav className="tabs" aria-label="Settings">
           {(Object.keys(tabs) as SettingsTab[]).map((id) => (
             <button key={id} aria-pressed={tab === id} onClick={() => props.onTab(id)}>
-              {tabs[id].name}
+              {tabs[id]}
             </button>
           ))}
         </nav>
         <div>
-          <p>{tabs[tab].text}</p>
+          {tab === "minecraft" && <p>For all packs. A pack's own settings go first.</p>}
           <div className="settings">
             {tab === "minecraft" && <MinecraftSettings onError={onError} />}
             {tab === "look" && <LookSettings />}

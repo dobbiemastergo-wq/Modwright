@@ -37,7 +37,7 @@ export function PacksFolderSetting(props: {
   return (
     <Setting
       title="Where your packs are"
-      text="With their mods, worlds and backups. Choose another drive if this one gets full."
+      text="Choose another drive if this one gets full."
     >
       {now && <p className="folder">{now.folder}</p>}
       {now?.away && <Status kind="bad" text="This folder isn't there now. Connect its drive." />}

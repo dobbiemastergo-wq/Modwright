@@ -7,6 +7,8 @@
 
 .contents .list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 8px; }
 .contents .list li { gap: 10px; padding: 8px 10px 8px 9px; border-radius: var(--round-m); }
+/* Seen when it says something, or when the row is in use. */
+@media (hover: hover) { .contents .list li:not(:hover, :focus-within) > .heart[aria-pressed="false"] { opacity: 0; } }
 .contents .list .icon { width: 40px; height: 40px; border-radius: var(--round); }
 .contents .list li > button { min-width: 0; min-height: 36px; }
 

@@ -24,5 +24,5 @@ test("says so when someone chooses a test version instead", () => {
 test("offers nothing when there is nothing newer", () => {
   const { title, text } = offer("Sky", { versions: [], best: null });
   expect(title).toBe("This modpack is up to date");
-  expect(text).toContain("friend");
+  expect(text).toBe("");
 });

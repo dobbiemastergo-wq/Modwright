@@ -45,6 +45,7 @@ interface Props {
   onRemove: (file: PackFile) => void;
   onOpen: (page: Viewing) => void;
   onFind: () => void;
+  onFindBroken: () => void;
   /** Buttons next to the search box. */
   tools: ReactNode;
   onNotice: (notice: Notice) => void;
@@ -265,6 +266,12 @@ export function PackContents(props: Props) {
             >
               <Glyph name="folder" />
               Make a group of mods
+            </button>
+          )}
+          {pack.files.some((f) => content.kindOf(f) === "mod" && isUsed(f)) && (
+            <button popoverTarget={menu} popoverTargetAction="hide" onClick={props.onFindBroken}>
+              <Glyph name="search" />
+              Find the broken mod
             </button>
           )}
           <button
