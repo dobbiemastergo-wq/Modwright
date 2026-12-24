@@ -27,6 +27,7 @@ import { useRepair } from "./repair/Repair";
 import { PackServers } from "./servers/Servers";
 import { PackSettings } from "./settings/PackSettings";
 import { SharePack } from "./SharePack";
+import { PackSize } from "./storage/Parts";
 import { RemoveFile } from "./trying/RemoveFile";
 import { PackTrials, type Trials } from "./trying/Trials";
 import { GoBack, Updates, useUpdates } from "./Updates";
@@ -170,6 +171,7 @@ export function PackPage(props: {
                 onNotice={props.onNotice}
               />
             </div>
+            <PackSize pack={pack} tab={tab} />
           </div>
           <div className="buttons">
             <button

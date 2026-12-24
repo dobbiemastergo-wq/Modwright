@@ -1159,6 +1159,12 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
     await button("Packs").click();
     await button("Open pack").click();
+    // The pack says it too, without the backups that are gone.
+    const taken = page.locator(".pack-size");
+    await taken.getByText(/^Mods \d/).waitFor();
+    await taken.getByText(/^Worlds \d/).waitFor();
+    assert.equal(await taken.getByText(/^Backups/).count(), 0);
+    await page.screenshot({ path: join(screenshots, "pack-size.png") });
   });
 
   await t.test("update an old mod, see a crash, and undo it", async () => {

@@ -6,6 +6,7 @@ import { Glyph } from "../icons";
 import { Confirm, Progress } from "../ui";
 import * as api from "./api";
 import { chosenBackups, lastCopies } from "./choosing";
+import { Parts } from "./Parts";
 import "./storage.css";
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -165,13 +166,6 @@ function Stored(props: {
   onChoose: (ids: string[], on: boolean) => void;
 }) {
   const { pack, chosen } = props;
-  const rest = pack.size - pack.mods - pack.worlds - pack.backups_size;
-  const parts = [
-    { name: "Mods", size: pack.mods, kind: "mods" },
-    { name: "Worlds", size: pack.worlds, kind: "worlds" },
-    { name: "Backups", size: pack.backups_size, kind: "backups" },
-    { name: "Other", size: Math.max(0, rest), kind: "other" },
-  ].filter((part) => part.size > 0);
   const automatic = pack.backups.filter((b) => !b.by_hand).map((b) => b.id);
   const all = automatic.length > 0 && automatic.every((id) => chosen.has(id));
 
@@ -181,18 +175,7 @@ function Stored(props: {
         <h2>{pack.name}</h2>
         <strong>{size(pack.size)}</strong>
       </div>
-      <div className="stored-bar" aria-hidden>
-        {parts.map((part) => (
-          <span key={part.kind} className={`part-${part.kind}`} style={{ flexGrow: part.size }} />
-        ))}
-      </div>
-      <ul className="stored-parts">
-        {parts.map((part) => (
-          <li key={part.kind} className={`part-${part.kind}`}>
-            {part.name} {size(part.size)}
-          </li>
-        ))}
-      </ul>
+      <Parts pack={pack} />
       {pack.backups.length > 0 && (
         <details>
           <summary>{count(pack.backups.length, "backup")}</summary>
