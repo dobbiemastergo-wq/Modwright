@@ -14,23 +14,41 @@ export interface SectionProps {
   onError: (error: unknown) => void;
 }
 
-/** Loads something now, and again whenever the player comes back from the game. */
-export function useFresh<T>(load: () => Promise<T>, onError: (error: unknown) => void) {
-  const [value, setValue] = useState<T | null>(null);
+/** What was loaded last, by name. */
+const known = new Map<string, unknown>();
+
+/**
+ * Loads something now, and again whenever the player comes back from the game. With a
+ * name, the page starts with what it showed last time, so that nothing jumps when it
+ * opens again. Not for something large, because that stays in memory. The last thing it
+ * gives is whether the first answer still has to come.
+ */
+export function useFresh<T>(
+  load: () => Promise<T>,
+  onError: (error: unknown) => void,
+  name?: string,
+) {
+  const [value, setValue] = useState<T | null>(
+    () => (name ? (known.get(name) as T | undefined) : undefined) ?? null,
+  );
+  const [failed, setFailed] = useState(false);
   const refresh = useCallback(async () => {
     try {
-      setValue(await load());
+      const now = await load();
+      if (name) known.set(name, now);
+      setValue(now);
     } catch (error) {
+      setFailed(true);
       onError(error);
     }
-  }, [load, onError]);
+  }, [load, onError, name]);
   useEffect(() => {
     void refresh();
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [refresh]);
-  return [value, refresh] as const;
+  return [value, refresh, value === null && !failed] as const;
 }
 
 /** What playing a pack leaves behind: its worlds, screenshots and logs. */
@@ -39,7 +57,7 @@ export function HistoryPage(
 ) {
   const { pack, onError } = props;
   const load = useCallback(() => api.playTime(pack.id), [pack.id]);
-  const [time] = useFresh(load, onError);
+  const [time] = useFresh(load, onError, `play time ${pack.id}`);
   return (
     <>
       <div className="played">

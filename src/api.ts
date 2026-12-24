@@ -41,6 +41,16 @@ export interface Pack {
   files: PackFile[];
 }
 
+/** Keeps what is the same in both, so that only what changed is drawn again. */
+export function keepFiles(old: Pack | undefined, pack: Pack): Pack {
+  const before = new Map(old?.files.map((f) => [f.path, f]));
+  const files = pack.files.map((file) => {
+    const same = before.get(file.path);
+    return same && JSON.stringify(same) === JSON.stringify(file) ? same : file;
+  });
+  return { ...pack, files };
+}
+
 export interface SearchHit {
   project_id: string;
   title: string;

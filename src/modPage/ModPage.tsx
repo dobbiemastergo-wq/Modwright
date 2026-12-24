@@ -5,7 +5,7 @@ import { isOn, type Kind, kinds } from "../contentApi";
 import { downloads, useJob, waitingFor } from "../downloads/downloads";
 import { Heart } from "../favourites/Heart";
 import { Glyph } from "../icons";
-import { Dialog, Icon, Progress, Status } from "../ui";
+import { Dialog, Icon, RowProgress, Status } from "../ui";
 import type { Update } from "../updateApi";
 import { useAddContent } from "../useAddContent";
 import * as api from "./api";
@@ -153,9 +153,10 @@ export function ModPage(props: {
 
   const tabs: [Tab, string][] = [
     ["about", "Description"],
-    ...(pictures.length ? [["pictures", `Pictures (${pictures.length})`] as [Tab, string]] : []),
     ["dependencies", "Dependencies"],
     ["versions", "Versions and changes"],
+    // Last, because it is only known later whether there are any.
+    ...(pictures.length ? [["pictures", `Pictures (${pictures.length})`] as [Tab, string]] : []),
   ];
 
   return (
@@ -169,7 +170,12 @@ export function ModPage(props: {
         <div className="mod-about">
           <h1>{title}</h1>
           <p>{page?.description}</p>
-          <PageNumbers page={page} onGo={go} />
+          {/* In place of this line, so that nothing below it moves while it is busy. */}
+          {job ? (
+            <RowProgress label={waitingFor(job) ?? job.task.label} step={job.step} />
+          ) : (
+            <PageNumbers page={page} onGo={go} />
+          )}
         </div>
         <div className="buttons">
           <Heart
@@ -228,10 +234,6 @@ export function ModPage(props: {
           </div>
         )}
       </section>
-
-      <div className="mod-progress">
-        {job && <Progress label={waitingFor(job) ?? job.task.label} step={job.step} />}
-      </div>
 
       <div className="tabs page-tabs">
         {tabs.map(([name, text]) => (

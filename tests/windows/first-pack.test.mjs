@@ -276,7 +276,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
         await page.locator(`[role=switch][aria-label="Use ${name}"]:checked`).waitFor();
       }
     }
-    assert.deepEqual(modsIn(id), before);
+    // A switch shows it before the file is renamed.
+    await until("every mod to be on", () => modsIn(id).join() === before.join());
   });
 
   await t.test("group mods, and switch a resource pack in the game's settings", async () => {
@@ -826,7 +827,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await until("the text to be undone", () => now() === before.replace("true", "false"));
     await button("Undo").click();
     await until("the setting to be undone", () => now() === before);
-    assert.ok(await button("Undo").isDisabled());
+    await page.locator("button:disabled", { hasText: "Undo" }).waitFor();
     rmSync(file);
   });
 
@@ -1622,25 +1623,32 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Install Fabulously Optimized").waitFor();
     await page.screenshot({ path: join(screenshots, "find-packs.png") });
 
-    // Cancel it first, while the rest of the app keeps working.
+    // Cancel it first. In the page itself, because it can be done within a second.
     const before = readdirSync(packs).filter((name) => name !== ".updates").sort();
-    await button("Install Fabulously Optimized").click();
-    await button("Skins").click();
-    await button("Packs").click();
-    await page.getByRole("button", { name: /^Downloads/ }).click();
     const cancel = button("Cancel Installing Fabulously Optimized");
-    await cancel.waitFor();
-    await page.screenshot({ path: join(screenshots, "downloads.png") });
-    await cancel.click();
+    await page.evaluate(async () => {
+      const find = (label) => document.querySelector(`button[aria-label^="${label}"]`);
+      find("Install Fabulously Optimized").click();
+      find("Downloads").click();
+      const label = "Cancel Installing Fabulously Optimized";
+      for (let frames = 0; !find(label); frames++) {
+        if (frames > 600) throw new Error("The install isn't in the list");
+        await new Promise(requestAnimationFrame);
+      }
+      find(label).click();
+    });
     await cancel.waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     const left = () => readdirSync(packs).filter((name) => name !== ".updates").sort().join();
     await until("the cancelled install to be gone", () => left() === before.join());
 
-    await button("Find packs").click();
-    await page.getByLabel("Minecraft version").selectOption("1.21.1");
-    await page.getByLabel("Search modpacks").fill("Fabulously Optimized");
     await button("Install Fabulously Optimized").click();
+    // The rest of the app keeps working meanwhile.
+    await button("Skins").click();
+    await button("Packs").click();
+    await page.getByRole("button", { name: /^Downloads/ }).click();
+    await page.screenshot({ path: join(screenshots, "downloads.png") });
+    await page.keyboard.press("Escape");
     await page
       .getByText("Fabulously Optimized was added", { exact: false })
       .waitFor({ timeout: 180_000 });

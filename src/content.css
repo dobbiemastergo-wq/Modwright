@@ -16,7 +16,7 @@
 .contents .order { display: flex; gap: 4px; }
 .contents .order button { width: 38px; min-height: 38px; padding: 0; }
 /* In one column, so that it is clear which one is higher. */
-.contents .list:has(.order) { grid-template-columns: 1fr; }
+.contents .list.ordered { grid-template-columns: 1fr; }
 .contents .search-row { flex-wrap: wrap; }
 .contents .search-row .search { flex: 1 1 260px; }
 .contents .search-row > .pack-more { width: 40px; }
@@ -66,4 +66,4 @@
 }
 :is(.list, .mod-group-top, .mod-in-pack, .mod-setting) input[role="switch"]:checked { background: var(--accent); }
 :is(.list, .mod-group-top, .mod-in-pack, .mod-setting) input[role="switch"]:checked::before { translate: 16px; background: var(--on-accent); }
-:is(.list, .mod-group-top, .mod-in-pack, .mod-setting) input[role="switch"]:disabled { opacity: 0.5; cursor: default; }
+:is(.list, .mod-group-top, .mod-in-pack, .mod-setting) input[role="switch"]:disabled { opacity: 0.5; cursor: default; transition: background 0.12s, opacity 0.2s 0.5s; }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "./api";
 import { AppUpdate } from "./AppUpdate";
 import { CreatePack } from "./CreatePack";
@@ -76,7 +76,9 @@ export function App() {
   const reload = useCallback(async () => {
     try {
       const list = await api.listPacks();
-      setPacks(list.packs);
+      setPacks((all) =>
+        list.packs.map((pack) => api.keepFiles(all?.find((p) => p.id === pack.id), pack)),
+      );
       setAway(null);
       if (list.unreadable.length) {
         fail(
@@ -142,7 +144,8 @@ export function App() {
   }, [notice]);
 
   const update = useCallback(
-    (pack: api.Pack) => setPacks((all) => all?.map((p) => (p.id === pack.id ? pack : p)) ?? null),
+    (pack: api.Pack) =>
+      setPacks((all) => all?.map((p) => (p.id === pack.id ? api.keepFiles(p, pack) : p)) ?? null),
     [],
   );
 
@@ -226,6 +229,11 @@ export function App() {
     { title: "Settings", also: "options", icon: "filter", go: () => go("settings") },
     { title: "Storage", also: "space backups clean", icon: "folder", go: () => go("storage") },
   ];
+
+  // A page starts at its top. The ones with packs see to that themselves.
+  useLayoutEffect(() => {
+    if (page !== "packs") window.scrollTo(0, 0);
+  }, [page]);
 
   const trials = useTrials(packs, fail);
   useOpened((opened) => {

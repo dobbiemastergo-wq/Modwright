@@ -40,9 +40,8 @@ function WorldRow(props: { pack: Pack; world: RecentWorld; about: string } & Mes
   );
 }
 
-/** The worlds and servers that were played last, in any pack. */
-export function JumpBackIn({ packs, ...messages }: { packs: Pack[] } & Messages) {
-  const { onError } = messages;
+/** The worlds and servers that were played last, in any pack. Null until that is known. */
+export function usePlaces(packs: Pack[], onError: (error: unknown) => void) {
   const ids = packs.map((pack) => pack.id).join();
   const load = useCallback(async () => {
     const orNone = <T,>(places: Promise<T[]>) =>
@@ -57,9 +56,14 @@ export function JumpBackIn({ packs, ...messages }: { packs: Pack[] } & Messages)
     ].sort((a, b) => (b.last_played ?? 0) - (a.last_played ?? 0));
     // Also when a pack was added or deleted.
   }, [ids, onError]);
-  const [places] = useFresh(load, onError);
+  return useFresh(load, onError, "played last")[0];
+}
 
-  const rows = (places ?? [])
+export function JumpBackIn(
+  props: { packs: Pack[]; places: NonNullable<ReturnType<typeof usePlaces>> } & Messages,
+) {
+  const { packs, places, ...messages } = props;
+  const rows = places
     .flatMap((place) => {
       const pack = packs.find((p) => p.id === place.pack_id);
       return pack ? [{ ...place, pack }] : [];

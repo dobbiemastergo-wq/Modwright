@@ -1,6 +1,8 @@
 .played { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
 .played p { color: var(--muted); font-size: var(--strong); }
 .history-section { display: grid; gap: 14px; margin-top: 28px; }
+/* What comes below waits too, so that nothing moves down after it shows. */
+.history-section.waits ~ .history-section { display: none; }
 .worlds-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .history-section > p { color: var(--muted); }
 .history-section > .none { padding: 0; }
