@@ -44,7 +44,7 @@ When a pack crashes or acts strange, Packyard switches part of the mods off. You
 - Fabric, NeoForge, Forge and Quilt packs, or Minecraft without mods.
 - Mods, resource packs and shaders from Modrinth. What a mod needs is added by itself.
 - Your own files: drag them onto a pack.
-- Mod pages with descriptions, pictures, changelogs and a choice of version.
+- Mod pages with descriptions, pictures, changelogs, a choice of version, and a map of what the mod needs.
 - **Make it faster** suggests performance mods that fit the pack.
 - Try a mod, then keep it, or undo it with everything it brought along.
 
