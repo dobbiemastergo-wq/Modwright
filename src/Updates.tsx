@@ -323,8 +323,7 @@ function Report({ report, updates }: { report: api.UpdateReport; updates: Updati
         <div>
           <h2>{headline(report)}</h2>
           <p>
-            This is based on the mods' own rules. Some mods clash without saying so, and those only
-            show when you play.
+            By the mods' own rules. Some mods clash without saying so.
           </p>
         </div>
         {sorted.some((u) => u.risk !== "would_break") ? (

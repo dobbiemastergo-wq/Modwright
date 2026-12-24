@@ -38,7 +38,7 @@ export function ShortcutButton(props: {
 
 export function ShortcutSetting(props: { id: string; onError: (error: unknown) => void }) {
   return (
-    <Setting title="Desktop shortcut" text="Opens Packyard and plays this pack.">
+    <Setting title="Desktop shortcut">
       <div className="buttons">
         <ShortcutButton {...props} />
       </div>
@@ -97,8 +97,8 @@ export const PackFilesSetting = (props: { onError: (error: unknown) => void }) =
   <OpensSetting
     {...props}
     title="Pack files"
-    text="What opens when you double-click an .mrpack file."
-    done="Packyard opens them, and shows what's inside first."
+    text="When you double-click an .mrpack file."
+    done="Packyard opens them."
     search=".mrpack"
     ask={desktop.opensPackFiles}
     take={desktop.openPackFiles}
@@ -109,8 +109,8 @@ export const LinksSetting = (props: { onError: (error: unknown) => void }) => (
   <OpensSetting
     {...props}
     title="Install buttons on Modrinth"
-    text="What opens when you install something from modrinth.com."
-    done="Packyard opens, and shows what it is first."
+    text="When you install something on modrinth.com."
+    done="They open Packyard."
     search="modrinth"
     ask={desktop.opensLinks}
     take={desktop.openLinks}

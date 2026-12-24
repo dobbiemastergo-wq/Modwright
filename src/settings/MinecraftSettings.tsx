@@ -21,7 +21,7 @@ export function MinecraftSettings(props: { onError: (error: unknown) => void }) 
 
   return (
     <>
-      <Setting title="RAM" text="How much memory Minecraft may use.">
+      <Setting title="RAM">
         <Memory
           value={defaults.memory}
           advice={memory}
@@ -30,13 +30,13 @@ export function MinecraftSettings(props: { onError: (error: unknown) => void }) 
           onChange={(memory) => set({ memory })}
         />
       </Setting>
-      <Setting title="Window size" text="How large Minecraft's window opens.">
+      <Setting title="Window size">
         <WindowSize value={defaults.window} onChange={(window) => set({ window })} />
       </Setting>
       {cards.length > 1 && (
         <Setting
           title="Graphics card"
-          text={`This PC has more than one: ${cards.join(" and ")}. Windows often picks the slow one for Minecraft.`}
+          text={`${cards.join(" and ")}. Windows often picks the slow one.`}
         >
           <Check
             label="Use the fast one"

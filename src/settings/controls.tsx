@@ -7,7 +7,8 @@ export const ToSetting = createContext<{ title: string; onShown: () => void } | 
 
 export function Setting(props: {
   title: string;
-  text: ReactNode;
+  /** Only what the title and the control don't say. */
+  text?: ReactNode;
   /** Goes back to the setting for all packs. Missing when that is used already. */
   onReset?: () => void;
   children: ReactNode;
@@ -35,7 +36,7 @@ export function Setting(props: {
     >
       <div className="setting-text">
         <h2>{props.title}</h2>
-        <p>{props.text}</p>
+        {props.text && <p>{props.text}</p>}
         {props.onReset && (
           <button className="quiet" onClick={props.onReset}>
             Use the setting for all packs

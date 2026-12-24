@@ -1,5 +1,9 @@
-.whole { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-bottom: 32px; padding: 18px 20px; border: 1px solid var(--edge); border-radius: var(--round-l); background: var(--surface); }
-.whole-text { flex: 1 1 100%; }
+.whole { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-bottom: 32px; padding: 12px 12px 12px 20px; border: 1px solid var(--edge); border-radius: var(--round-l); background: var(--surface); }
+.whole-text { flex: 1 1 200px; }
+/* With a newer version there is more to say and to choose. */
+.whole:has(select, .primary) .whole-text { flex-basis: 100%; }
+.whole:has(select, .primary) { padding: 18px 20px; }
+.whole-text h2 { font-size: var(--strong); }
 .whole-text h2 { overflow-wrap: anywhere; }
 .whole-text p { margin-top: 4px; color: var(--muted); }
 .whole > .buttons { flex-wrap: wrap; }

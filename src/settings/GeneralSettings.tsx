@@ -16,7 +16,7 @@ export function GeneralSettings(props: {
   return (
     <>
       <About onError={props.onError} />
-      <Setting title="Crashes" text="After a crash, see what went wrong and how to fix it.">
+      <Setting title="Crashes">
         {explains !== null && (
           <Check label="Explain crashes" checked={explains} onChange={setExplains} />
         )}
@@ -24,7 +24,7 @@ export function GeneralSettings(props: {
       <PackFilesSetting onError={props.onError} />
       <LinksSetting onError={props.onError} />
       <PacksFolderSetting onMoved={props.onMoved} onError={props.onError} />
-      <Setting title="Storage" text="See what takes up space, and delete old backups.">
+      <Setting title="Storage">
         <div className="buttons">
           <button onClick={props.onStorage}>Open storage</button>
         </div>

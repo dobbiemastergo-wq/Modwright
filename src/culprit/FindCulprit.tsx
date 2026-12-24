@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Notice } from "../App";
 import { loaderNames, type Pack } from "../api";
-import { isOn, kindOf } from "../contentApi";
 import { Cover } from "../Cover";
 import { listWorlds, type World } from "../history/api";
 import { size } from "../history/words";
@@ -27,20 +26,6 @@ export function useSearch(id: string, onError: (error: unknown) => void) {
 }
 
 type Searching = ReturnType<typeof useSearch>;
-
-/** Offers to find the mod that causes a problem. */
-export function CulpritOffer({ pack, onStart }: { pack: Pack; onStart: () => void }) {
-  if (!pack.files.some((f) => kindOf(f) === "mod" && isOn(f))) return null;
-  return (
-    <div className="culprit-offer">
-      <span>Does this pack crash or act strange?</span>
-      <button className="quiet" onClick={onStart}>
-        <Glyph name="search" />
-        Find the broken mod
-      </button>
-    </div>
-  );
-}
 
 export function StartSearch(props: { pack: Pack; searching: Searching; onClose: () => void }) {
   const { pack, searching, onClose } = props;
