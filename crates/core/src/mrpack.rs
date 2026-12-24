@@ -179,12 +179,21 @@ pub async fn import(
         return Err(Error::msg(format!("This pack lists {} twice", twice.path)));
     }
 
-    download_all(api, &files, game, progress).await?;
+    // Names and icons are nice to have. The pack works without them.
+    let mut named = files.clone();
+    let names = async {
+        let _ = identify(api, &mut named).await;
+        Ok(())
+    };
+    tokio::try_join!(download_all(api, &files, game, progress), names)?;
+    let mut files = named;
+    for file in &mut files {
+        // Some packs give a size that is a bit off.
+        file.size = fs::metadata(game.join(safe_relative(&file.path)?))?.len();
+    }
     for layer in ["overrides/", "client-overrides/"] {
         zip.unpack_folder(&format!("{root}{layer}"), game)?;
     }
-    // Names and icons are nice to have. The pack works without them.
-    let _ = identify(api, &mut files).await;
     list_rest(api, &mut files, game, loader).await?;
 
     Ok(Pack {

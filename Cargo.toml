@@ -11,3 +11,11 @@ repository = "https://github.com/dobbiemastergo-wq/Packyard"
 [profile.release]
 lto = "thin"
 strip = true
+
+# Installing a pack is mostly hashing and unpacking, which take many times longer
+# without this.
+[profile.dev.package]
+sha1.opt-level = 3
+sha2.opt-level = 3
+miniz_oxide.opt-level = 3
+zlib-rs.opt-level = 3

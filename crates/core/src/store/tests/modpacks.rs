@@ -135,3 +135,16 @@ async fn installs_the_chosen_version_of_a_modpack() {
     assert_eq!(pack.origin.unwrap().source, source);
     w.assert_tidy();
 }
+
+/// As in Better MC. The hash still says that it's the right file.
+#[tokio::test]
+async fn installs_a_pack_with_a_size_that_is_a_bit_off() {
+    let w = World::new().await;
+    w.publish("a", json!([])).await;
+    let mut file = w.index_file("a", "mods/a.jar");
+    file["fileSize"] = json!(6);
+    let zip = w.zip(&w.index(json!([file])), &[]);
+    let pack = w.store.import(&w.api, &zip, &quiet).await.unwrap();
+    assert_eq!(pack.files[0].size, "jar of a".len() as u64);
+    w.assert_tidy();
+}

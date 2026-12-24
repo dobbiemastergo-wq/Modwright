@@ -1,10 +1,11 @@
 import { useState } from "react";
 import type { Pack } from "../api";
 import { Glyph } from "../icons";
-import { Icon, Progress, RowProgress } from "../ui";
+import { bar, Icon, Progress, RowProgress } from "../ui";
 import { downloads, useJobs } from "./downloads";
 import "./downloads.css";
 import { isActive, type Job } from "./queue";
+import { isFinishing, stepText } from "./steps";
 
 /** The button at the top of the app, with the list that it opens. */
 export function Downloads(props: { packs: Pack[]; onOpen: (id: string) => void }) {
@@ -66,7 +67,8 @@ function state({ state, step, error }: Job) {
   if (state === "stopping") return "Cancelling…";
   if (state === "done") return "Done";
   if (state === "failed") return error;
-  return step?.total ? `${step.done} of ${step.total}` : "Busy";
+  if (!step?.total) return "Busy";
+  return isFinishing(step) ? "Finishing up" : stepText(step);
 }
 
 function Row(props: { job: Job; pack?: Pack; onOpen: (id: string) => void }) {
@@ -79,11 +81,7 @@ function Row(props: { job: Job; pack?: Pack; onOpen: (id: string) => void }) {
         <strong>{label}</strong>
         <span>{[pack?.name, state(job)].filter(Boolean).join(" · ")}</span>
         {isActive(job) && job.state !== "waiting" && (
-          <progress
-            aria-label={label}
-            value={job.step?.total ? job.step.done : undefined}
-            max={job.step?.total || undefined}
-          />
+          <progress aria-label={label} {...bar(job.step)} />
         )}
       </div>
       {isActive(job) ? (

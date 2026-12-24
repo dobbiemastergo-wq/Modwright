@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use wiremock::matchers::body_partial_json;
 
+use crate::store::origin::Known;
+
 use super::{
     updates::{fabric, sha},
     *,
@@ -225,7 +227,11 @@ async fn makes_a_changed_copy() {
         fs::write(folder.join(name), "{}").unwrap();
     }
     let source = Source::Code { code: "x".into() };
-    s.pack.origin = Some(Origin::save(&folder, source).await.unwrap());
+    s.pack.origin = Some(
+        Origin::save(&folder, source, Known::default())
+            .await
+            .unwrap(),
+    );
     write_pack(&folder, &s.pack).unwrap();
     let copy = |worlds| {
         s.w.store

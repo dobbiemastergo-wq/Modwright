@@ -10,7 +10,9 @@ use uuid::Uuid;
 use super::{
     Origin, Source, Store,
     culprit::is_searching,
-    download_all, write_pack,
+    download_all,
+    origin::Known,
+    write_pack,
     zipping::{ABOUT, Shared, about_shared, looks},
 };
 use crate::{
@@ -220,7 +222,8 @@ pub(super) async fn unpack_code(
     let game = folder.join("files");
     fs::create_dir(&game)?;
     download_all(api, &pack.files, &game, progress).await?;
-    pack.origin = Some(Origin::save(folder, Source::Code { code }).await?);
+    let known = Known::new(&pack.files, &[]);
+    pack.origin = Some(Origin::save(folder, Source::Code { code }, known).await?);
     write_pack(folder, &pack)?;
     Ok(pack)
 }

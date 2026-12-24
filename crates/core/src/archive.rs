@@ -3,10 +3,11 @@
 
 use std::{
     fs::{self, File},
-    io::{self, Read},
+    io::{self, Read, Write},
     path::Path,
 };
 
+use sha2::{Digest, Sha512};
 use zip::ZipArchive;
 
 use crate::{Error, Result, halt, paths::safe_relative};
@@ -21,6 +22,8 @@ pub struct Archive {
     names: Vec<String>,
     /// How much may still be unpacked.
     left: u64,
+    /// Each file that was unpacked, with its SHA-512.
+    unpacked: Option<Vec<(String, String)>>,
 }
 
 impl Archive {
@@ -37,7 +40,19 @@ impl Archive {
             zip,
             names,
             left: MAX_BYTES,
+            unpacked: None,
         })
+    }
+
+    /// Keeps track of what it unpacks from now on, so that it doesn't have to be read
+    /// again to know its hash.
+    pub fn remember(&mut self) {
+        self.unpacked = Some(Vec::new());
+    }
+
+    /// Paths in the game folder with their SHA-512, in the order they were written.
+    pub fn unpacked(&self) -> &[(String, String)] {
+        self.unpacked.as_deref().unwrap_or_default()
     }
 
     pub fn names(&self) -> &[String] {
@@ -82,10 +97,20 @@ impl Archive {
             if entry.is_symlink() {
                 continue;
             }
-            let target = game.join(safe_relative(&inner)?);
+            let inner = safe_relative(&inner)?;
+            let target = game.join(&inner);
             fs::create_dir_all(target.parent().unwrap_or(game))?;
+            let mut entry = entry.take(self.left + 1);
             let mut out = File::create(target)?;
-            let written = io::copy(&mut entry.take(self.left + 1), &mut out)?;
+            let written = if let Some(unpacked) = &mut self.unpacked {
+                let mut out = Hashing(out, Sha512::new());
+                let written = io::copy(&mut entry, &mut out)?;
+                let path = inner.to_string_lossy().replace('\\', "/");
+                unpacked.push((path, hex::encode(out.1.finalize())));
+                written
+            } else {
+                io::copy(&mut entry, &mut out)?
+            };
             self.left = self.left.checked_sub(written).ok_or_else(too_large)?;
         }
         Ok(())
@@ -97,6 +122,21 @@ impl Archive {
             let inner = name.strip_prefix(folder)?;
             (!inner.is_empty()).then(|| inner.to_owned())
         })
+    }
+}
+
+/// A file that is hashed while it is written.
+struct Hashing(File, Sha512);
+
+impl Write for Hashing {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        let written = self.0.write(data)?;
+        self.1.update(&data[..written]);
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
     }
 }
 
