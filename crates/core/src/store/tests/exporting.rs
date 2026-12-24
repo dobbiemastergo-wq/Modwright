@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Extra, LaunchOptions};
+use crate::{Extra, LaunchOptions, store::origin::Known};
 
 fn write(w: &World, pack: &Pack, files: &[(&str, &str)]) {
     for (at, body) in files {
@@ -166,7 +166,11 @@ async fn a_plain_zip_brings_everything_back() {
         project: "p".into(),
         version: "v".into(),
     };
-    pack.origin = Some(Origin::save(&folder, source.clone()).await.unwrap());
+    pack.origin = Some(
+        Origin::save(&folder, source.clone(), Known::default())
+            .await
+            .unwrap(),
+    );
     write_pack(&folder, &pack).unwrap();
     let own = crate::PackSettings {
         memory: Some(Some(1)),

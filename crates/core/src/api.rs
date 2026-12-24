@@ -10,7 +10,7 @@ use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha1::Sha1;
 use sha2::{Digest, Sha512};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncWriteExt, BufWriter};
 
 use crate::{
     Dependency, Error, Filter, Kind, Loader, PackFile, Result, inside::Insides,
@@ -19,6 +19,10 @@ use crate::{
 
 const USER_AGENT: &str = concat!("Packyard/", env!("CARGO_PKG_VERSION"));
 const ATTEMPTS: u32 = 3;
+/// How much larger a download may be than was said. Some packs have a size that is a
+/// bit off, while the hash shows that it is the right file.
+const SIZE_MARGIN: u64 = 1024 * 1024;
+const WRITE_BUFFER: usize = 256 * 1024;
 /// For this Minecraft version NeoForge was still a copy of Forge, with the same
 /// kind of installer and under Forge's name.
 pub(crate) const FIRST_NEOFORGE: &str = "1.20.1";
@@ -165,6 +169,9 @@ pub(crate) const DATA_PACK_TAGS: &[&str] = &["datapack"];
 #[derive(Clone)]
 pub struct Api {
     pub(crate) http: reqwest::Client,
+    /// For downloads. HTTP/2 would put them all in one connection, which is a lot
+    /// slower than one connection for each.
+    files: reqwest::Client,
     pub(crate) endpoints: Endpoints,
     /// Files that are already on this PC, by their SHA-512.
     local: Arc<HashMap<String, PathBuf>>,
@@ -174,14 +181,16 @@ pub struct Api {
 
 impl Api {
     pub fn new(endpoints: Endpoints) -> Result<Self> {
-        let http = reqwest::Client::builder()
-            .user_agent(USER_AGENT)
-            .https_only(!endpoints.allow_http)
-            .connect_timeout(Duration::from_secs(15))
-            .read_timeout(Duration::from_secs(30))
-            .build()?;
+        let client = || {
+            reqwest::Client::builder()
+                .user_agent(USER_AGENT)
+                .https_only(!endpoints.allow_http)
+                .connect_timeout(Duration::from_secs(15))
+                .read_timeout(Duration::from_secs(30))
+        };
         Ok(Self {
-            http,
+            http: client().build()?,
+            files: client().http1_only().build()?,
             endpoints,
             local: Arc::default(),
             insides: Arc::default(),
@@ -538,7 +547,7 @@ impl Api {
         matches!(hash, Ok(Ok((_, sha512))) if sha512 == wanted)
     }
 
-    /// Downloads a file and refuses it unless its size and hash are as expected.
+    /// Downloads a file and refuses it unless its hash is as expected.
     pub async fn download(&self, file: &PackFile, to: &Path) -> Result<()> {
         if !self.may_download(&file.url) {
             return Err(Error::msg(format!(
@@ -571,14 +580,15 @@ impl Api {
                 file.title
             ))
         };
-        let response = self.send(self.http.get(&file.url)).await?;
+        let response = self.send(self.files.get(&file.url)).await?;
         let mut stream = response.bytes_stream();
-        let mut out = tokio::fs::File::create(to).await?;
+        let out = tokio::fs::File::create(to).await?;
+        let mut out = BufWriter::with_capacity(WRITE_BUFFER, out);
         let (mut hash, mut size) = (Sha512::new(), 0u64);
         while let Some(chunk) = stream.next().await {
             let chunk = chunk?;
             size += chunk.len() as u64;
-            if size > file.size {
+            if size > file.size.saturating_add(SIZE_MARGIN) {
                 return Err(wrong());
             }
             hash.update(&chunk);
@@ -586,7 +596,7 @@ impl Api {
         }
         out.flush().await?;
         let hash = hex::encode(hash.finalize());
-        if size != file.size || !hash.eq_ignore_ascii_case(&file.sha512) {
+        if !hash.eq_ignore_ascii_case(&file.sha512) {
             return Err(wrong());
         }
         Ok(())
