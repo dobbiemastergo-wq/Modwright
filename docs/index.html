@@ -52,7 +52,8 @@
       <dl class="more">
         <div><dt>Make modpacks</dt><dd>Pick a Minecraft version and a mod loader, then add mods, resource packs and shaders from Modrinth.</dd></div>
         <div><dt>Update safely</dt><dd>See if an update fits your pack before you install it, and undo it if you don't like it.</dd></div>
-        <div><dt>Find the broken mod</dt><dd>When a pack crashes, Packyard helps you find out which mod does it.</dd></div>
+        <div><dt>Fix crashes</dt><dd>See what most likely went wrong, with a button to fix it.</dd></div>
+        <div><dt>Find the broken mod</dt><dd>When it isn't clear which mod does it, Packyard helps you find out.</dd></div>
         <div><dt>Make it faster</dt><dd>One button suggests performance mods that fit the pack.</dd></div>
         <div><dt>Try a mod</dt><dd>Add it on trial. After you've played, keep it, or undo it with everything it brought along.</dd></div>
         <div><dt>Import and export</dt><dd>Bring packs from Modrinth, CurseForge, Prism Launcher, MultiMC or a zip, and take yours along as a file.</dd></div>
@@ -83,6 +84,15 @@
 
     <section class="wrap split wide-left" id="crash">
       <div>
+        <h2>Know why Minecraft crashed</h2>
+        <p>Packyard reads the crash and says in plain words what most likely went wrong. Then it offers a fix: switch a mod off, add one that is missing, undo the last update, or give the game more memory.</p>
+        <p>If the crash doesn't say which mod did it, Packyard tells you that too. You can turn this off in the settings.</p>
+      </div>
+      <img class="shot" src="img/crash.webp" loading="lazy" width="1672" height="542" alt="Minecraft couldn't start. Waystones needs Balm, which isn't in this pack. Below it is a button to add Balm.">
+    </section>
+
+    <section class="wrap split wide-right" id="broken-mod">
+      <div>
         <h2>Find the mod that breaks your pack</h2>
         <p>Something is wrong, and it could be any of sixty mods. Packyard switches part of them off, you play and say whether it still happens, and it narrows the list until the cause is left.</p>
         <p>You play in a test world or a copy of your own. Everything is put back afterwards.</p>
@@ -90,7 +100,7 @@
       <img class="shot" src="img/culprit.webp" loading="lazy" width="1672" height="900" alt="The third try of a search: 3 of 12 mods are off, with the question whether the problem still happens.">
     </section>
 
-    <section class="wrap split wide-right">
+    <section class="wrap split wide-left">
       <div>
         <h2>Same pack as your friends</h2>
         <p>Send a code, and your friend gets the same mods in the same versions. Already have the pack? Compare yours with a friend's and match them in one go.</p>
@@ -111,7 +121,7 @@
       </div>
     </section>
 
-    <section class="wrap split wide-left">
+    <section class="wrap split wide-right">
       <div>
         <h2>Straight back to your server</h2>
         <p>Packyard remembers where you played and with which pack. Press Play next to a server, and the game goes there when it starts.</p>
@@ -120,7 +130,7 @@
       <img class="shot" src="img/servers.webp" loading="lazy" width="1672" height="758" alt="Jump back in: a list of three servers with the pack and when they were last played, and a Play button for each.">
     </section>
 
-    <section class="wrap split wide-right">
+    <section class="wrap split wide-left">
       <div>
         <h2>Paint your own skin</h2>
         <p>Draw straight on the 3D player, on the skin or the layer over it. Keep a library of skins, import a file, or start from the skin another player wears.</p>
@@ -156,7 +166,7 @@
         <details><summary>Does it work with CurseForge?</summary><p>You can import and export CurseForge pack files. Packyard finds the mods on Modrinth where it can. For a mod that is only on CurseForge, it opens the page, you download the file there, and Packyard puts it in the pack. Searching CurseForge from inside Packyard isn't possible.</p></details>
         <details><summary>Will my worlds be safe?</summary><p>Packyard backs up a pack's worlds before it updates the pack. This is still a young app, so keep your own copy of a world you'd hate to lose.</p></details>
         <details><summary>How does Packyard itself update?</summary><p>It looks for a newer version when it opens and shows a button when there is one. Nothing is installed until you press it.</p></details>
-        <details><summary>Minecraft crashes. What now?</summary><p>If it's after an update, Packyard names the most likely mod and can undo the update. For any other crash, open the pack and press Find the broken mod under Mods.</p></details>
+        <details><summary>Minecraft crashes. What now?</summary><p>Open the pack in Packyard. It says what most likely went wrong and offers a fix. If the crash doesn't say, press Find the broken mod there.</p></details>
         <details><summary>Something is wrong in Packyard itself. Where do I tell you?</summary><p><a href="https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose">Open an issue on GitHub</a>. A crash of Minecraft doesn't need one.</p></details>
       </div>
     </section>

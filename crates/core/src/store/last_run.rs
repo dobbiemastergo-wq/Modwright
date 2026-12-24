@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use super::{Change, Snapshot, Store, read_pack, storage::newest_deleted};
 use crate::{
-    Pack, Result,
+    Pack, PackFile, Result,
     crash::{Clue, Ending, classes, clues, core_of, ending, reached_menu, summary},
     game::playing,
     jar,
@@ -20,7 +20,7 @@ use crate::{
 };
 
 const MAX_LOG_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_SUSPECTS: usize = 3;
+pub(super) const MAX_SUSPECTS: usize = 3;
 /// How much of the end of a log to search when there is no crash report.
 const TAIL_LINES: usize = 400;
 
@@ -61,10 +61,7 @@ impl Store {
     /// Returns nothing if the last thing that happened to the pack wasn't an update.
     pub fn last_run(&self, id: &str) -> Result<Option<LastRun>> {
         let folder = self.folder(id)?;
-        let automatic = self.backups(id)?.into_iter().find(|b| !b.by_hand);
-        let Some(backup) =
-            automatic.filter(|b| !b.changes.is_empty() && b.created > newest_deleted(&folder))
-        else {
+        let Some(backup) = self.before_last_update(id, &folder)? else {
             return Ok(None);
         };
         let game = folder.join("files");
@@ -114,6 +111,13 @@ impl Store {
         }
         Ok(Some(run))
     }
+
+    /// The backup that undoes the last update, if that was the last thing that
+    /// happened to the pack.
+    pub(super) fn before_last_update(&self, id: &str, folder: &Path) -> Result<Option<Snapshot>> {
+        let automatic = self.backups(id)?.into_iter().find(|b| !b.by_hand);
+        Ok(automatic.filter(|b| !b.changes.is_empty() && b.created > newest_deleted(folder)))
+    }
 }
 
 pub(super) fn java_crash_details() -> String {
@@ -145,8 +149,10 @@ pub(super) fn read_text(path: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&data).into_owned())
 }
 
+/// The end of a log. Without the warnings, which name mods that work fine.
 pub(super) fn tail(log: &str) -> String {
-    let lines: Vec<&str> = log.lines().collect();
+    let warns = |line: &&str| line.contains("/WARN]");
+    let lines: Vec<&str> = log.lines().filter(|l| !warns(l)).collect();
     lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n")
 }
 
@@ -157,8 +163,26 @@ pub(super) fn suspects(
     clues: &[Clue],
     changes: &[Change],
 ) -> Result<Vec<Suspect>> {
+    let found = blamed(pack, game, clues)?.into_iter().take(MAX_SUSPECTS);
+    let suspect = |(_, file): (usize, &PackFile)| Suspect {
+        title: file.title.clone(),
+        updated: changed_in(changes, file),
+    };
+    Ok(found.map(suspect).collect())
+}
+
+pub(super) fn changed_in(changes: &[Change], file: &PackFile) -> bool {
+    changes.iter().any(|c| c.path.as_ref() == Some(&file.path))
+}
+
+/// The mods that clues point at, each with the place of its strongest clue.
+pub(super) fn blamed<'a>(
+    pack: &'a Pack,
+    game: &Path,
+    clues: &[Clue],
+) -> Result<Vec<(usize, &'a PackFile)>> {
     let wanted = classes(clues);
-    let mut found: Vec<(usize, Suspect)> = Vec::new();
+    let mut found = Vec::new();
     for file in pack.files.iter().filter(|f| f.is_active_mod()) {
         let path = game.join(safe_relative(&file.path)?);
         let mods = jar::read(&path, pack.loader).unwrap_or_default();
@@ -171,19 +195,8 @@ pub(super) fn suspects(
         });
         // Fabric API is part of nearly every crash without being the cause.
         let is_library = mods.iter().any(|m| !m.nested && m.id == "fabric-api");
-        if let Some(at) = at.filter(|_| !is_library) {
-            let changed = |c: &super::Change| c.path.as_ref() == Some(&file.path);
-            let suspect = Suspect {
-                title: file.title.clone(),
-                updated: changes.iter().any(changed),
-            };
-            found.push((at, suspect));
-        }
+        found.extend(at.filter(|_| !is_library).map(|at| (at, file)));
     }
     found.sort_by_key(|(at, _)| *at);
-    Ok(found
-        .into_iter()
-        .map(|(_, suspect)| suspect)
-        .take(MAX_SUSPECTS)
-        .collect())
+    Ok(found)
 }

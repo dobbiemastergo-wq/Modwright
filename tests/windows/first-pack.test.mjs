@@ -848,7 +848,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.getByText("The most likely cause is Mod Menu").waitFor();
     await page.screenshot({ path: join(screenshots, "crash.png") });
-    await button("Undo that update").click();
+    await button("Undo last update").click();
     await page.getByRole("dialog").getByRole("button", { name: "Go back" }).click();
     await page.getByText("Before going back to a backup").waitFor();
     assert.ok(existsSync(join(mods, file.filename)));
@@ -873,6 +873,57 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await row.getByRole("button").click();
     await dialog.getByRole("button", { name: "Go back" }).click();
     await until("the mods to be gone", () => modsIn(id).join() === before.join());
+  });
+
+  await t.test("explain a crash without an update, unless the player doesn't want that", async () => {
+    const log = join(packs, id, "files", "logs", "latest.log");
+    const before = modsIn(id);
+    const menu = before.find((name) => name.startsWith("modmenu"));
+    const blame =
+      "Could not execute entrypoint stage 'client' due to errors, provided by 'modmenu' at 'x'!";
+    const lookAgain = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const crash = page.getByRole("region", { name: "Crash" });
+    const isOff = page.getByText("Mod Menu is off.", { exact: false });
+
+    writeFileSync(log, blame);
+    await lookAgain();
+    await crash.getByText("The most likely cause is Mod Menu.").waitFor();
+    await page.screenshot({ path: join(screenshots, "crash-explained.png") });
+    await crash.getByRole("button", { name: "Switch Mod Menu off" }).click();
+    await isOff.waitFor();
+    await crash.waitFor({ state: "detached" });
+    assert.ok(modsIn(id).includes(`${menu}.disabled`), modsIn(id).join());
+    await page.getByRole("button", { name: /^In this pack/ }).click();
+    await page.getByRole("switch", { name: "Use Mod Menu", exact: true }).click();
+    await until("Mod Menu to be on", () => modsIn(id).join() === before.join());
+
+    // Out of memory, which is solved in the pack's settings.
+    writeFileSync(log, "java.lang.OutOfMemoryError: Java heap space\nCrash report saved to: x");
+    await lookAgain();
+    await crash.getByText("It ran out of memory", { exact: false }).waitFor();
+
+    const explain = async (on) => {
+      await button("Settings").click();
+      const box = page.getByRole("checkbox", { name: "Explain crashes" });
+      await box.setChecked(on);
+      await until("the setting to be saved", () => {
+        const file = join(packs, "..", "crashes.json");
+        return existsSync(file) && JSON.parse(readFileSync(file, "utf8")).explain === on;
+      });
+      if (!on) await page.screenshot({ path: join(screenshots, "crash-setting.png"), fullPage: true });
+      await button("Packs").click();
+      await button("Open pack").click();
+      await page.getByRole("button", { name: /^In this pack/ }).waitFor();
+      await lookAgain();
+    };
+    await explain(false);
+    await button("Find the broken mod").waitFor();
+    assert.equal(await crash.count(), 0);
+    await explain(true);
+    await crash.getByRole("button", { name: "Hide" }).click();
+    await crash.waitFor({ state: "detached" });
+    // Finding the broken mod starts with the one that a crash points at.
+    writeFileSync(log, blame);
   });
 
   await t.test("find the mod that breaks the pack, and get everything back", async () => {

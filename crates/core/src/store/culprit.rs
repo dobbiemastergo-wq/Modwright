@@ -13,6 +13,7 @@ use std::{
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 use serde::{Deserialize, Serialize};
@@ -20,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     Store, TEMP_PREFIX,
     backups::{WORLDS, copy, folders_in},
-    discard, read_pack,
+    crashed, discard, read_pack,
     screenshots::files_in,
     switching::switched,
     worlds::worlds_in,
@@ -42,7 +43,7 @@ const MODS: &str = "mods";
 const KEPT: &str = "kept";
 const CONFIG: &str = "config";
 /// The log ends a little after the crash report is written.
-const SAME_CRASH_SECONDS: u64 = 60;
+pub(super) const SAME_CRASH_SECONDS: u64 = 60;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchedMod {
@@ -532,6 +533,10 @@ fn put_back(folder: &Path, state: &State) -> Result<()> {
         step()?;
         write_pack(folder, &pack)?;
     }
+
+    // The last game had only some of the mods, so its crash says little about the pack.
+    step()?;
+    crashed::dismiss(folder, SystemTime::now())?;
 
     // In one go, so that a search is never half gone.
     let done = folder.join(format!("{TEMP_PREFIX}{SEARCH}"));

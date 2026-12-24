@@ -18,6 +18,7 @@ mod adding;
 mod bring_over;
 mod by_hand;
 mod choosing;
+mod crashed;
 mod culprit;
 mod dependencies;
 mod downloads;

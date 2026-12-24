@@ -145,46 +145,6 @@ export function useUpdates(props: {
   };
 }
 
-/** Shown on top of the pack, whatever tab is open. */
-export function CrashReport({ updates }: { updates: Updating }) {
-  const { run, busy } = updates;
-  if (run?.state !== "crashed") return null;
-  const [first, ...others] = run.suspects;
-  return (
-    <section className="crash" role="alert">
-      <Status kind="bad" text="Crashed" />
-      <h2>
-        {run.reached_menu
-          ? "The game started but crashed later, after your last update"
-          : "The game didn't start after your last update"}
-      </h2>
-      <p>
-        {first
-          ? `The most likely cause is ${first.title}, which ${
-              first.updated ? "was part of the update" : "wasn't part of the update"
-            }.`
-          : "The crash doesn't point at a mod."}
-        {others.length > 0 && ` It could also be ${others.map((s) => s.title).join(" or ")}.`}
-      </p>
-      {run.details && (
-        <details>
-          <summary>Show the error</summary>
-          <pre className="error-text">{run.details}</pre>
-        </details>
-      )}
-      <div className="buttons">
-        <button
-          className="primary"
-          disabled={busy !== undefined}
-          onClick={() => updates.setGoingBack(run.backup)}
-        >
-          Undo that update
-        </button>
-      </div>
-    </section>
-  );
-}
-
 export function GoBack({ pack, updates }: { pack: Pack; updates: Updating }) {
   const backup = updates.goingBack;
   return backup && (

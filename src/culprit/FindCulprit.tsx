@@ -29,22 +29,20 @@ export function useSearch(id: string, onError: (error: unknown) => void) {
 type Searching = ReturnType<typeof useSearch>;
 
 /** Offers to find the mod that causes a problem. */
-export function CulpritOffer({ pack, searching }: { pack: Pack; searching: Searching }) {
-  const [open, setOpen] = useState(false);
+export function CulpritOffer({ pack, onStart }: { pack: Pack; onStart: () => void }) {
   if (!pack.files.some((f) => kindOf(f) === "mod" && isOn(f))) return null;
   return (
     <div className="culprit-offer">
       <span>Does this pack crash or act strange?</span>
-      <button onClick={() => setOpen(true)}>
+      <button onClick={onStart}>
         <Glyph name="search" />
         Find the broken mod
       </button>
-      {open && <Start pack={pack} searching={searching} onClose={() => setOpen(false)} />}
     </div>
   );
 }
 
-function Start(props: { pack: Pack; searching: Searching; onClose: () => void }) {
+export function StartSearch(props: { pack: Pack; searching: Searching; onClose: () => void }) {
   const { pack, searching, onClose } = props;
   const [worlds, setWorlds] = useState<World[]>([]);
   const [world, setWorld] = useState("");

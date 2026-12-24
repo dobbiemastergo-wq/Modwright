@@ -38,11 +38,17 @@ Before a pack changes, Packyard checks what every new version needs and what it 
 
 Every mod has a map of the mods it needs, and of what those need. Packyard adds what is needed, and leaves the optional ones to you.
 
+## When Minecraft crashes
+
+<img src="docs/img/crash.webp" width="720" alt="Minecraft couldn't start. Waystones needs Balm, which isn't in this pack. Below it is a button to add Balm.">
+
+Packyard reads the crash, says in plain words what most likely went wrong, and offers a fix: switch a mod off, add one that is missing, undo the last update, or give the game more memory. If the crash doesn't say which mod did it, Packyard tells you that too. You can turn this off in the settings.
+
 ## Finding the broken mod
 
 <img src="docs/img/culprit.webp" width="720" alt="The third try of a search: 3 of 12 mods are off, with the question whether the problem still happens.">
 
-When a pack crashes or acts strange, Packyard switches part of the mods off. You play and say whether it still happens, until only the cause is left. Your worlds are put away in the meantime, and everything is put back afterwards.
+When it isn't clear what is wrong, Packyard switches part of the mods off. You play and say whether it still happens, until only the cause is left. Your worlds are put away in the meantime, and everything is put back afterwards.
 
 ## Straight back to your server
 

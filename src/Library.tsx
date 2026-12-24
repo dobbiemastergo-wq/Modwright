@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Notice } from "./App";
 import { loaderNames, type Pack } from "./api";
 import { kindOf } from "./contentApi";
+import { CrashNote } from "./crash/Crash";
 import { Cover } from "./Cover";
 import { NewPacks } from "./downloads/DownloadList";
 import { Landscape } from "./covers/Landscape";
@@ -133,6 +134,12 @@ export function Library(props: {
           </div>
         </div>
       </section>
+      <CrashNote
+        key={featured.id}
+        pack={featured}
+        onOpen={() => props.onOpen(featured.id)}
+        onError={onError}
+      />
       <JumpBackIn packs={packs} onNotice={props.onNotice} onError={props.onError} />
       <div className="heading">
         <h2>{packs.length > 1 ? "Your packs" : "Add another pack"}</h2>

@@ -1,6 +1,6 @@
 # Helping with Packyard
 
-**Did Minecraft crash?** Packyard helps you with that itself, so it doesn't need an issue. After an update, it names the most likely mod and can undo the update. For any other crash, open the pack and press **Find the broken mod** under **Mods**.
+**Did Minecraft crash?** Packyard helps you with that itself, so it doesn't need an issue. Open the pack to see what most likely went wrong and how to fix it. If the crash doesn't say, press **Find the broken mod** there.
 
 **Is something wrong in Packyard itself?** [Open an issue](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose). For example, a button does nothing, or Packyard names the wrong mod.
 

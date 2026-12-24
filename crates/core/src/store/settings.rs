@@ -53,7 +53,7 @@ pub struct PackSettingsPage {
 
 impl Store {
     /// Not in the folder of all packs, because everything in there is a pack.
-    fn defaults_file(&self) -> PathBuf {
+    pub(super) fn defaults_file(&self) -> PathBuf {
         self.root.with_file_name(SETTINGS)
     }
 
@@ -84,6 +84,20 @@ impl Store {
     pub fn save_settings(&self, id: &str, own: &PackSettings) -> Result<()> {
         own.check()?;
         write(&self.folder(id)?.join(SETTINGS), &serde_json::to_vec(own)?)
+    }
+
+    /// How much memory this pack may use, in GB.
+    pub(super) fn memory(&self, id: &str) -> Result<u32> {
+        let page = self.settings(id)?;
+        let memory = page.defaults.with(&page.own).memory;
+        Ok(memory.unwrap_or(page.suggested))
+    }
+
+    /// Changes only how much memory a pack may use, in GB.
+    pub fn give_memory(&self, id: &str, memory: u32) -> Result<()> {
+        let mut own = self.settings(id)?.own;
+        own.memory = Some(Some(memory));
+        self.save_settings(id, &own)
     }
 
     /// How to start this pack, from its own settings and those for every pack.

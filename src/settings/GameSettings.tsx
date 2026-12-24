@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { listPacks, type Pack } from "../api";
 import { Dialog, Status } from "../ui";
-import { Setting } from "./controls";
+import { Check, Setting } from "./controls";
 import * as api from "./gameSettingsApi";
 import { useSaved } from "./useSaved";
 
@@ -11,19 +11,6 @@ function usePacks(onError: (error: unknown) => void) {
     listPacks().then((list) => setPacks(list.packs), onError);
   }, [onError]);
   return packs;
-}
-
-function Check(props: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <label className="check">
-      <input
-        type="checkbox"
-        checked={props.checked}
-        onChange={(e) => props.onChange(e.target.checked)}
-      />
-      {props.label}
-    </label>
-  );
 }
 
 /** Whose options and keybinds new packs start with. */
