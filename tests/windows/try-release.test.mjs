@@ -88,7 +88,7 @@ test(`${OLD} becomes ${NEW}${LIVE ? " with its own button" : ""}`, async () => {
   await button("New pack").waitFor();
   const seen = () => page.locator("body").innerText();
   console.log("PACKS PAGE:\n" + (await seen()));
-  await page.getByRole("button", { name: /^Old pack/ }).first().click();
+  await page.getByText("Open pack").first().click();
   await sleep(3000);
   console.log("PACK PAGE:\n" + (await seen()));
   await page.getByText("Mod Menu").first().waitFor();
