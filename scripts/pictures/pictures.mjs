@@ -97,6 +97,7 @@ const update = (slug, to, risk, ...reasons) => ({
   risk,
   reasons,
   also_adds: [],
+  newer: null,
 });
 const related = (slug) => ({ ...named(slug), id: projects.get(slug).id, kind: "mod", available: true });
 const link = (from, to, kind) => ({ from: projects.get(from).id, to: projects.get(to).id, kind });
@@ -162,7 +163,10 @@ const answers = {
   },
   check_updates: {
     updates: [
-      update("sodium", "0.8.15", "would_break", "Iris Shaders needs Sodium 0.6.x. This pack would have 0.8.15."),
+      {
+        ...update("sodium", "0.6.13", "safe"),
+        newer: { version: "0.8.15", reason: "Iris Shaders needs Sodium 0.6.x. This pack would have 0.8.15." },
+      },
       update("iris", "1.8.14-beta.1", "needs_a_look", "It is a test version, not a full release."),
       update("lithium", "0.15.4", "safe"),
       update("simple-voice-chat", "2.6.28", "safe"),
