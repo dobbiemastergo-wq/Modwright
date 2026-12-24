@@ -148,6 +148,7 @@ Packyard is dark unless you choose the light theme, or let it follow Windows. Pi
 - Play any pack straight from the library, and see how long you have played them all.
 - On a PC with two graphics cards, such as many laptops, Minecraft gets the fast one.
 - A warning when your PC has too little free memory for a pack.
+- Packyard's own window needs very little memory while you play.
 - See each pack's screenshots and logs.
 - RAM, window size and Java, for all packs or for one. Copy your Minecraft options and keybinds between packs.
 - Desktop shortcuts that play a pack or go straight to a world.

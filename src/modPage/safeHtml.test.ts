@@ -41,7 +41,7 @@ describe("a description", () => {
     const box = show(text);
     document.body.replaceChildren(box);
     expect("hacked" in window).toBe(false);
-    const allowed = "alt title width height src data-source role tabindex data-link data-anchor".split(" ");
+    const allowed = "alt title width height src loading data-source role tabindex data-link data-anchor".split(" ");
     for (const element of box.querySelectorAll("*")) {
       expect(
         "script style svg math iframe object embed form input button link meta base".split(" "),
@@ -76,6 +76,7 @@ describe("a description", () => {
     );
     const images = [...box.querySelectorAll("img")];
     expect(images.map((i) => i.src)).toEqual([ours, throughService(theirs)]);
+    expect(images.every((i) => i.getAttribute("loading") === "lazy")).toBe(true);
     expect(images[1].dataset.source).toBe(theirs);
     expect(images[1].closest("a")?.dataset.link).toBe("https://example.com/");
     expect(box.textContent).toContain("C");

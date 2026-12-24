@@ -11,7 +11,7 @@ import { NewSkin } from "./NewSkin";
 import { withArms } from "./pixels";
 import { PlayerSkin } from "./PlayerSkin";
 import { decode, encode, importImage } from "./png";
-import { SkinPicture, SkinView, usePixels } from "./SkinView";
+import { forgetStills, SkinPicture, SkinView, usePixels } from "./SkinView";
 import { UseSkin } from "./UseSkin";
 import "./skins.css";
 
@@ -46,6 +46,7 @@ export default function SkinsPage(props: {
       },
     );
   }, [onError]);
+  useEffect(() => forgetStills, []);
 
   const put = useCallback((skin: api.Skin) => {
     setSkins((all) => [...(all ?? []).filter((s) => s.id !== skin.id), skin].sort(byName));

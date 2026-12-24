@@ -53,6 +53,8 @@ function placePicture(img: Element) {
     img.replaceWith(img.getAttribute("alt") ?? "");
     return;
   }
+  // Some pages have dozens of large ones, and most are never scrolled to.
+  img.setAttribute("loading", "lazy");
   img.setAttribute("src", address);
   img.setAttribute("data-source", source);
 }

@@ -18,5 +18,10 @@ tauri-plugin-updater = { version = "2.14.1", default-features = false, features 
 tokio = { version = "1.55.0", features = ["macros", "sync", "time"] }
 uuid = { version = "1.30.0", features = ["serde"] }
 
+# The same versions as in Tauri, because they share the window.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+
 [build-dependencies]
 tauri-build = "2.8.1"

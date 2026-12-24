@@ -15,6 +15,7 @@ mod friends;
 mod game_settings;
 mod history;
 mod library;
+mod memory;
 mod mod_settings;
 mod modpacks;
 mod moving;
@@ -148,8 +149,10 @@ async fn close_launcher() -> Result<()> {
 
 /// Ids of the packs whose game is running.
 #[tauri::command(async)]
-fn playing() -> Vec<String> {
-    modwright_core::playing()
+fn playing(window: tauri::WebviewWindow) -> Vec<String> {
+    let games = modwright_core::playing();
+    memory::games(&window, !games.is_empty());
+    games
 }
 
 #[tauri::command]
@@ -188,6 +191,8 @@ fn main() {
         .manage(app_update::AppUpdate::default())
         .manage(server_pack::LastServer::default())
         .manage(opened::Opened::at_start())
+        .manage(memory::Memory::default())
+        .on_window_event(memory::follow)
         .setup(|app| {
             // Not in AppData: Windows can redirect what Microsoft Store apps, such
             // as the official launcher, write there. This can move the folder, so it
