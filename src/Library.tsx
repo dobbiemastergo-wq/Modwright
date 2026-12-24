@@ -5,6 +5,7 @@ import { kindOf } from "./contentApi";
 import { CrashNote } from "./crash/Crash";
 import { Cover } from "./Cover";
 import { NewPacks } from "./downloads/DownloadList";
+import { DropOnPacks } from "./files/DropOnPacks";
 import { Landscape } from "./covers/Landscape";
 import { looks } from "./covers/looks";
 import { Glyph } from "./icons";
@@ -51,6 +52,7 @@ export function Library(props: {
   onUseCode: () => void;
   onCopied: (pack: Pack) => void;
   onDeleted: (pack: Pack) => void;
+  onChange: (pack: Pack) => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -121,7 +123,7 @@ export function Library(props: {
 
   return (
     <>
-      <section className="feature">
+      <section className="feature" data-pack={featured.id}>
         <Cover id={featured.id} />
         <div className="feature-body">
           <div>
@@ -190,7 +192,7 @@ export function Library(props: {
             )}
             <div className="grid">
               {group.packs.map((pack) => (
-                <div className="pack-card" key={pack.id}>
+                <div className="pack-card" key={pack.id} data-pack={pack.id}>
                   <button className="card" onClick={() => props.onOpen(pack.id)}>
                     <Cover id={pack.id} />
                     <strong>{pack.name}</strong>
@@ -203,6 +205,13 @@ export function Library(props: {
             </div>
           </section>
         ))}
+      <DropOnPacks
+        packs={packs}
+        onChange={props.onChange}
+        onOpen={props.onOpen}
+        onNotice={props.onNotice}
+        onError={onError}
+      />
     </>
   );
 }

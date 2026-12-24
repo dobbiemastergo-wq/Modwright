@@ -352,7 +352,12 @@ pub(super) fn link(from: &Path, to: &Path) -> Result<()> {
     })
 }
 
-fn each_file(from: &Path, to: &Path, each: impl Fn(&Path, &Path) -> io::Result<()>) -> Result<()> {
+/// Copies a folder, with `each` for every file in it.
+pub(super) fn each_file(
+    from: &Path,
+    to: &Path,
+    each: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> Result<()> {
     fs::create_dir_all(to)?;
     if !from.is_dir() {
         return Ok(());
