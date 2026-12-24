@@ -17,6 +17,7 @@ import { OpenedFile } from "./OpenedFile";
 import { importedNotice, importPack } from "./packFilesApi";
 import { PacksAway } from "./PacksAway";
 import { type Place, QuickSearch } from "./quick/QuickSearch";
+import { ToSetting } from "./settings/controls";
 import { packsFolder } from "./settings/packsFolderApi";
 import { SettingsPage, type SettingsTab } from "./settings/SettingsPage";
 import { ScreenshotsPage } from "./storage/ScreenshotsPage";
@@ -63,6 +64,8 @@ export function App() {
 
   /** A mod that the quick search found, until the page of its pack shows it. */
   const [toVisit, setToVisit] = useState<Viewing | null>(null);
+  /** The title of a setting that the quick search found, until a page shows it. */
+  const [toSetting, setToSetting] = useState<string | null>(null);
   /** What a shortcut wants to play, until its page starts it. */
   const [toPlay, setToPlay] = useState<ToPlay | null>(null);
   const [shortcuts, setShortcuts] = useState(0);
@@ -169,6 +172,7 @@ export function App() {
     setPage(to);
     setOpenId(null);
     setFinding(null);
+    setToSetting(null);
   }
 
   function openPack(id: string) {
@@ -193,6 +197,17 @@ export function App() {
     setToVisit(page);
   }
 
+  function showPackSetting(pack: string, title: string) {
+    openPack(pack);
+    setToSetting(title);
+  }
+
+  function showAppSetting(tab: SettingsTab, title: string) {
+    go("settings");
+    setSettingsTab(tab);
+    setToSetting(title);
+  }
+
   async function followLink(link: InstallLink) {
     try {
       const page = await followInstallLink(link);
@@ -211,25 +226,7 @@ export function App() {
     { title: "Use a code", also: "share friend", icon: "share", go: () => setUsingCode(true) },
     { title: "Skins", icon: "player", go: () => go("skins") },
     { title: "Screenshots", also: "pictures", icon: "copy", go: () => go("screenshots") },
-    { title: "Settings", also: "options ram memory java", icon: "filter", go: () => go("settings") },
-    {
-      title: "Look",
-      also: "theme light dark colour",
-      icon: "fill",
-      go: () => {
-        setSettingsTab("look");
-        go("settings");
-      },
-    },
-    {
-      title: "Where your packs are",
-      also: "folder drive disk move location",
-      icon: "folder",
-      go: () => {
-        setSettingsTab("general");
-        go("settings");
-      },
-    },
+    { title: "Settings", also: "options", icon: "filter", go: () => go("settings") },
     { title: "Storage", also: "space backups clean", icon: "folder", go: () => go("storage") },
   ];
 
@@ -288,6 +285,8 @@ export function App() {
           onOpen={openPack}
           onPlay={(id) => playPack({ id, world: null })}
           onVisit={visit}
+          onPackSetting={showPackSetting}
+          onAppSetting={showAppSetting}
           onFindPacks={findPacks}
         />
         <AppUpdate onError={fail} />
@@ -306,16 +305,18 @@ export function App() {
         ) : page === "storage" ? (
           <StoragePage onBack={() => go("settings")} onNotice={setNotice} onError={fail} />
         ) : page === "settings" ? (
-          <SettingsPage
-            tab={settingsTab}
-            onTab={setSettingsTab}
-            onStorage={() => go("storage")}
-            onMoved={async (text) => {
-              await reload();
-              setNotice({ text });
-            }}
-            onError={fail}
-          />
+          <ToSetting value={toSetting ? { title: toSetting, onShown: () => setToSetting(null) } : null}>
+            <SettingsPage
+              tab={settingsTab}
+              onTab={setSettingsTab}
+              onStorage={() => go("storage")}
+              onMoved={async (text) => {
+                await reload();
+                setNotice({ text });
+              }}
+              onError={fail}
+            />
+          </ToSetting>
         ) : open ? (
           <PackPage
             key={`${open.id} ${shortcuts}`}
@@ -325,6 +326,8 @@ export function App() {
             onPlay={() => setToPlay(null)}
             visit={toVisit}
             onVisited={() => setToVisit(null)}
+            toSetting={toSetting}
+            onToSetting={() => setToSetting(null)}
             onChange={update}
             onBack={() => setOpenId(null)}
             onDeleted={() => void deleted(open)}

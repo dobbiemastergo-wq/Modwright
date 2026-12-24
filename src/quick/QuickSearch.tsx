@@ -6,8 +6,10 @@ import { Glyph } from "../icons";
 import { lastPack } from "../lastPack";
 import type { Viewing } from "../modPage/ModPage";
 import { searchModpacks } from "../packsApi";
+import { appSettings, packSettings } from "../settings/settingsList";
+import type { SettingsTab } from "../settings/SettingsPage";
 import { Icon } from "../ui";
-import { find, isCollection } from "./find";
+import { find, isCollection, startsWords } from "./find";
 import "./quick.css";
 
 /** Somewhere the player can go, or something they can start. */
@@ -45,6 +47,7 @@ const noFilter = { categories: [], sort: null };
 const SHOWN: Record<content.Kind, number> = { mod: 5, resourcepack: 2, shader: 2 };
 const MODPACKS = 3;
 const PACKS = 5;
+const SETTINGS = 5;
 
 interface Props {
   packs: Pack[];
@@ -54,6 +57,9 @@ interface Props {
   onOpen: (pack: string) => void;
   onPlay: (pack: string) => void;
   onVisit: (pack: string, page: Viewing) => void;
+  /** Both by the title of the setting. */
+  onPackSetting: (pack: string, title: string) => void;
+  onAppSetting: (tab: SettingsTab, title: string) => void;
   onFindPacks: (start: FindStart) => void;
 }
 
@@ -222,7 +228,12 @@ function onThisPc(text: string, target: Pack | undefined, props: Props): Section
   const plays = find(ordered, search, (p) => `Play ${p.name}`);
   const playable = plays.slice(0, /^play/i.test(search) ? PACKS : 1);
   const files = target?.files.filter((f) => f.project_id && content.kindOf(f)) ?? [];
+  const settings = { title: "Settings", entries: findSettings(search, target, props) };
+  // With "ram" the player means the setting, also when a pack is called Framed.
+  const names = [...packs.map((p) => p.name), ...files.map((f) => f.title), ...places.map((p) => p.title)];
+  const last = names.some((name) => startsWords(name, search));
   return [
+    ...(last ? [] : [settings]),
     {
       title: "Your packs",
       entries: [
@@ -272,7 +283,34 @@ function onThisPc(text: string, target: Pack | undefined, props: Props): Section
         go: place.go,
       })),
     },
+    ...(last ? [settings] : []),
   ];
+}
+
+/** Settings of the pack come before the ones for all packs. */
+function findSettings(search: string, target: Pack | undefined, props: Props): Entry[] {
+  if (!search) return [];
+  const all = [
+    ...(target ? packSettings : []).map(({ title, also }) => ({
+      key: `pack-setting-${title.replaceAll(" ", "-")}`,
+      title,
+      also,
+      detail: target!.name,
+      go: () => props.onPackSetting(target!.id, title),
+    })),
+    ...appSettings.map(({ title, also, tab }) => ({
+      key: `app-setting-${title.replaceAll(" ", "-")}`,
+      title,
+      also,
+      detail: tab === "minecraft" ? "For all packs" : "Packyard",
+      go: () => props.onAppSetting(tab, title),
+    })),
+  ];
+  const textOf = (setting: (typeof all)[number]) => `${setting.title} ${setting.also}`;
+  return find(all, search, textOf)
+    .filter((setting) => startsWords(textOf(setting), search))
+    .slice(0, SETTINGS)
+    .map(({ also: _, ...setting }) => ({ ...setting, picture: glyph("filter") }));
 }
 
 function onModrinth(online: Online | null, target: Pack | undefined, props: Props): Section[] {

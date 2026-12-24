@@ -750,9 +750,15 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Packs").click();
     await button("Open pack").click();
     await button("Pack settings").click();
+    // The quick search goes to the setting itself, whatever group is open.
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Quick search" }).fill("ram");
+    await page.getByRole("option", { name: /^RAM/ }).first().waitFor();
+    await page.keyboard.press("Enter");
     await choose("RAM");
     await page.getByLabel("RAM in GB").fill("3");
     await page.getByText("3 GB", { exact: true }).waitFor();
+    await button("General").click();
     await page.getByLabel("Pack name").fill("Renamed pack");
     await page.getByLabel("Pack name").press("Enter");
     await page.getByRole("heading", { name: "Renamed pack" }).waitFor();
@@ -766,6 +772,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByLabel("Picture file").setInputFiles("src-tauri/icons/128x128.png");
     await button("Remove picture").waitFor();
     const java = page.getByRole("combobox", { name: "Java", exact: true });
+    await button("Minecraft").click();
     await until("the list of Java", async () => (await java.locator("option").count()) > 1);
     await java.selectOption({ index: 1 });
     await page.screenshot({ path: join(screenshots, "pack-settings.png"), fullPage: true });
@@ -780,7 +787,9 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
     // Back to how it was, which the rest of this test counts on.
     await java.selectOption({ index: 0 });
+    await button("Minecraft").click();
     await setting("RAM").getByRole("button", { name: "Use the setting for all packs" }).click();
+    await button("General").click();
     await button("Remove picture").click();
     await button("Choose a picture").waitFor();
     await page.getByLabel("Pack name").fill("First pack");
@@ -837,6 +846,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Open pack").click();
     await button("Remove own.jar").waitFor();
     await button("Pack settings").click();
+    await button("Files").click();
     await button("Check this pack").click();
     await page.getByText(/^Repaired .*Mod Menu/).waitFor();
     assert.ok(readFileSync(menu).equals(good));
@@ -1160,6 +1170,13 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
     await button("Packs").click();
     await button("Open pack").click();
+    // The pack says it too. Its own backups are still there.
+    const taken = page.locator(".pack-size");
+    await taken.getByText(/^Mods \d/).waitFor();
+    await taken.getByText("Worlds less than 1 MB").waitFor();
+    assert.ok(readdirSync(join(packs, id, "backups")).length > 0);
+    await taken.getByText(/^Backups /).waitFor();
+    await page.screenshot({ path: join(screenshots, "pack-size.png") });
   });
 
   await t.test("update an old mod, see a crash, and undo it", async () => {
@@ -1782,6 +1799,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     });
     writeFileSync(options(mine), `version:3955\nfov:0.25\n${jump}\n`);
     await button("Pack settings").click();
+    await button("Files").click();
     await button("Copy to other packs").click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("All packs").check();

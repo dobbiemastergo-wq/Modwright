@@ -38,6 +38,7 @@ export interface PackScreenshot extends Screenshot {
 }
 
 export const storage = () => invoke<StoredPack[]>("storage");
+export const packStorage = (id: string) => invoke<StoredPack>("pack_storage", { id });
 export const deleteBackups = (id: string, backups: string[]) =>
   invoke<void>("delete_backups", { id, backups });
 export const unusedVersions = () => invoke<UnusedVersion[]>("unused_versions");

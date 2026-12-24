@@ -6,7 +6,7 @@ use serde::Serialize;
 use walkdir::WalkDir;
 
 use super::{
-    Snapshot, Store,
+    Pack, Snapshot, Store,
     backups::{BACKUPS, WORLDS, folders_in, list},
     culprit::worlds_aside,
     discard,
@@ -53,30 +53,37 @@ pub struct StoredPack {
 impl Store {
     /// The size of every pack, the largest first.
     pub fn storage(&self) -> Result<Vec<StoredPack>> {
-        let mut all = Vec::new();
         let mut sizes = Sizes::default();
-        for pack in self.list()?.packs {
-            let folder = self.folder(&pack.id)?;
-            let game = folder.join("files");
-            let content = ["mods", "resourcepacks", "shaderpacks"];
-            let backups = [BACKUPS, WORLD_BACKUPS];
-            let backups_size = backups.iter().map(|f| sizes.add(&folder.join(f))).sum();
-            let rest = WalkDir::new(&folder).max_depth(1).into_iter().flatten();
-            let rest =
-                rest.filter(|e| e.depth() == 1 && !backups.iter().any(|b| e.file_name() == *b));
-            let rest: u64 = rest.map(|e| folder_size(e.path())).sum();
-            all.push(StoredPack {
-                size: rest + backups_size,
-                mods: content.iter().map(|f| folder_size(&game.join(f))).sum(),
-                worlds: folder_size(&game.join(WORLDS)) + folder_size(&worlds_aside(&folder)),
-                backups_size,
-                backups: stored_backups(&folder)?,
-                id: pack.id,
-                name: pack.name,
-            });
-        }
+        let packs = self.list()?.packs.into_iter();
+        let all: Result<Vec<_>> = packs.map(|pack| self.measure(pack, &mut sizes)).collect();
+        let mut all = all?;
         all.sort_by_key(|p| std::cmp::Reverse(p.size));
         Ok(all)
+    }
+
+    /// The size of one pack.
+    pub fn pack_storage(&self, id: &str) -> Result<StoredPack> {
+        self.measure(self.get(id)?, &mut Sizes::default())
+    }
+
+    fn measure(&self, pack: Pack, sizes: &mut Sizes) -> Result<StoredPack> {
+        let folder = self.folder(&pack.id)?;
+        let game = folder.join("files");
+        let content = ["mods", "resourcepacks", "shaderpacks"];
+        let backups = [BACKUPS, WORLD_BACKUPS];
+        let backups_size = backups.iter().map(|f| sizes.add(&folder.join(f))).sum();
+        let rest = WalkDir::new(&folder).max_depth(1).into_iter().flatten();
+        let rest = rest.filter(|e| e.depth() == 1 && !backups.iter().any(|b| e.file_name() == *b));
+        let rest: u64 = rest.map(|e| folder_size(e.path())).sum();
+        Ok(StoredPack {
+            size: rest + backups_size,
+            mods: content.iter().map(|f| folder_size(&game.join(f))).sum(),
+            worlds: folder_size(&game.join(WORLDS)) + folder_size(&worlds_aside(&folder)),
+            backups_size,
+            backups: stored_backups(&folder)?,
+            id: pack.id,
+            name: pack.name,
+        })
     }
 
     /// Moves backups of a pack or of its worlds to the Recycle Bin.

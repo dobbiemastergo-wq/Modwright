@@ -66,7 +66,7 @@ Switch resource packs on and put them in order without starting the game. If a p
 
 <img src="docs/img/quick.webp" width="680" alt="Quick search for far: the pack Far horizons, a way to play it, and two mods on Modrinth.">
 
-Quick search opens and plays your packs, goes to any page, and looks up mods on Modrinth for the pack you're in.
+Quick search opens and plays your packs, goes to any page or setting, and looks up mods on Modrinth for the pack you're in. Type `ram`, press Enter, and you can change it.
 
 ## When Minecraft crashes
 
@@ -151,7 +151,7 @@ Packyard is dark unless you choose the light theme, or let it follow Windows. Pi
 - See each pack's screenshots and logs.
 - RAM, window size and Java, for all packs or for one. Copy your Minecraft options and keybinds between packs.
 - Desktop shortcuts that play a pack or go straight to a world.
-- See how much space packs and backups take, and clear out what you don't use. A mod that is in more than one backup is stored once.
+- See how much space packs and backups take, also on the pack's own page, and clear out what you don't use. A mod that is in more than one backup is stored once.
 - Keep your packs on another drive.
 
 **Looks**

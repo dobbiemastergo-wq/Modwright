@@ -347,6 +347,7 @@ fn main() {
             share::read_code,
             share::install_shared,
             storage::storage,
+            storage::pack_storage,
             storage::delete_backups,
             storage::unused_versions,
             storage::delete_versions,

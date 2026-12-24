@@ -17,6 +17,12 @@ pub async fn storage(app: App<'_>) -> Result<Vec<StoredPack>> {
 }
 
 #[tauri::command]
+pub async fn pack_storage(app: App<'_>, id: String) -> Result<StoredPack> {
+    let store = app.store.lock().await.clone();
+    store.pack_storage(&id)
+}
+
+#[tauri::command]
 pub async fn delete_backups(app: App<'_>, id: String, backups: Vec<String>) -> Result<()> {
     let store = app.store.lock().await.claim(&id)?;
     store.delete_backups(&id, &backups)
