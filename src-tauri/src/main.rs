@@ -286,7 +286,7 @@ fn main() {
             mod_settings::undo_mod_settings,
             modpacks::search_modpacks,
             modpacks::install_modpack,
-            modpacks::modrinth_app_packs,
+            modpacks::other_packs,
             modpacks::bring_over,
             servers::list_servers,
             servers::recent_servers,

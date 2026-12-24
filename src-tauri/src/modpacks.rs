@@ -1,4 +1,6 @@
-use modwright_core::{AppPack, Filter, ModrinthApp, Pack, Result, SearchPage};
+use modwright_core::{
+    App as OtherApp, AppPack, Error, Filter, OtherApps, Pack, Result, SearchPage,
+};
 use tauri::{AppHandle, Manager, ipc::Channel};
 
 use crate::{App, Step, game_settings, reporter};
@@ -31,28 +33,33 @@ pub async fn install_modpack(
     Ok(pack)
 }
 
-/// The packs in the Modrinth App, if it is on this PC.
+/// The packs that other launchers have on this PC.
 #[tauri::command(async)]
-pub fn modrinth_app_packs(handle: AppHandle) -> Result<Vec<AppPack>> {
-    modrinth_app(&handle).map_or(Ok(Vec::new()), |app| app.packs())
+pub fn other_packs(handle: AppHandle) -> Result<Vec<AppPack>> {
+    other_apps(&handle)?.packs()
 }
 
 #[tauri::command]
 pub async fn bring_over(
     handle: AppHandle,
     app: App<'_>,
+    from: OtherApp,
     folder: String,
     progress: Channel<Step>,
 ) -> Result<Pack> {
-    let source = modrinth_app(&handle)
-        .ok_or_else(|| modwright_core::Error::msg("Couldn't find the Modrinth App on this PC"))?;
+    let found = other_apps(&handle)?.pack(from, &folder)?;
     let store = app.store.lock().await.clone();
     let report = reporter(progress.clone());
-    let work = store.bring_over(&app.api, &source, &folder, &report);
+    let work = store.bring_over(&app.api, found, &report);
     app.downloads.run(&progress, work).await
 }
 
-fn modrinth_app(handle: &AppHandle) -> Option<ModrinthApp> {
-    let data = handle.path().data_dir().ok()?;
-    Some(ModrinthApp::at(data.join("ModrinthApp")))
+fn other_apps(handle: &AppHandle) -> Result<OtherApps> {
+    let find = |e| Error::msg(format!("Couldn't find your user folder: {e}"));
+    let paths = handle.path();
+    Ok(OtherApps {
+        home: paths.home_dir().map_err(find)?,
+        documents: paths.document_dir().ok(),
+        data: paths.data_dir().map_err(find)?,
+    })
 }
