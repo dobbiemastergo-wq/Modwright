@@ -24,6 +24,11 @@ async fn measures_packs_and_their_backups() {
     let all = w.store.storage().unwrap();
     let ids: Vec<_> = all.iter().map(|p| &p.id).collect();
     assert_eq!(ids, [&large.id, &small.id]);
+    for pack in &all {
+        let alone = w.store.pack_storage(&pack.id).unwrap();
+        assert_eq!((alone.size, alone.mods), (pack.size, pack.mods));
+        assert_eq!(alone.backups, pack.backups);
+    }
     assert_eq!((all[1].mods, all[1].backups_size), (5, 0));
     assert_eq!((all[0].mods, all[0].worlds), (7, 0));
     assert!(all[0].backups_size > 10_000 && all[0].size > all[0].backups_size);

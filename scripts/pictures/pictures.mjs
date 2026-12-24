@@ -272,6 +272,7 @@ const answers = {
   pack_picture: null,
   own_picture: null,
   list_backups: [],
+  pack_storage: { size: 771 * 1024 ** 2, mods: 412 * 1024 ** 2, worlds: 275 * 1024 ** 2, backups_size: 61 * 1024 ** 2, backups: [] },
   search_content: { hits: [{ ...projects.get("betterend"), project_id: projects.get("betterend").id, author: "" }], offset: 0, total_hits: 1 },
   project_page: page(projects.get("betterend")),
   version_choices: [

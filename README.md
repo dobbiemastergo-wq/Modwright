@@ -151,7 +151,7 @@ Packyard is dark unless you choose the light theme, or let it follow Windows. Pi
 - See each pack's screenshots and logs.
 - RAM, window size and Java, for all packs or for one. Copy your Minecraft options and keybinds between packs.
 - Desktop shortcuts that play a pack or go straight to a world.
-- See how much space packs and backups take, and clear out what you don't use. A mod that is in more than one backup is stored once.
+- See how much space packs and backups take, also on the pack's own page, and clear out what you don't use. A mod that is in more than one backup is stored once.
 - Keep your packs on another drive.
 
 **Looks**
