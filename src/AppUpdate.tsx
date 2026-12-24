@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as api from "./api";
-import { askToUpdate, findUpdate, useAppUpdate } from "./appUpdate";
+import { askToUpdate, findUpdate, useAppUpdate } from "./updateCheck";
 import { useJobs } from "./downloads/downloads";
 import { isActive } from "./downloads/queue";
 import { Glyph } from "./icons";

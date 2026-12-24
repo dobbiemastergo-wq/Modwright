@@ -1,6 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { useEffect, useState } from "react";
-import { askToUpdate, findUpdate, useAppUpdate } from "../appUpdate";
+import { askToUpdate, findUpdate, useAppUpdate } from "../updateCheck";
 import { Dialog } from "../ui";
 import { Setting } from "./controls";
 import { newestFirst } from "./releases";
