@@ -105,7 +105,7 @@ const item = (slug) => ({ ...named(slug), project_id: projects.get(slug).id, kin
 const link = (from, to, kind) => ({ from: projects.get(from).id, to: projects.get(to).id, kind });
 
 function page(p) {
-  return { ...p, members: [], gallery: [], donations: [], body: "", source_url: null, issues_url: null, wiki_url: null, discord_url: null };
+  return { ...p, members: [], organization: null, gallery: [], donations: [], body: "", source_url: null, issues_url: null, wiki_url: null, discord_url: null };
 }
 
 /** A modpack as it is on Modrinth, with what is in its newest full release. */
