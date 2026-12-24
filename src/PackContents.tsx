@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState, useEffect } from "react";
+import { memo, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Notice } from "./App";
 import type { Pack, PackFile } from "./api";
 import "./content.css";
@@ -16,9 +16,13 @@ import type { Viewing } from "./modPage/ModPage";
 import { OpenPage } from "./modPage/OpenPage";
 import { ago } from "./servers/ago";
 import { Dialog, Icon } from "./ui";
+import { useQueue } from "./useQueue";
+import { useStable } from "./useStable";
 
 const SORT = "contents-sort";
 const FOLDED = "folded-groups";
+/** The new order of the resource packs, between the names of files that were switched. */
+const ORDER = "order";
 
 function savedSort(): arranging.Sort {
   const saved = localStorage.getItem(SORT);
@@ -50,9 +54,10 @@ interface Props {
 /** Everything in a pack, with a switch for each file. */
 export function PackContents(props: Props) {
   const { pack, onError, onNotice } = props;
-  const { contents, refresh } = useContents(pack, onError);
+  const { contents: saved, ready, refresh } = useContents(pack, onError);
   const menu = useId();
-  const [busy, setBusy] = useState(false);
+  /** Switches by the key of their file, and maybe the resource packs in a new order. */
+  const [chosen, choose] = useQueue<boolean | string[]>(refresh, onError);
   const [text, setText] = useState("");
   const [filter, setFilter] = useState<arranging.Filter>("all");
   const [sort, setSort] = useState(savedSort);
@@ -64,52 +69,58 @@ export function PackContents(props: Props) {
     files: PackFile[];
     others: PackFile[];
   } | null>(null);
-  const isUsed = (file: PackFile) => arranging.isUsed(file, contents);
+  const order = chosen.get(ORDER) as string[] | undefined;
+  const contents = saved && order ? { ...saved, in_use: order } : saved;
+  const isUsed = (file: PackFile) =>
+    (chosen.get(content.keyOf(file.path)) as boolean | undefined) ??
+    arranging.isUsed(file, contents);
 
-  async function work(job: () => Promise<void>) {
+  // The next change can start before the page shows what the last one did.
+  const newest = useRef(pack);
+  useLayoutEffect(() => {
+    newest.current = pack;
+  }, [pack]);
+
+  function change(files: PackFile[], on: boolean) {
     setAsking(null);
-    setBusy(true);
-    try {
-      await job();
-    } catch (error) {
-      onError(error);
-    } finally {
-      setBusy(false);
-    }
+    const keys = files.map((f) => content.keyOf(f.path));
+    choose(
+      keys.map((key) => [key, on]),
+      async () => {
+        const now = newest.current.files.filter((f) => keys.includes(content.keyOf(f.path)));
+        const result = await content.switchFiles(pack.id, now.map((f) => f.path), on);
+        newest.current = result.pack;
+        props.onChange(result.pack);
+        if (result.also.length) {
+          const were = result.also.length > 1 ? "were" : "was";
+          const are = result.also.length > 1 ? "they are" : "it is";
+          onNotice({
+            text: `${result.also.join(" and ")} ${were} switched on too, because ${are} needed.`,
+          });
+        }
+      },
+    );
   }
-
-  const change = (files: PackFile[], on: boolean) =>
-    work(async () => {
-      const paths = files.map((f) => f.path);
-      const result = await content.switchFiles(pack.id, paths, on);
-      props.onChange(result.pack);
-      await refresh();
-      if (result.also.length) {
-        const were = result.also.length > 1 ? "were" : "was";
-        const are = result.also.length > 1 ? "they are" : "it is";
-        onNotice({
-          text: `${result.also.join(" and ")} ${were} switched on too, because ${are} needed.`,
-        });
-      }
-    });
 
   /** Switches files off if any of them is on. `title` is what they are together. */
   function flip(files: PackFile[], title: string) {
     const on = files.filter(isUsed);
     const others = content.neededBy(pack, on, isUsed);
     if (others.length) setAsking({ title, files: on, others });
-    else void change(on.length ? on : files, on.length === 0);
+    else change(on.length ? on : files, on.length === 0);
   }
 
-  const move = (file: PackFile, by: -1 | 1) =>
-    work(async () => {
-      if (!contents) return;
-      try {
-        await api.orderResourcePacks(pack.id, arranging.moved(contents.in_use, file.path, by));
-      } finally {
-        await refresh();
-      }
-    });
+  function move(file: PackFile, by: -1 | 1) {
+    if (!contents) return;
+    const next = arranging.moved(contents.in_use, file.path, by);
+    choose([[ORDER, next]], () => api.orderResourcePacks(pack.id, next));
+  }
+
+  // The same ones every time, so that a row is only drawn again when it changes itself.
+  const onFlip = useStable((file: PackFile) => flip([file], file.title));
+  const onMove = useStable(move);
+  const onRemove = useStable(props.onRemove);
+  const onOpen = useStable(props.onOpen);
 
   function fold(group: string) {
     const key = `${pack.id} ${group}`;
@@ -161,8 +172,9 @@ export function PackContents(props: Props) {
   }));
   const loose = mods.filter((f) => !groups.some((g) => g.paths.includes(f.path)));
   const looks = arranging.byUse(of("resourcepack"), contents);
-  // Where a pack goes isn't clear while some of them are hidden.
-  const canMove = !searching && (contents?.in_use.length ?? 0) > 1;
+  // Where a pack goes isn't clear while some of them are hidden. The list looks the same
+  // whichever of them are on, so that it doesn't jump with a switch.
+  const inOrder = !searching && looks.length > 1;
   const plans =
     contents?.schematics?.filter((s) => {
       const name = s.name.toLowerCase();
@@ -170,73 +182,35 @@ export function PackContents(props: Props) {
     }) ?? null;
 
   const row = (file: PackFile) => {
-    const kind = content.kindOf(file);
-    const added = contents?.added[file.path];
-    const at = kind === "resourcepack" ? (contents?.in_use.indexOf(file.path) ?? -1) : -1;
+    const at = contents?.in_use.indexOf(file.path) ?? -1;
+    const last = (contents?.in_use.length ?? 0) - 1;
+    const key = content.keyOf(file.path);
     return (
-      <li key={file.path} className={isUsed(file) ? undefined : "off"}>
-        <Icon url={file.icon_url} title={file.title} />
-        <div className="what">
-          <FileTitle file={file} onOpen={props.onOpen} />
-          <span>
-            {!isUsed(file) && "Switched off · "}
-            {sort === "size" && `${size(file.size)} · `}
-            {sort === "added" && added !== undefined && `added ${ago(added)} · `}
-            {file.version_number ?? file.path}
-            {!file.project_id && " · not from Modrinth"}
-            {file.automatic && " · needed by something else"}
-            {file.pinned && " · won't be updated"}
-          </span>
-        </div>
-        {canMove && contents && at >= 0 && (
-          <div className="order">
-            <button
-              aria-label={`Move ${file.title} up`}
-              disabled={busy || at === 0}
-              onClick={() => void move(file, -1)}
-            >
-              <Glyph name="lift" />
-            </button>
-            <button
-              aria-label={`Move ${file.title} down`}
-              disabled={busy || at === contents.in_use.length - 1}
-              onClick={() => void move(file, 1)}
-            >
-              <Glyph name="lower" />
-            </button>
-          </div>
-        )}
-        {kind && file.project_id && (
-          <Heart item={{ ...file, project_id: file.project_id, kind }} onError={onError} />
-        )}
-        <input
-          type="checkbox"
-          role="switch"
-          aria-label={`Use ${file.title}`}
-          checked={isUsed(file)}
-          disabled={busy}
-          onChange={() => flip([file], file.title)}
-        />
-        <button
-          className="remove"
-          aria-label={`Remove ${file.title}`}
-          title="Remove"
-          disabled={busy}
-          onClick={() => props.onRemove(file)}
-        >
-          <Glyph name="bin" />
-        </button>
-      </li>
+      <FileRow
+        key={key}
+        file={file}
+        used={isUsed(file)}
+        switching={chosen.has(key)}
+        sort={sort}
+        added={contents?.added[file.path]}
+        up={inOrder && at >= 0 && last > 0 ? at > 0 : null}
+        down={at < last}
+        onFlip={onFlip}
+        onMove={onMove}
+        onRemove={onRemove}
+        onOpen={onOpen}
+        onError={onError}
+      />
     );
   };
-  const section = (title: string, files: PackFile[], help?: ReactNode) =>
+  const section = (title: string, files: PackFile[], help?: ReactNode, ordered = false) =>
     files.length > 0 && (
       <section className="content-group">
         <h2>
           {title} <span>{files.length}</span>
         </h2>
         {help}
-        <ul className="list">{files.map(row)}</ul>
+        <ul className={ordered ? "list ordered" : "list"}>{files.map(row)}</ul>
       </section>
     );
 
@@ -303,76 +277,81 @@ export function PackContents(props: Props) {
           </button>
         </div>
       </div>
-      {shown.length === 0 && !plans?.length && (
-        <p className="none">
-          {text.trim()
-            ? `Nothing in this pack matches “${text.trim()}”.`
-            : "Nothing in this pack fits that filter."}
-        </p>
+      {/* Groups and what is on would otherwise change right after it opens. */}
+      {ready && (
+        <>
+          {shown.length === 0 && !plans?.length && (
+            <p className="none">
+              {text.trim()
+                ? `Nothing in this pack matches “${text.trim()}”.`
+                : "Nothing in this pack fits that filter."}
+            </p>
+          )}
+          {mods.length > 0 && (
+            <section className="content-group">
+              <h2>
+                Mods <span>{mods.length}</span>
+              </h2>
+              {groups
+                .filter((group) => group.files.length > 0)
+                .map((group) => {
+                  const { name, all } = group;
+                  const on = all.filter(isUsed).length;
+                  // What was searched for shouldn't be hidden.
+                  const open = searching || !folded.includes(`${pack.id} ${name}`);
+                  return (
+                    <section className="mod-group" key={name} aria-label={name}>
+                      <div className="mod-group-top">
+                        <button
+                          className="fold"
+                          aria-expanded={open}
+                          disabled={searching}
+                          onClick={() => fold(name)}
+                        >
+                          <Glyph name="unfold" />
+                          {name}
+                          <span>{on === all.length ? all.length : `${on} of ${all.length} on`}</span>
+                        </button>
+                        <button aria-label={`Change ${name}`} onClick={() => setEditing(group)}>
+                          Change
+                        </button>
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          aria-label={`Use all of ${name}`}
+                          checked={on > 0}
+                          onChange={() => flip(all, name)}
+                        />
+                      </div>
+                      {open && <ul className="list">{group.files.map(row)}</ul>}
+                    </section>
+                  );
+                })}
+              {loose.length > 0 && <ul className="list">{loose.map(row)}</ul>}
+            </section>
+          )}
+          {section(
+            content.kinds.resourcepack.title,
+            looks,
+            inOrder && (
+              <p className="hint">When two change the same thing, the game uses the upper one.</p>
+            ),
+            inOrder,
+          )}
+          {section(content.kinds.shader.title, of("shader"), <ShaderHelp {...props} />)}
+          {plans && (
+            <Schematics
+              pack={pack}
+              schematics={plans}
+              searching={searching}
+              onChanged={() => void refresh()}
+              onNotice={onNotice}
+              onError={onError}
+            />
+          )}
+          {section("Other files", of(null))}
+        </>
       )}
-      {mods.length > 0 && (
-        <section className="content-group">
-          <h2>
-            Mods <span>{mods.length}</span>
-          </h2>
-          {groups
-            .filter((group) => group.files.length > 0)
-            .map((group) => {
-              const { name, all } = group;
-              const on = all.filter(isUsed).length;
-              // What was searched for shouldn't be hidden.
-              const open = searching || !folded.includes(`${pack.id} ${name}`);
-              return (
-                <section className="mod-group" key={name} aria-label={name}>
-                  <div className="mod-group-top">
-                    <button
-                      className="fold"
-                      aria-expanded={open}
-                      disabled={searching}
-                      onClick={() => fold(name)}
-                    >
-                      <Glyph name="unfold" />
-                      {name}
-                      <span>{on === all.length ? all.length : `${on} of ${all.length} on`}</span>
-                    </button>
-                    <button aria-label={`Change ${name}`} onClick={() => setEditing(group)}>
-                      Change
-                    </button>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-label={`Use all of ${name}`}
-                      checked={on > 0}
-                      disabled={busy}
-                      onChange={() => flip(all, name)}
-                    />
-                  </div>
-                  {open && <ul className="list">{group.files.map(row)}</ul>}
-                </section>
-              );
-            })}
-          {loose.length > 0 && <ul className="list">{loose.map(row)}</ul>}
-        </section>
-      )}
-      {section(
-        content.kinds.resourcepack.title,
-        looks,
-        canMove && (
-          <p className="hint">When two change the same thing, the game uses the upper one.</p>
-        ),
-      )}
-      {section(content.kinds.shader.title, of("shader"), <ShaderHelp {...props} />)}
-      {plans && (
-        <Schematics
-          pack={pack}
-          schematics={plans}
-          searching={searching}
-          onChanged={() => void refresh()}
-          onNotice={onNotice}
-          onError={onError}
-        />
-      )}
-      {section("Other files", of(null))}
       {editing && (
         <EditGroup
           pack={pack}
@@ -392,7 +371,7 @@ export function PackContents(props: Props) {
             <button onClick={() => setAsking(null)}>Cancel</button>
             <button
               className="primary"
-              onClick={() => void change([...asking.files, ...asking.others], false)}
+              onClick={() => change([...asking.files, ...asking.others], false)}
             >
               Switch {asking.others.length + asking.files.length} off
             </button>
@@ -402,6 +381,82 @@ export function PackContents(props: Props) {
     </div>
   );
 }
+
+/** One file with its switch. Only drawn again when something about it changes. */
+const FileRow = memo(function FileRow(props: {
+  file: PackFile;
+  /** Whether the game uses it. */
+  used: boolean;
+  /** The switch was flipped, and that isn't saved yet. */
+  switching: boolean;
+  sort: arranging.Sort;
+  added: number | undefined;
+  /** Whether a resource pack can go up. Null without buttons for that. */
+  up: boolean | null;
+  down: boolean;
+  onFlip: (file: PackFile) => void;
+  onMove: (file: PackFile, by: -1 | 1) => void;
+  onRemove: (file: PackFile) => void;
+  onOpen: (page: Viewing) => void;
+  onError: (error: unknown) => void;
+}) {
+  const { file, used, sort, added } = props;
+  const kind = content.kindOf(file);
+  return (
+    <li className={used ? undefined : "off"}>
+      <Icon url={file.icon_url} title={file.title} />
+      <div className="what">
+        <FileTitle file={file} onOpen={props.onOpen} />
+        <span>
+          {!used && "Switched off · "}
+          {sort === "size" && `${size(file.size)} · `}
+          {sort === "added" && added !== undefined && `added ${ago(added)} · `}
+          {file.version_number ?? file.path}
+          {!file.project_id && " · not from Modrinth"}
+          {file.automatic && " · needed by something else"}
+          {file.pinned && " · won't be updated"}
+        </span>
+      </div>
+      {props.up !== null && (
+        <div className="order">
+          <button
+            aria-label={`Move ${file.title} up`}
+            disabled={!props.up}
+            onClick={() => props.onMove(file, -1)}
+          >
+            <Glyph name="lift" />
+          </button>
+          <button
+            aria-label={`Move ${file.title} down`}
+            disabled={!props.down}
+            onClick={() => props.onMove(file, 1)}
+          >
+            <Glyph name="lower" />
+          </button>
+        </div>
+      )}
+      {kind && file.project_id && (
+        <Heart item={{ ...file, project_id: file.project_id, kind }} onError={props.onError} />
+      )}
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={`Use ${file.title}`}
+        checked={used}
+        onChange={() => props.onFlip(file)}
+      />
+      <button
+        className="remove"
+        aria-label={`Remove ${file.title}`}
+        title="Remove"
+        disabled={props.switching}
+        onClick={() => props.onRemove(file)}
+      >
+        <Glyph name="bin" />
+      </button>
+    </li>
+  );
+});
 
 /** Files that aren't on Modrinth have no page. */
 function FileTitle({ file, onOpen }: { file: PackFile; onOpen: (page: Viewing) => void }) {

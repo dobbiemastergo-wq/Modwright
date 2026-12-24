@@ -96,7 +96,7 @@ function PackServer(props: { pack: Pack; server: api.Server; onEdit: () => void 
 /** Every server in one pack. */
 export function PackServers({ pack, ...messages }: { pack: Pack } & Messages) {
   const load = useCallback(() => api.listServers(pack.id), [pack.id]);
-  const [servers, refresh] = useFresh(load, messages.onError);
+  const [servers, refresh] = useFresh(load, messages.onError, `servers ${pack.id}`);
   const [editing, setEditing] = useState<api.Server | "new" | null>(null);
   if (!servers) return null;
   const add = (

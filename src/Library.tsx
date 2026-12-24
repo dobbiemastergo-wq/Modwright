@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import type { Notice } from "./App";
 import { loaderNames, type Pack } from "./api";
 import { kindOf } from "./contentApi";
@@ -17,7 +17,7 @@ import "./library/library.css";
 import { PackMenu } from "./library/PackMenu";
 import { useWaiting } from "./library/useWaiting";
 import { PlayButton } from "./PlayButton";
-import { JumpBackIn } from "./worlds/JumpBackIn";
+import { JumpBackIn, usePlaces } from "./worlds/JumpBackIn";
 
 function describe(pack: Pack) {
   const count = pack.files.filter((f) => kindOf(f) === "mod").length;
@@ -26,6 +26,13 @@ function describe(pack: Pack) {
 }
 
 const SORT = "library-sort";
+
+/** How it was when the player left it, so that nothing jumps when they come back. */
+const lastShown = {
+  info: null as Record<string, library.PackInfo> | null,
+  times: {} as Record<string, number>,
+  scrolled: 0,
+};
 
 function savedSort(): Sort {
   const saved = localStorage.getItem(SORT);
@@ -58,23 +65,45 @@ export function Library(props: {
   onError: (error: unknown) => void;
 }) {
   const { packs, onError } = props;
-  const [info, setInfo] = useState<Record<string, library.PackInfo>>({});
+  const [found, setInfo] = useState(lastShown.info);
   const [text, setText] = useState("");
   const [sort, setSort] = useState(savedSort);
   const waiting = useWaiting(packs);
-  const [times, setTimes] = useState<Record<string, number>>({});
+  const [times, setTimes] = useState(lastShown.times);
+  const places = usePlaces(packs, onError);
+  const info = found ?? {};
 
-  const refresh = useCallback(() => library.library().then(setInfo, onError), [onError]);
+  const refresh = useCallback(async () => {
+    try {
+      lastShown.info = await library.library();
+    } catch (error) {
+      onError(error);
+    }
+    // After a problem the packs still show, without their groups.
+    setInfo((now) => lastShown.info ?? now ?? {});
+  }, [onError]);
   // Also after a pack was added or copied.
   useEffect(() => void refresh(), [refresh, packs]);
   // Comes later, because it takes a while with many packs. Without it, only the
   // times are missing.
   useEffect(() => {
-    const load = () => void library.playTimes().then(setTimes, () => {});
+    const load = () =>
+      void library.playTimes().then(
+        (now) => {
+          lastShown.times = now;
+          setTimes(now);
+        },
+        () => {},
+      );
     load();
     window.addEventListener("focus", load);
     return () => window.removeEventListener("focus", load);
   }, [packs]);
+  // Someone who looked at a pack comes back to the same place in the list.
+  useLayoutEffect(() => {
+    window.scrollTo(0, lastShown.scrolled);
+    return () => void (lastShown.scrolled = window.scrollY);
+  }, []);
   const total = packs.reduce((sum, pack) => sum + (times[pack.id] ?? 0), 0);
 
   const recent = lastPack();
@@ -156,80 +185,85 @@ export function Library(props: {
         onOpen={() => props.onOpen(featured.id)}
         onError={onError}
       />
-      <JumpBackIn packs={packs} onNotice={props.onNotice} onError={props.onError} />
-      <div className="heading">
-        <div>
-          <h2>{packs.length > 1 ? "Your packs" : "Add another pack"}</h2>
-          {total >= 60 && <p className="total-time">Played for {duration(total)} in total</p>}
-        </div>
-        {buttons}
-      </div>
-      <NewPacks />
-      {packs.length > 1 && (
+      {/* What is above the packs, and their groups, would otherwise move them after they show. */}
+      {found && places && (
         <>
-          <div className="search-row">
-            <div className="search">
-              <Glyph name="search" />
-              <input
-                type="search"
-                aria-label="Search your packs"
-                placeholder="Search your packs"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
+          <JumpBackIn packs={packs} places={places} onNotice={props.onNotice} onError={props.onError} />
+          <div className="heading">
+            <div>
+              <h2>{packs.length > 1 ? "Your packs" : "Add another pack"}</h2>
+              {total >= 60 && <p className="total-time">Played for {duration(total)} in total</p>}
             </div>
-            <select
-              aria-label="Sort packs by"
-              value={sort}
-              onChange={(e) => {
-                localStorage.setItem(SORT, e.target.value);
-                setSort(e.target.value as Sort);
-              }}
-            >
-              {Object.entries(sorts).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            {buttons}
           </div>
-          {groups.length === 0 && <p className="none">No pack matches “{text.trim()}”.</p>}
-        </>
-      )}
-      {packs.length > 1 &&
-        groups.map((group) => (
-          <section className="pack-group" key={group.name}>
-            {(group.name || groups.length > 1) && (
-              <h3>
-                {group.name || "Other packs"} <span>{group.packs.length}</span>
-              </h3>
-            )}
-            <div className="grid">
-              {group.packs.map((pack) => (
-                <div className="pack-card" key={pack.id} data-pack={pack.id}>
-                  <button className="card" onClick={() => props.onOpen(pack.id)}>
-                    <Cover id={pack.id} />
-                    <strong>{pack.name}</strong>
-                    <span>{describe(pack)}</span>
-                    {sort === "time" && (
-                      <span>
-                        {times[pack.id] ? `Played for ${duration(times[pack.id])}` : "Not played yet"}
-                      </span>
-                    )}
-                    <HasUpdates waiting={waiting(pack)} />
-                  </button>
-                  {menu(pack)}
-                  <PlayButton
-                    small
-                    pack={pack}
-                    onNotice={props.onNotice}
-                    onError={props.onError}
+          <NewPacks />
+          {packs.length > 1 && (
+            <>
+              <div className="search-row">
+                <div className="search">
+                  <Glyph name="search" />
+                  <input
+                    type="search"
+                    aria-label="Search your packs"
+                    placeholder="Search your packs"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
                   />
                 </div>
-              ))}
-            </div>
-          </section>
-        ))}
+                <select
+                  aria-label="Sort packs by"
+                  value={sort}
+                  onChange={(e) => {
+                    localStorage.setItem(SORT, e.target.value);
+                    setSort(e.target.value as Sort);
+                  }}
+                >
+                  {Object.entries(sorts).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {groups.length === 0 && <p className="none">No pack matches “{text.trim()}”.</p>}
+            </>
+          )}
+          {packs.length > 1 &&
+            groups.map((group) => (
+              <section className="pack-group" key={group.name}>
+                {(group.name || groups.length > 1) && (
+                  <h3>
+                    {group.name || "Other packs"} <span>{group.packs.length}</span>
+                  </h3>
+                )}
+                <div className="grid">
+                  {group.packs.map((pack) => (
+                    <div className="pack-card" key={pack.id} data-pack={pack.id}>
+                      <button className="card" onClick={() => props.onOpen(pack.id)}>
+                        <Cover id={pack.id} />
+                        <strong>{pack.name}</strong>
+                        <span>{describe(pack)}</span>
+                        {sort === "time" && (
+                          <span>
+                            {times[pack.id] ? `Played for ${duration(times[pack.id])}` : "Not played yet"}
+                          </span>
+                        )}
+                        <HasUpdates waiting={waiting(pack)} />
+                      </button>
+                      {menu(pack)}
+                      <PlayButton
+                        small
+                        pack={pack}
+                        onNotice={props.onNotice}
+                        onError={props.onError}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+        </>
+      )}
       <DropOnPacks
         packs={packs}
         onChange={props.onChange}

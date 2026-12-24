@@ -276,7 +276,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
         await page.locator(`[role=switch][aria-label="Use ${name}"]:checked`).waitFor();
       }
     }
-    assert.deepEqual(modsIn(id), before);
+    // A switch shows it before the file is renamed.
+    await until("every mod to be on", () => modsIn(id).join() === before.join());
   });
 
   await t.test("group mods, and switch a resource pack in the game's settings", async () => {
@@ -817,7 +818,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await until("the text to be undone", () => now() === before.replace("true", "false"));
     await button("Undo").click();
     await until("the setting to be undone", () => now() === before);
-    assert.ok(await button("Undo").isDisabled());
+    await page.locator("button:disabled", { hasText: "Undo" }).waitFor();
     rmSync(file);
   });
 

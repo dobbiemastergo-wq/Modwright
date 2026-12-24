@@ -278,7 +278,7 @@ main > .heading:first-child { margin-top: 4px; }
 /* Wide enough for "Installing…", so a row doesn't shift when its button changes. */
 .list li > button { min-width: 96px; }
 /* Most mods are added within a moment. Dimming every button for that long looks like a flicker. */
-.list li > button:disabled { transition: opacity 0.2s 0.5s; }
+:is(.list li, .search-row) > button:disabled { transition: opacity 0.2s 0.5s; }
 .list li progress { position: absolute; inset: auto 0 0; height: 5px; border-radius: 0; }
 .what .have { color: var(--safe); font-weight: 600; }
 .have .glyph { width: 15px; margin-right: 5px; vertical-align: -2px; stroke-width: 3.5; }

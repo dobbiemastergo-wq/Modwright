@@ -87,13 +87,14 @@ export function FoundPage(props: {
 
   const tabs: [Tab, string][] = [
     ["about", "Description"],
-    ...(pictures.length ? [["pictures", `Pictures (${pictures.length})`] as [Tab, string]] : []),
     ...(isModpack
       ? ([
           ["mods", "What's in it"],
           ["versions", "Versions and changes"],
         ] as [Tab, string][])
       : []),
+    // Last, because it is only known later whether there are any.
+    ...(pictures.length ? [["pictures", `Pictures (${pictures.length})`] as [Tab, string]] : []),
   ];
 
   return (
@@ -107,7 +108,8 @@ export function FoundPage(props: {
         <div className="mod-about">
           <h1>{title}</h1>
           <p>{page?.description}</p>
-          <PageNumbers page={page} onGo={onGo} />
+          {/* In place of this line, so that nothing below it moves while it is busy. */}
+          {job ? <JobProgress job={job} /> : <PageNumbers page={page} onGo={onGo} />}
         </div>
         {kind !== "modpack" ? (
           <div className="buttons">
@@ -145,14 +147,6 @@ export function FoundPage(props: {
           </div>
         )}
       </section>
-
-      <div className="mod-progress">
-        {job && (
-          <div className="progress">
-            <JobProgress job={job} />
-          </div>
-        )}
-      </div>
 
       <div className="tabs page-tabs">
         {tabs.map(([name, text]) => (
