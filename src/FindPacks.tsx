@@ -96,7 +96,7 @@ export function FindPacks(props: {
         Your packs
       </button>
       <h1>Find packs</h1>
-      <div className="tabs">
+      <div className="tabs page-tabs">
         <button aria-pressed={tab === "modrinth"} onClick={() => setTab("modrinth")}>
           On Modrinth
         </button>

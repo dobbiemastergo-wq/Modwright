@@ -14,7 +14,7 @@ dialog:has(.looks) { width: min(1100px, 92vw); }
   gap: 8px;
   overflow: hidden;
   padding: 0 0 12px;
-  border-radius: 20px;
+  border-radius: var(--round-m);
   background: var(--back);
 }
 .looks .cover { height: 104px; }

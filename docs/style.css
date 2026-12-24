@@ -6,11 +6,11 @@
 }
 :root {
   color-scheme: dark;
-  --back: #0e1d20;
-  --surface: #16292d;
-  --raised: #213b40;
-  --text: #f0f6f2;
-  --muted: #a6bebe;
+  --back: #0d1719;
+  --surface: #142023;
+  --raised: #203135;
+  --text: #edf3f1;
+  --muted: #9db0b0;
   --accent: #ffcf5a;
   --on-accent: #2a1e00;
   --sky: #a9dcf2;
@@ -44,14 +44,14 @@ nav a:hover { text-decoration: underline; }
 .hero { display: grid; justify-items: center; gap: 20px; padding-top: clamp(28px, 5vw, 64px); text-align: center; position: relative; }
 .hero p { max-width: 36em; font-size: clamp(17px, 1.5vw, 20px); text-wrap: pretty; }
 small { font-size: 15px; }
-.button { display: inline-block; padding: 16px 34px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 19px; font-weight: 650; text-decoration: none; transition: filter 0.12s; }
+.button { display: inline-block; padding: 15px 28px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-size: 19px; font-weight: 650; text-decoration: none; transition: filter 0.12s; }
 .button:hover { filter: brightness(1.08); }
 .sky .button { background: var(--back); color: var(--text); }
 .sky .button:hover { filter: brightness(1.5); }
 /* The clouds may slide up behind the text, but the hills never do. */
 .hills { width: 100%; min-height: 230px; margin-top: clamp(-90px, -5vw, -20px); object-fit: cover; object-position: bottom; }
 
-.shot { width: 100%; border-radius: 20px; background: var(--surface); box-shadow: 0 0 0 1px #ffffff1c, 0 24px 60px #0006; }
+.shot { width: 100%; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 1px #ffffff1c, 0 24px 60px #0006; }
 .first { position: relative; width: min(1000px, 100%); margin: -28px auto 0; }
 
 .map { margin-top: 36px; }
@@ -71,11 +71,11 @@ section p { color: var(--muted); text-wrap: pretty; }
 .play p { color: inherit; }
 .play ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 32px clamp(24px, 4vw, 56px); margin-top: 40px; list-style: none; counter-reset: step; }
 .play li { counter-increment: step; }
-.play li::before { content: counter(step); display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; border-radius: 16px; background: var(--on-accent); color: var(--accent); font-size: 24px; font-weight: 700; }
+.play li::before { content: counter(step); display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; border-radius: 14px; background: var(--on-accent); color: var(--accent); font-size: 24px; font-weight: 700; }
 .play li p { margin-top: 6px; }
 
 .covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 250px), 1fr)); gap: 16px; margin-top: 36px; list-style: none; }
-.covers li { overflow: hidden; padding-bottom: 14px; border-radius: 20px; background: var(--surface); font-weight: 550; text-indent: 18px; }
+.covers li { overflow: hidden; padding-bottom: 14px; border-radius: 14px; background: var(--surface); font-weight: 550; text-indent: 18px; }
 .covers img { width: 100%; height: clamp(96px, 11vw, 132px); margin-bottom: 8px; object-fit: cover; object-position: bottom; }
 
 .more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 32px 40px; margin-top: 36px; }

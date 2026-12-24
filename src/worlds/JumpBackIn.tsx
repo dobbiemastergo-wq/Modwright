@@ -71,7 +71,7 @@ export function JumpBackIn({ packs, ...messages }: { packs: Pack[] } & Messages)
       <div className="heading">
         <h2>Jump back in</h2>
       </div>
-      <ul className="list">
+      <ul className="list jump-list">
         {rows.map(({ pack, world, server, last_played }) => {
           const about = `${pack.name} · ${ago(last_played ?? 0)}`;
           return world ? (

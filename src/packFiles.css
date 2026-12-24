@@ -1,15 +1,15 @@
-.missing { display: grid; gap: 12px; margin-top: 20px; padding: 24px 26px; border: 2px solid var(--careful); border-radius: 26px; }
+.missing { display: grid; gap: 12px; margin-top: 20px; padding: 20px 22px; border: 1px solid var(--careful); border-radius: var(--round-l); }
 .missing p { color: var(--muted); }
 .missing .list { max-height: 46vh; overflow-y: auto; }
 .missing li { flex-wrap: wrap; }
 .missing .what { flex: 1 1 200px; }
 .formats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.formats button { display: grid; align-content: start; justify-content: start; justify-items: start; gap: 2px; padding: 16px 20px; border-radius: 20px; text-align: left; white-space: normal; }
-.formats strong { font-size: 16px; font-weight: 600; }
-.formats span { color: var(--muted); font-size: 14px; font-weight: 400; }
+.formats button { display: grid; align-content: start; justify-content: start; justify-items: start; gap: 2px; padding: 16px 20px; border-radius: var(--round-m); text-align: left; white-space: normal; }
+.formats strong { font-size: var(--strong); font-weight: 600; }
+.formats span { color: var(--muted); font-size: var(--small); font-weight: 400; }
 .extras { margin-bottom: 18px; }
 .extras > div { display: grid; gap: 2px; max-height: 34vh; overflow-y: auto; }
 .extras label, .host { display: flex; align-items: center; gap: 12px; padding: 7px 4px; overflow-wrap: anywhere; cursor: pointer; }
-.extras input[type="checkbox"], .host input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--accent); }
+.extras input[type="checkbox"], .host input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; }
 .host { margin-top: 10px; }
-.extras p { margin-top: 8px; font-size: 14px; }
+.extras p { margin-top: 8px; font-size: var(--small); }

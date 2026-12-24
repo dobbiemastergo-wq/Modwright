@@ -233,7 +233,7 @@ export function ModPage(props: {
         {job && <Progress label={waitingFor(job) ?? job.task.label} step={job.step} />}
       </div>
 
-      <div className="tabs">
+      <div className="tabs page-tabs">
         {tabs.map(([name, text]) => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
             {text}

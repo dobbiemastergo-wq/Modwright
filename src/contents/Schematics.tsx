@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Notice } from "../App";
 import type { Pack } from "../api";
 import { size } from "../history/words";
+import { Glyph } from "../icons";
 import { Confirm, Dialog } from "../ui";
 import * as api from "./api";
 
@@ -52,8 +53,13 @@ export function Schematics(props: {
             <button aria-label={`Copy ${plan.name} to another pack`} onClick={() => setCopying(plan)}>
               Copy to…
             </button>
-            <button aria-label={`Remove ${plan.name}`} onClick={() => setRemoving(plan)}>
-              Remove
+            <button
+              className="remove"
+              aria-label={`Remove ${plan.name}`}
+              title="Remove"
+              onClick={() => setRemoving(plan)}
+            >
+              <Glyph name="bin" />
             </button>
           </li>
         ))}

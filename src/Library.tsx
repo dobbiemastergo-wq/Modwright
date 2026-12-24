@@ -95,11 +95,11 @@ export function Library(props: {
 
   const buttons = (
     <div className="buttons">
-      <button onClick={props.onImport}>
+      <button className="quiet" onClick={props.onImport}>
         <Glyph name="import" />
         Import a pack
       </button>
-      <button onClick={props.onUseCode}>
+      <button className="quiet" onClick={props.onUseCode}>
         <Glyph name="share" />
         Use a code
       </button>

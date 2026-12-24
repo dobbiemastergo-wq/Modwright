@@ -154,7 +154,7 @@ export function FoundPage(props: {
         )}
       </div>
 
-      <div className="tabs">
+      <div className="tabs page-tabs">
         {tabs.map(([name, text]) => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
             {text}

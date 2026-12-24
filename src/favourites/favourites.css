@@ -1,25 +1,24 @@
-.heart { flex: none; width: 40px; min-height: 40px; padding: 0; background: none; color: var(--muted); }
+.heart { flex: none; width: 36px; min-height: 36px; padding: 0; background: none; color: var(--muted); }
 .list li > button.heart { min-width: 0; padding: 0; }
 .heart[aria-pressed="true"] { color: var(--mark); }
 .heart[aria-pressed="true"] .glyph { fill: currentColor; }
-.mod-head .heart { width: 54px; min-height: 54px; background: var(--raised); }
+.mod-head .heart { width: 44px; min-height: 44px; background: var(--raised); }
 
-.add-favourites { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 12px; padding: 14px 16px; border: 2px solid var(--line); border-radius: 18px; cursor: pointer; }
+.add-favourites { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--round-m); cursor: pointer; }
 .add-favourites:has(:checked) { border-color: var(--mark); }
-form .add-favourites input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
-.add-favourites span { grid-column: 2; color: var(--muted); font-size: 13.5px; font-weight: 400; }
+form .add-favourites input { width: 20px; height: 20px; margin: 0; }
+.add-favourites span { grid-column: 2; color: var(--muted); font-size: var(--small); font-weight: 400; }
 
 .collection { gap: 14px; }
-.collection-head { display: flex; align-items: center; gap: 18px; padding: 18px 22px; border-radius: 26px; background: var(--surface); }
+.collection-head { display: flex; align-items: center; gap: 18px; padding: 18px 22px; border: 1px solid var(--edge); border-radius: var(--round-l); background: var(--surface); }
 .collection-head > div { min-width: 0; overflow-wrap: anywhere; }
 .collection-head p { color: var(--muted); }
 .collection-target { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .collection-target label { display: grid; flex: 1 1 150px; gap: 6px; font-weight: 600; }
 .collection-target label:first-child { flex-grow: 3; }
-.collection-target :is(input, select, button) { min-height: 48px; }
 .collection-fit { min-height: 1.45em; color: var(--muted); }
 .collection .list li { padding: 0; }
 .collection .list label { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; padding: 10px 16px; cursor: pointer; }
 .collection .list .off label { cursor: default; }
-.collection .list .icon { width: 44px; height: 44px; border-radius: 12px; }
-.collection .list input { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
+.collection .list .icon { width: 40px; height: 40px; border-radius: var(--round); }
+.collection .list input { flex: none; width: 20px; height: 20px; margin: 0; }

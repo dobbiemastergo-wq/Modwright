@@ -100,7 +100,7 @@ function drawModpack(icon: ImageBitmap, behind: ImageBitmap | null) {
   // A little larger than the canvas, because a blur fades out at the edges.
   const scale = 1.12 * Math.max(MODPACK_WIDTH / back.width, MODPACK_HEIGHT / back.height);
   const [w, h] = [back.width * scale, back.height * scale];
-  context.fillStyle = "#16292d";
+  context.fillStyle = "#142023";
   context.fillRect(0, 0, MODPACK_WIDTH, MODPACK_HEIGHT);
   context.filter = behind ? "blur(5px) brightness(0.8)" : "blur(50px) brightness(0.7)";
   context.drawImage(back, (MODPACK_WIDTH - w) / 2, (MODPACK_HEIGHT - h) / 2, w, h);

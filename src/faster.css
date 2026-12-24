@@ -6,7 +6,7 @@ dialog:has(.faster) { width: min(600px, 92vw); }
 .faster .list { max-height: 52vh; overflow-y: auto; grid-auto-rows: max-content; gap: 8px; }
 .faster .list li { padding: 0; background: var(--back); }
 .faster .list label { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; padding: 10px 16px; cursor: pointer; }
-.faster .icon { width: 46px; height: 46px; border-radius: 13px; }
-.faster input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
+.faster .icon { width: 40px; height: 40px; border-radius: var(--round); }
+.faster input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; }
 .faster .have .glyph { color: var(--safe); }
 .faster details { color: var(--muted); }

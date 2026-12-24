@@ -1,11 +1,11 @@
 .share { display: grid; gap: 14px; }
-.share h3 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.share h3 { margin: 0; font-size: var(--title); overflow-wrap: anywhere; }
 .share .progress { margin: 0; padding: 0; }
 .share textarea {
   width: 100%;
   padding: 12px 16px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--round);
   background: var(--back);
   color: inherit;
   font: 13.5px/1.5 Consolas, monospace;
@@ -22,8 +22,8 @@
   overflow-y: auto;
   list-style: none;
 }
-.names li { max-width: 100%; padding: 4px 12px; border-radius: 999px; background: var(--raised); font-size: 13.5px; overflow-wrap: anywhere; }
+.names li { max-width: 100%; padding: 3px 9px; border-radius: var(--round-s); background: var(--raised); font-size: var(--small); overflow-wrap: anywhere; }
 .share + .error { margin-top: 12px; }
-.share-file { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 14px; background: var(--raised); }
+.share-file { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: var(--round); background: var(--raised); }
 .share-file > div { flex: 1; }
 .share-file button { flex: none; background: var(--surface); }

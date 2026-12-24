@@ -1,4 +1,4 @@
-.whole { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-bottom: 32px; padding: 22px 26px; border-radius: 26px; background: var(--surface); }
+.whole { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-bottom: 32px; padding: 18px 20px; border: 1px solid var(--edge); border-radius: var(--round-l); background: var(--surface); }
 .whole-text { flex: 1 1 100%; }
 .whole-text h2 { overflow-wrap: anywhere; }
 .whole-text p { margin-top: 4px; color: var(--muted); }
@@ -7,15 +7,15 @@
 
 dialog:has(.whole-report) { width: min(660px, 92vw); }
 .whole-report { display: grid; gap: 16px; max-height: 54vh; overflow-y: auto; }
-.whole-report h3 { margin: 0 0 8px; font-size: 16px; }
+.whole-report h3 { margin: 0 0 8px; font-size: var(--strong); }
 .whole-report h3 span { color: var(--muted); font-weight: 400; }
 .whole-report ul { display: grid; gap: 6px; list-style: none; }
-.whole-report li { display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 8px; border-radius: 16px; background: var(--back); }
-.whole-report li .icon { width: 36px; height: 36px; border-radius: 10px; font-size: 16px; }
+.whole-report li { display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 8px; border-radius: var(--round); background: var(--back); }
+.whole-report li .icon { width: 36px; height: 36px; border-radius: var(--round); font-size: var(--strong); }
 .whole-report li strong { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.whole-report li span { max-width: 55%; color: var(--muted); font-size: 13.5px; text-align: right; overflow-wrap: anywhere; }
+.whole-report li span { max-width: 55%; color: var(--muted); font-size: var(--small); text-align: right; overflow-wrap: anywhere; }
 .whole-report li.reason { display: grid; gap: 2px; padding: 10px 16px; }
 .whole-report li.reason span { max-width: none; text-align: left; }
 .whole-report .whole-warning { color: var(--careful); }
 .whole-choice { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
-.whole-choice input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
+.whole-choice input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; }
