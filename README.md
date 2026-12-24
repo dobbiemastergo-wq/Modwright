@@ -8,7 +8,7 @@
 
 A free, open-source launcher for Minecraft: Java Edition on Windows, to build, update and share modpacks.
 
-[**Download**](https://github.com/dobbiemastergo-wq/Packyard/releases/latest) · [Website](https://dobbiemastergo-wq.github.io/Packyard/) · [Report a problem](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose)
+[**Download**](https://github.com/dobbiemastergo-wq/Packyard/releases/latest) · [Website](https://dobbiemastergo-wq.github.io/Packyard/) · [Report a problem in Packyard](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose)
 
 <img src="docs/img/library.webp" width="820" alt="Packyard's library: the pack Cosy Valley with a Play button, and more packs below it.">
 
