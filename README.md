@@ -66,7 +66,7 @@ Switch resource packs on and put them in order without starting the game. If a p
 
 <img src="docs/img/quick.webp" width="680" alt="Quick search for far: the pack Far horizons, a way to play it, and two mods on Modrinth.">
 
-Quick search opens and plays your packs, goes to any page, and looks up mods on Modrinth for the pack you're in.
+Quick search opens and plays your packs, goes to any page or setting, and looks up mods on Modrinth for the pack you're in. Type `ram`, press Enter, and you can change it.
 
 ## When Minecraft crashes
 

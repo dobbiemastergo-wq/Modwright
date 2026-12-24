@@ -25,7 +25,9 @@ import { PackContents } from "./PackContents";
 import { PlayButton } from "./PlayButton";
 import { useRepair } from "./repair/Repair";
 import { PackServers } from "./servers/Servers";
+import { ToSetting } from "./settings/controls";
 import { PackSettings } from "./settings/PackSettings";
+import { groupOf, type PackGroup } from "./settings/settingsList";
 import { SharePack } from "./SharePack";
 import { PackSize } from "./storage/Parts";
 import { RemoveFile } from "./trying/RemoveFile";
@@ -43,6 +45,9 @@ export function PackPage(props: {
   /** Show the page of this mod right away. */
   visit: Viewing | null;
   onVisited: () => void;
+  /** Show this setting right away, by its title. */
+  toSetting: string | null;
+  onToSetting: () => void;
   onChange: (pack: api.Pack) => void;
   onBack: () => void;
   onDeleted: () => void;
@@ -82,6 +87,18 @@ export function PackPage(props: {
     open(visit);
     onVisited();
   }, [visit]);
+
+  const [group, setGroup] = useState<PackGroup>("general");
+  const [setting, setSetting] = useState<string | null>(null);
+  const { toSetting, onToSetting } = props;
+  useEffect(() => {
+    if (!toSetting) return;
+    setPages([]);
+    setTab("settings");
+    setGroup(groupOf(toSetting));
+    setSetting(toSetting);
+    onToSetting();
+  }, [toSetting]);
   const before = pages.at(-2);
   const pageBefore = {
     back: before ? titleOf(before) : pack.name,
@@ -209,7 +226,10 @@ export function PackPage(props: {
         }}
         onFindMod={() => setStartingSearch(true)}
         onAddMore={() => setTab("find")}
-        onSettings={() => setTab("settings")}
+        onSettings={() => {
+          setGroup("minecraft");
+          setTab("settings");
+        }}
         onMemory={() => setSettings(settings + 1)}
         onChange={props.onChange}
         onNotice={props.onNotice}
@@ -251,15 +271,19 @@ export function PackPage(props: {
         <CulpritOffer pack={pack} onStart={() => setStartingSearch(true)} />
       )}
       {tab === "settings" ? (
-        <PackSettings
-          key={settings}
-          pack={pack}
-          repair={repair}
-          onRemove={setRemoving}
-          onDelete={() => setDeleting(true)}
-          onChange={props.onChange}
-          onError={props.onError}
-        />
+        <ToSetting value={setting ? { title: setting, onShown: () => setSetting(null) } : null}>
+          <PackSettings
+            key={settings}
+            pack={pack}
+            group={group}
+            onGroup={setGroup}
+            repair={repair}
+            onRemove={setRemoving}
+            onDelete={() => setDeleting(true)}
+            onChange={props.onChange}
+            onError={props.onError}
+          />
+        </ToSetting>
       ) : tab === "options" ? (
         <ModSettings pack={pack} onError={props.onError} />
       ) : tab === "servers" ? (

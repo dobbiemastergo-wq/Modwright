@@ -1,6 +1,9 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Status } from "../ui";
 import type { GameWindow, MemoryAdvice } from "./api";
+
+/** The setting that the quick search goes to, until it is on the screen. */
+export const ToSetting = createContext<{ title: string; onShown: () => void } | null>(null);
 
 export function Setting(props: {
   title: string;
@@ -9,8 +12,27 @@ export function Setting(props: {
   onReset?: () => void;
   children: ReactNode;
 }) {
+  const to = useContext(ToSetting);
+  const section = useRef<HTMLElement>(null);
+  const [found, setFound] = useState(false);
+  useEffect(() => {
+    if (to?.title !== props.title) return;
+    section.current?.scrollIntoView({ block: "center" });
+    // Ready to change right away: the slider or box if there is one, or else the choice it has.
+    const first = (which: string) =>
+      section.current?.querySelector<HTMLElement>(`.setting-control ${which}`);
+    const control = first("input:not([hidden])") ?? first("select") ?? first('[aria-pressed="true"]');
+    (control ?? first("button"))?.focus({ preventScroll: true });
+    setFound(true);
+    to.onShown();
+  }, [to, props.title]);
   return (
-    <section className="setting" aria-label={props.title}>
+    <section
+      ref={section}
+      className={`setting ${found ? "found" : ""}`}
+      aria-label={props.title}
+      onAnimationEnd={() => setFound(false)}
+    >
       <div className="setting-text">
         <h2>{props.title}</h2>
         <p>{props.text}</p>
