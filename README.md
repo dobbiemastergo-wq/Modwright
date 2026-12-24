@@ -4,9 +4,9 @@
 
 # Packyard
 
-**Mods, packs, servers and skins, all in one launcher.**
+**Everything your modpack needs.**
 
-A free, open-source launcher for Minecraft: Java Edition on Windows, with everything in one place: modpacks, safe updates, servers, skins and sharing with friends.
+A free, open-source launcher for Minecraft: Java Edition on Windows, to build, update and share modpacks.
 
 [**Download**](https://github.com/dobbiemastergo-wq/Packyard/releases/latest) · [Website](https://dobbiemastergo-wq.github.io/Packyard/) · [Report a problem](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose)
 
