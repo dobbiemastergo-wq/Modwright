@@ -32,6 +32,7 @@ mod merge;
 mod mod_settings;
 mod modpacks;
 mod moving;
+mod once;
 mod origin;
 mod play_time;
 mod removing;

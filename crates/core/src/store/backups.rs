@@ -14,7 +14,12 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 use walkdir::WalkDir;
 
-use super::{Store, TEMP_PREFIX, culprit::is_searching, read_pack, write_pack};
+use super::{
+    Store, TEMP_PREFIX,
+    culprit::is_searching,
+    once::{Kept, is_packed},
+    read_pack, write_pack,
+};
 use crate::{Error, Pack, Result, game::playing, halt, mrpack::SHARED_FOLDERS};
 
 pub(super) const BACKUPS: &str = "backups";
@@ -187,10 +192,17 @@ pub(super) fn create_with(
     let temp = folder
         .join(BACKUPS)
         .join(format!("{TEMP_PREFIX}{}", snapshot.id));
+    let kept = Kept::beside(folder);
     let result = (|| {
         let more = more.iter().map(String::as_str);
         for name in SHARED_FOLDERS.into_iter().chain([WORLDS]).chain(more) {
-            copy(&game.join(name), &temp.join("files").join(name))?;
+            each_file(&game.join(name), &temp.join("files").join(name), |a, b| {
+                if name != WORLDS && is_packed(a) {
+                    kept.put(a, b)
+                } else {
+                    fs::copy(a, b).map(drop)
+                }
+            })?;
         }
         fs::copy(folder.join("pack.json"), temp.join("pack.json"))?;
         fs::write(temp.join(INFO), serde_json::to_vec_pretty(&snapshot)?)?;

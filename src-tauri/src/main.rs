@@ -187,9 +187,11 @@ fn main() {
             let data = modwright_core::data_folder(&app.path().home_dir()?);
             app.manage(Skins::open(data.join("skins"))?);
             app.manage(Friends::open(data.join("friends.json"))?);
+            let store = Store::open(data.join("packs"))?;
+            storage::tidy(&store);
             app.manage(Packyard {
                 api: Api::new(Endpoints::default())?,
-                store: Mutex::new(Store::open(data.join("packs"))?),
+                store: Mutex::new(store),
                 launcher: Mutex::default(),
                 downloads: Downloads::default(),
             });

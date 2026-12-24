@@ -10,9 +10,13 @@ use super::{
     backups::{BACKUPS, WORLDS, folders_in, list},
     culprit::worlds_aside,
     discard,
+    once::is_packed,
     worlds::{WORLD_BACKUPS, all_backups},
 };
-use crate::{Error, Result};
+use crate::{
+    Error, Result,
+    file_id::{FileId, identify},
+};
 
 /// When the newest automatic backup was made that the player deleted.
 const FORGOTTEN: &str = "newest-deleted.txt";
@@ -26,6 +30,7 @@ pub struct StoredBackup {
     pub created: i64,
     pub reason: String,
     pub by_hand: bool,
+    /// What deleting it gives back.
     pub size: u64,
     /// Worlds in it that the pack doesn't have any more.
     pub gone_worlds: Vec<String>,
@@ -49,16 +54,22 @@ impl Store {
     /// The size of every pack, the largest first.
     pub fn storage(&self) -> Result<Vec<StoredPack>> {
         let mut all = Vec::new();
+        let mut sizes = Sizes::default();
         for pack in self.list()?.packs {
             let folder = self.folder(&pack.id)?;
             let game = folder.join("files");
             let content = ["mods", "resourcepacks", "shaderpacks"];
             let backups = [BACKUPS, WORLD_BACKUPS];
+            let backups_size = backups.iter().map(|f| sizes.add(&folder.join(f))).sum();
+            let rest = WalkDir::new(&folder).max_depth(1).into_iter().flatten();
+            let rest =
+                rest.filter(|e| e.depth() == 1 && !backups.iter().any(|b| e.file_name() == *b));
+            let rest: u64 = rest.map(|e| folder_size(e.path())).sum();
             all.push(StoredPack {
-                size: folder_size(&folder),
+                size: rest + backups_size,
                 mods: content.iter().map(|f| folder_size(&game.join(f))).sum(),
                 worlds: folder_size(&game.join(WORLDS)) + folder_size(&worlds_aside(&folder)),
-                backups_size: backups.iter().map(|f| folder_size(&folder.join(f))).sum(),
+                backups_size,
                 backups: stored_backups(&folder)?,
                 id: pack.id,
                 name: pack.name,
@@ -110,7 +121,7 @@ fn stored_backups(pack: &Path) -> Result<Vec<StoredBackup>> {
     let mut all = Vec::new();
     for backup in list(pack)? {
         all.push(StoredBackup {
-            size: folder_size(&pack.join(BACKUPS).join(&backup.id)),
+            size: own_size(&pack.join(BACKUPS).join(&backup.id)),
             world: None,
             created: backup.created,
             reason: backup.reason,
@@ -134,6 +145,37 @@ fn stored_backups(pack: &Path) -> Result<Vec<StoredBackup>> {
     }
     all.sort_by_key(|b| std::cmp::Reverse(b.created));
     Ok(all)
+}
+
+/// Adds up sizes, with a mod that is in more than one backup only once.
+#[derive(Default)]
+struct Sizes(HashSet<FileId>);
+
+impl Sizes {
+    fn add(&mut self, folder: &Path) -> u64 {
+        let is_new = |path: &Path| match identify(path) {
+            Ok((id, links)) if links > 1 => self.0.insert(id),
+            _ => true,
+        };
+        size_of(folder, is_new)
+    }
+}
+
+/// What deleting a backup gives back. Not a mod that another backup has too.
+fn own_size(backup: &Path) -> u64 {
+    size_of(backup, |path| {
+        !identify(path).is_ok_and(|(_, links)| links > 1)
+    })
+}
+
+fn size_of(folder: &Path, mut counts: impl FnMut(&Path) -> bool) -> u64 {
+    WalkDir::new(folder)
+        .into_iter()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.file_type().is_file())
+        .filter(|entry| !is_packed(entry.path()) || counts(entry.path()))
+        .filter_map(|entry| Some(entry.metadata().ok()?.len()))
+        .sum()
 }
 
 /// The size of all files in a folder, which doesn't have to exist.

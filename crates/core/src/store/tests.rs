@@ -33,6 +33,7 @@ mod loaders;
 mod mod_settings;
 mod modpacks;
 mod moving;
+mod once;
 mod origin;
 mod repairing;
 mod server_pack;

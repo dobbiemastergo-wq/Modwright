@@ -13,6 +13,7 @@ mod curseforge;
 mod dependencies;
 mod error;
 mod extras;
+mod file_id;
 #[cfg(windows)]
 mod file_type;
 mod friends;
