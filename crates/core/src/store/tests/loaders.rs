@@ -367,7 +367,7 @@ async fn installs_the_first_neoforge_like_forge() {
     }
 }
 
-type Try = (Loader, &'static str, Option<&'static str>);
+type Try<'a> = (Loader, &'a str, Option<&'static str>);
 
 /// The newest Minecraft version a loader supports.
 const NEWEST: &str = "newest";
@@ -414,9 +414,33 @@ async fn live_install_old_forge() {
     live_install(&old.map(|minecraft| (Loader::Forge, minecraft, None))).await;
 }
 
+/// The official launcher has to know a snapshot by the same name.
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_install_snapshots() {
+    let api = Api::new(Endpoints::default()).unwrap();
+    let all = api.minecraft_snapshots_too().await.unwrap();
+    for release in api.minecraft_versions().await.unwrap() {
+        assert!(all.contains(&release), "{release}");
+    }
+    let mut newest = None;
+    for minecraft in all.iter().filter(|v| crate::minecraft::is_snapshot(v)) {
+        if api.loader_version(Loader::Fabric, minecraft).await.is_ok() {
+            newest = Some(minecraft.as_str());
+            break;
+        }
+    }
+    let newest = newest.unwrap();
+    live_install(&[
+        (Loader::Fabric, newest, None),
+        (Loader::Fabric, "25w15a", None),
+    ])
+    .await;
+}
+
 /// Installs real versions in the official launcher's folder, and checks that the
 /// launcher can get the rest.
-async fn live_install(tries: &[Try]) {
+async fn live_install(tries: &[Try<'_>]) {
     let dir = TempDir::new().unwrap();
     let api = Api::new(Endpoints::default()).unwrap();
     let store = Store::open(dir.path().join("packs")).unwrap();
@@ -491,4 +515,20 @@ async fn live_install(tries: &[Try]) {
         }
         println!("  the launcher would start {id} and get {checked} more files");
     }
+}
+
+#[tokio::test]
+async fn lists_snapshots_only_when_asked() {
+    let w = World::new().await;
+    let version = |id: &str, kind: &str| json!({ "id": id, "type": kind, "url": "" });
+    let all = [
+        version("26.4-snapshot-1", "snapshot"),
+        version("26.3", "release"),
+        version("24w14potato", "snapshot"),
+        version("1.0", "release"),
+        version("b1.8", "old_beta"),
+    ];
+    w.get("/minecraft.json", json!({ "versions": all })).await;
+    let versions = w.api.minecraft_snapshots_too().await.unwrap();
+    assert_eq!(versions, ["26.4-snapshot-1", "26.3", "1.0"]);
 }

@@ -52,6 +52,12 @@ pub async fn list_backups(app: App<'_>, id: String) -> Result<Vec<Snapshot>> {
     app.store.lock().await.backups(&id)
 }
 
+/// An empty name takes it away.
+#[tauri::command]
+pub async fn name_backup(app: App<'_>, id: String, backup: String, name: String) -> Result<()> {
+    app.store.lock().await.name_backup(&id, &backup, &name)
+}
+
 #[tauri::command]
 pub async fn back_up(app: App<'_>, id: String, progress: Channel<Step>) -> Result<Snapshot> {
     let store = app.store.lock().await.claim(&id)?;

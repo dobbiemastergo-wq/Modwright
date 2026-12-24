@@ -77,7 +77,10 @@ async fn list_packs(app: App<'_>) -> Result<PackList> {
 }
 
 #[tauri::command]
-async fn minecraft_versions(app: App<'_>) -> Result<Vec<String>> {
+async fn minecraft_versions(app: App<'_>, snapshots: bool) -> Result<Vec<String>> {
+    if snapshots {
+        return app.api.minecraft_snapshots_too().await;
+    }
     app.api.minecraft_versions().await
 }
 
@@ -265,6 +268,7 @@ fn main() {
             updates::last_run,
             updates::list_backups,
             updates::back_up,
+            updates::name_backup,
             updates::restore_backup,
             moving::check_move,
             moving::move_pack,
@@ -290,6 +294,7 @@ fn main() {
             history::list_logs,
             history::read_log,
             history::play_time,
+            library::play_times,
             history::open_pack_folder,
             mod_settings::mod_settings,
             mod_settings::mod_settings_text,
@@ -308,6 +313,7 @@ fn main() {
             servers::remove_server,
             settings::app_settings,
             settings::save_app_settings,
+            settings::check_memory,
             settings::pack_settings,
             settings::save_pack_settings,
             settings::rename_pack,

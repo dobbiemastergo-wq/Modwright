@@ -30,6 +30,21 @@ pub async fn copy_pack(
     app.downloads.run(&progress, work).await
 }
 
+/// How long each pack was played, in seconds. Reading many logs takes a while, so
+/// other work can come in between.
+#[tauri::command]
+pub async fn play_times(app: App<'_>) -> Result<BTreeMap<String, u64>> {
+    let packs = app.store.lock().await.list()?.packs;
+    let mut all = BTreeMap::new();
+    for pack in packs {
+        // One that was just deleted, or can't be read, doesn't count.
+        if let Ok(time) = app.store.lock().await.play_time(&pack.id) {
+            all.insert(pack.id, time.seconds);
+        }
+    }
+    Ok(all)
+}
+
 /// Only reads the pack, so it doesn't keep the store locked while it waits.
 #[tauri::command]
 pub async fn waiting_updates(app: App<'_>, id: String) -> Result<Waiting> {

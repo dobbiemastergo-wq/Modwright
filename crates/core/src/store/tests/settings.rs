@@ -60,6 +60,7 @@ async fn settings_reach_the_official_launcher() {
             height: 900,
         }),
         java_args: "-Da=b".into(),
+        windows_chooses_card: false,
     };
     w.store.save_defaults(&defaults).unwrap();
     assert_eq!(fs::read_dir(w.dir.path().join("packs")).unwrap().count(), 1);

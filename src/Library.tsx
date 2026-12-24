@@ -8,6 +8,7 @@ import { NewPacks } from "./downloads/DownloadList";
 import { DropOnPacks } from "./files/DropOnPacks";
 import { Landscape } from "./covers/Landscape";
 import { looks } from "./covers/looks";
+import { duration } from "./history/words";
 import { Glyph } from "./icons";
 import { lastPack } from "./lastPack";
 import * as library from "./library/api";
@@ -61,14 +62,24 @@ export function Library(props: {
   const [text, setText] = useState("");
   const [sort, setSort] = useState(savedSort);
   const waiting = useWaiting(packs);
+  const [times, setTimes] = useState<Record<string, number>>({});
 
   const refresh = useCallback(() => library.library().then(setInfo, onError), [onError]);
   // Also after a pack was added or copied.
   useEffect(() => void refresh(), [refresh, packs]);
+  // Comes later, because it takes a while with many packs. Without it, only the
+  // times are missing.
+  useEffect(() => {
+    const load = () => void library.playTimes().then(setTimes, () => {});
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [packs]);
+  const total = packs.reduce((sum, pack) => sum + (times[pack.id] ?? 0), 0);
 
   const recent = lastPack();
   const featured = packs.find((pack) => pack.id === recent) ?? packs[0];
-  const groups = arrange(packs, info, text, sort);
+  const groups = arrange(packs, info, text, sort, times);
   const names = Object.values(info).flatMap((i) => i.group ?? []);
   const menu = (pack: Pack) => (
     <PackMenu
@@ -147,7 +158,10 @@ export function Library(props: {
       />
       <JumpBackIn packs={packs} onNotice={props.onNotice} onError={props.onError} />
       <div className="heading">
-        <h2>{packs.length > 1 ? "Your packs" : "Add another pack"}</h2>
+        <div>
+          <h2>{packs.length > 1 ? "Your packs" : "Add another pack"}</h2>
+          {total >= 60 && <p className="total-time">Played for {duration(total)} in total</p>}
+        </div>
         {buttons}
       </div>
       <NewPacks />
@@ -197,9 +211,20 @@ export function Library(props: {
                     <Cover id={pack.id} />
                     <strong>{pack.name}</strong>
                     <span>{describe(pack)}</span>
+                    {sort === "time" && (
+                      <span>
+                        {times[pack.id] ? `Played for ${duration(times[pack.id])}` : "Not played yet"}
+                      </span>
+                    )}
                     <HasUpdates waiting={waiting(pack)} />
                   </button>
                   {menu(pack)}
+                  <PlayButton
+                    small
+                    pack={pack}
+                    onNotice={props.onNotice}
+                    onError={props.onError}
+                  />
                 </div>
               ))}
             </div>

@@ -124,8 +124,8 @@ fn stored_backups(pack: &Path) -> Result<Vec<StoredBackup>> {
             size: own_size(&pack.join(BACKUPS).join(&backup.id)),
             world: None,
             created: backup.created,
-            reason: backup.reason,
-            by_hand: backup.by_hand,
+            by_hand: backup.stays(),
+            reason: backup.name.unwrap_or(backup.reason),
             gone_worlds: backup.worlds.into_iter().filter(gone).collect(),
             id: backup.id,
         });
