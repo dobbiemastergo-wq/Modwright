@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { ExpectPack, Notice } from "./App";
-import { type Loader, loaderNames, minecraftVersions, type Pack } from "./api";
+import { type Loader, loaderNames, type Pack } from "./api";
 import { loaderChoices } from "./useLoaders";
 import { downloads, useJob, waitingFor } from "./downloads/downloads";
+import { MinecraftVersion } from "./MinecraftVersion";
 import * as api from "./moveApi";
 import { Dialog, Icon, Progress, Status } from "./ui";
 import "./changeVersion.css";
@@ -35,19 +36,11 @@ export function ChangeVersion(props: Props) {
 
 function ChangeDialog(props: Props & { onClose: () => void }) {
   const { pack, onClose } = props;
-  const [versions, setVersions] = useState<string[]>([pack.minecraft]);
   const [minecraft, setMinecraft] = useState(pack.minecraft);
   const [loader, setLoader] = useState<Loader>(pack.loader);
   const [report, setReport] = useState<api.MoveReport | null>(null);
   const job = useJob(KEY, pack.id);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    minecraftVersions().then(
-      (all) => setVersions(all.includes(pack.minecraft) ? all : [pack.minecraft, ...all]),
-      (e) => setError(String(e)),
-    );
-  }, [pack.minecraft]);
 
   // The answer is only of use in this window.
   const checking = useRef(0);
@@ -124,14 +117,13 @@ function ChangeDialog(props: Props & { onClose: () => void }) {
         />
       ) : (
         <form onSubmit={check}>
-          <label>
-            Minecraft version
-            <select value={minecraft} onChange={(e) => setMinecraft(e.target.value)} autoFocus>
-              {versions.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
+          <MinecraftVersion
+            value={minecraft}
+            current={pack.minecraft}
+            autoFocus
+            onChange={setMinecraft}
+            onError={(e) => setError(String(e))}
+          />
           <fieldset>
             <legend>Mod loader</legend>
             <div className="choices">

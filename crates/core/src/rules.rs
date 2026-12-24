@@ -9,6 +9,7 @@ use std::{
 use crate::{
     Dependency, DependencyKind, Loader,
     jar::{Mod, Rule, RuleKind},
+    minecraft::for_mods,
     resolve::rejects,
     versions::{Range, fabric_compare},
 };
@@ -80,7 +81,12 @@ struct Provider<'a> {
 
 impl Setup<'_> {
     pub fn problems(&self) -> Vec<Problem> {
-        let providers = self.providers();
+        let minecraft = if self.minecraft.contains(|c: char| c.is_ascii_alphabetic()) {
+            for_mods(self.minecraft)
+        } else {
+            Some(self.minecraft.to_owned())
+        };
+        let providers = self.providers(minecraft.as_deref());
         let chosen = self.chosen_copies();
         let mut seen = HashSet::new();
         let mut problems = Vec::new();
@@ -105,7 +111,8 @@ impl Setup<'_> {
     }
 
     /// Everything that answers to an id, including what the loader brings along.
-    fn providers(&self) -> HashMap<&str, Vec<Provider<'_>>> {
+    /// `minecraft` is what mods compare with, or nothing for an odd snapshot.
+    fn providers<'a>(&'a self, minecraft: Option<&'a str>) -> HashMap<&'a str, Vec<Provider<'a>>> {
         let mut map: HashMap<&str, Vec<Provider>> = HashMap::new();
         let mut built_in = |id, title, version| {
             map.entry(id).or_default().push(Provider {
@@ -115,7 +122,7 @@ impl Setup<'_> {
             });
         };
         let version = Some(self.loader_version);
-        built_in("minecraft", "Minecraft", Some(self.minecraft));
+        built_in("minecraft", "Minecraft", minecraft);
         match self.loader {
             Loader::Fabric => {
                 built_in("fabricloader", "Fabric Loader", version);
@@ -236,7 +243,10 @@ impl Setup<'_> {
             file.title.clone()
         };
         let target = there.first().map_or(rule.target.as_str(), |p| p.title);
-        let found = there.iter().find_map(|p| p.version);
+        let found = match rule.target.as_str() {
+            "minecraft" => Some(self.minecraft),
+            _ => there.iter().find_map(|p| p.version),
+        };
         let wanted = named(target, &rule.range);
         let text = match (rule.kind, found) {
             (RuleKind::Breaks, Some(v)) => {
@@ -304,4 +314,57 @@ fn named(target: &str, range: &Range) -> String {
     format!("{target} {}", range.describe())
         .trim_end()
         .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_snapshot_counts_as_the_release_it_leads_to() {
+        let problems = |minecraft: &str, range: &str| {
+            let rule = Rule {
+                kind: RuleKind::Needs,
+                target: "minecraft".into(),
+                range: Range::Fabric(vec![range.into()]),
+                unless: Vec::new(),
+            };
+            let one = Mod {
+                id: "a".into(),
+                name: "A".into(),
+                version: None,
+                provides: Vec::new(),
+                rules: vec![rule],
+                nested: false,
+            };
+            let setup = Setup {
+                minecraft,
+                loader: Loader::Fabric,
+                loader_version: "0.17.0",
+                installed: vec![Installed {
+                    key: "a".into(),
+                    title: "A".into(),
+                    project_id: None,
+                    version_id: None,
+                    dependencies: Vec::new(),
+                    mods: Some(Arc::new(vec![one])),
+                }],
+            };
+            let all = setup.problems().into_iter();
+            all.map(|p| p.text).collect::<Vec<_>>()
+        };
+        for (minecraft, range) in [
+            ("25w15a", ">=1.21.5"),
+            ("25w15a", ">=1.21.6-"),
+            ("26.4-snapshot-3", ">=26.3"),
+            ("24w14potato", ">=1.21"),
+            ("1.21.1", "1.21.x"),
+        ] {
+            assert!(problems(minecraft, range).is_empty(), "{minecraft}");
+        }
+        assert_eq!(
+            problems("26.4-snapshot-3", ">=26.4"),
+            ["A needs Minecraft 26.4 or newer. This pack would have 26.4-snapshot-3."]
+        );
+    }
 }

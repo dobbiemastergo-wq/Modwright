@@ -14,7 +14,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 use walkdir::WalkDir;
 
-use super::{Store, TEMP_PREFIX, culprit::is_searching, read_pack, write_pack};
+use super::{Store, TEMP_PREFIX, culprit::is_searching, read_pack, settings::write, write_pack};
 use crate::{Error, Pack, Result, game::playing, halt, mrpack::SHARED_FOLDERS};
 
 pub(super) const BACKUPS: &str = "backups";
@@ -22,6 +22,7 @@ pub(super) const INFO: &str = "backup.json";
 pub(super) const WORLDS: &str = "saves";
 /// Worlds can be large, so only this many automatic backups are kept.
 pub(super) const KEEP: usize = 5;
+const MAX_NAME: usize = 60;
 
 /// A change that is under way, and what is left to clean up after one.
 const SWAP: &str = ".swap";
@@ -46,12 +47,22 @@ pub struct Snapshot {
     pub reason: String,
     /// Made by the player, so it is never cleaned up automatically.
     pub by_hand: bool,
+    /// What the player calls it. It isn't cleaned up automatically either then.
+    #[serde(default)]
+    pub name: Option<String>,
     pub worlds: Vec<String>,
     /// The Minecraft version the pack had. Older backups don't say.
     #[serde(default)]
     pub minecraft: Option<String>,
     /// What the update that came right after this backup changed.
     pub changes: Vec<Change>,
+}
+
+impl Snapshot {
+    /// Whether only the player deletes it.
+    pub(super) fn stays(&self) -> bool {
+        self.by_hand || self.name.is_some()
+    }
 }
 
 impl Store {
@@ -63,6 +74,21 @@ impl Store {
     pub fn back_up(&self, id: &str) -> Result<Snapshot> {
         let folder = self.ready(id)?;
         create(&folder, "You made this backup", true, Vec::new())
+    }
+
+    /// Gives a backup a name, or takes it away.
+    pub fn name_backup(&self, id: &str, backup: &str, name: &str) -> Result<()> {
+        let folder = self.folder(id)?;
+        let name = name.trim();
+        if name.chars().count() > MAX_NAME {
+            return Err(Error::msg("That name is too long"));
+        }
+        let missing = || Error::msg("That backup no longer exists");
+        let mut all = list(&folder)?.into_iter();
+        let mut chosen = all.find(|b| b.id == backup).ok_or_else(missing)?;
+        chosen.name = (!name.is_empty()).then(|| name.to_owned());
+        let file = folder.join(BACKUPS).join(&chosen.id).join(INFO);
+        write(&file, &serde_json::to_vec_pretty(&chosen)?)
     }
 
     /// Puts the mods and settings of a backup back, and its worlds if asked. The
@@ -180,6 +206,7 @@ pub(super) fn create_with(
         created: OffsetDateTime::now_utc().unix_timestamp().max(newest + 1),
         reason: reason.to_owned(),
         by_hand,
+        name: None,
         worlds: folders_in(&game.join(WORLDS))?,
         minecraft: read_pack(folder).ok().map(|p| p.minecraft),
         changes,
@@ -214,7 +241,7 @@ pub(super) fn discard_snapshot(folder: &Path, snapshot: &Snapshot) {
 /// again next time.
 pub(super) fn clean_up(folder: &Path) {
     let all = list(folder).unwrap_or_default();
-    for old in all.iter().filter(|s| !s.by_hand).skip(KEEP) {
+    for old in all.iter().filter(|s| !s.stays()).skip(KEEP) {
         discard_snapshot(folder, old);
     }
 }

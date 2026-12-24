@@ -3,8 +3,11 @@ import type { Notice } from "./App";
 import type { Pack } from "./api";
 import { downloads, useJobs } from "./downloads/downloads";
 import { changing, isActive, type Job, type Task } from "./downloads/queue";
+import { listWorlds } from "./history/api";
+import { Glyph } from "./icons";
+import { deleteBackups } from "./storage/api";
 import * as api from "./updateApi";
-import { Dialog, Icon, Progress, Status } from "./ui";
+import { Confirm, Dialog, Icon, Progress, Status } from "./ui";
 import "./updates.css";
 
 const verdicts = {
@@ -131,6 +134,16 @@ export function useUpdates(props: {
           return refresh();
         },
       }),
+    rename: (backup: api.Backup, name: string) =>
+      api.nameBackup(pack.id, backup.id, name).then(refresh, onError),
+    remove: (backup: api.Backup) =>
+      work("Deleting a backup", {
+        work: () => deleteBackups(pack.id, [backup.id]),
+        done: () => {
+          onNotice({ text: "The backup was moved to the Recycle Bin" });
+          return refresh();
+        },
+      }),
     goBack: (backup: api.Backup, worlds: boolean) => {
       setGoingBack(null);
       work(`Going back to ${when(backup)}`, {
@@ -217,7 +230,7 @@ export function Updates({ pack, updates }: { pack: Pack; updates: Updating }) {
       {report && !busy && chosen.size > 0 && (
         <p className="none">Packyard backs up the pack and its worlds before it updates.</p>
       )}
-      <Backups updates={updates} />
+      <Backups pack={pack} updates={updates} />
     </>
   );
 }
@@ -402,8 +415,85 @@ const outcomes: Record<api.LastRun["state"], string> = {
   unclear: "It isn't clear whether the game started.",
 };
 
-function Backups({ updates }: { updates: Updating }) {
+function NameBackup(props: { backup: api.Backup; updates: Updating; onClose: () => void }) {
+  const { backup, updates, onClose } = props;
+  const [name, setName] = useState(backup.name ?? "");
+  return (
+    <Dialog title="Name this backup" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onClose();
+          void updates.rename(backup, name);
+        }}
+      >
+        <label>
+          Name
+          <input
+            value={name}
+            maxLength={60}
+            placeholder="Before the dragon"
+            onChange={(e) => setName(e.target.value)}
+            autoFocus
+          />
+        </label>
+        <p>A backup with a name stays until you delete it.</p>
+        <div className="buttons">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={!name.trim() && !backup.name}>
+            {name.trim() || !backup.name ? "Save name" : "Remove name"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function DeleteBackup(props: {
+  pack: Pack;
+  backup: api.Backup;
+  updates: Updating;
+  onClose: () => void;
+}) {
+  const { pack, backup, updates } = props;
+  /** Worlds that no other backup of the pack has, and the pack itself neither. */
+  const [lost, setLost] = useState<string[] | null>(null);
+  useEffect(() => {
+    const others = updates.backups.filter((b) => b.id !== backup.id).flatMap((b) => b.worlds);
+    const find = (here: string[]) => {
+      const kept = new Set([...others, ...here].map((w) => w.toLowerCase()));
+      setLost(backup.worlds.filter((w) => !kept.has(w.toLowerCase())));
+    };
+    // If the worlds can't be read, all of them could be lost.
+    listWorlds(pack.id).then(
+      (all) => find(all.filter((w) => w.here).map((w) => w.folder)),
+      () => find([]),
+    );
+  }, [pack.id, backup, updates.backups]);
+  if (!lost) return null;
+  return (
+    <Confirm
+      title={`Delete ${backup.name ?? `the backup of ${when(backup)}`}?`}
+      text={
+        "It moves to the Recycle Bin. You can't go back to a deleted backup in Packyard." +
+        (lost.length ? ` Careful: ${names(lost)} ${lost.length === 1 ? "isn't" : "aren't"} in the pack any more.` : "")
+      }
+      action="Delete backup"
+      onConfirm={() => {
+        props.onClose();
+        updates.remove(backup);
+      }}
+      onClose={props.onClose}
+    />
+  );
+}
+
+function Backups({ pack, updates }: { pack: Pack; updates: Updating }) {
   const { backups, run, busy } = updates;
+  const [naming, setNaming] = useState<api.Backup | null>(null);
+  const [deleting, setDeleting] = useState<api.Backup | null>(null);
   return (
     <section className="update-section">
       <div className="heading">
@@ -413,16 +503,17 @@ function Backups({ updates }: { updates: Updating }) {
         </button>
       </div>
       <p>
-        Each one has the mods, settings and worlds. Your own backups stay. Of the automatic ones,
-        the last five are kept.
+        Each one has the mods, settings and worlds. Your own backups stay, and so do those
+        with a name. Of the automatic ones, the last five are kept.
       </p>
       {backups.length > 0 && (
         <ul className="list update-list">
           {backups.map((b) => (
             <li key={b.id}>
               <div className="what">
-                <strong>{b.reason}</strong>
+                <strong>{b.name ?? b.reason}</strong>
                 <span>
+                  {b.name && `${b.reason} · `}
                   {when(b)} · {count(b.worlds.length, "world")}
                 </span>
                 {run?.backup.id === b.id && <span className="reason">{outcomes[run.state]}</span>}
@@ -434,9 +525,39 @@ function Backups({ updates }: { updates: Updating }) {
               >
                 Go back
               </button>
+              <div className="backup-tools">
+                <button
+                  className="quiet"
+                  aria-label={`Name the backup of ${when(b)}`}
+                  title="Name"
+                  onClick={() => setNaming(b)}
+                >
+                  <Glyph name="draw" />
+                </button>
+                <button
+                  className="quiet"
+                  aria-label={`Delete the backup of ${when(b)}`}
+                  title="Delete"
+                  disabled={busy !== undefined}
+                  onClick={() => setDeleting(b)}
+                >
+                  <Glyph name="bin" />
+                </button>
+              </div>
             </li>
           ))}
         </ul>
+      )}
+      {naming && (
+        <NameBackup backup={naming} updates={updates} onClose={() => setNaming(null)} />
+      )}
+      {deleting && (
+        <DeleteBackup
+          pack={pack}
+          backup={deleting}
+          updates={updates}
+          onClose={() => setDeleting(null)}
+        />
       )}
     </section>
   );

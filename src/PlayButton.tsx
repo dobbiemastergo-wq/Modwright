@@ -1,40 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { Notice, ToPlay } from "./App";
 import * as api from "./api";
-import { GAME_ENDED } from "./crash/Crash";
 import { downloads, useJobs } from "./downloads/downloads";
 import { changing, type Task } from "./downloads/queue";
 import { Glyph } from "./icons";
+import { LowMemory } from "./LowMemory";
+import { stopped, usePlaying } from "./playing";
+import { checkMemory, type MemoryCheck } from "./settings/api";
 import { Dialog } from "./ui";
 import { playWorld } from "./worlds/api";
-
-const CHECK_EVERY = 2000;
-
-/** Whether this pack's game is running, also when it was started elsewhere. */
-function usePlaying(id: string) {
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    let current = true;
-    async function check() {
-      // If a check fails, keep what we knew and try again.
-      const running = await api.playing().catch(() => null);
-      if (!current) return;
-      if (running) setPlaying(running.includes(id));
-      timer = setTimeout(() => void check(), CHECK_EVERY);
-    }
-    void check();
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [id]);
-  useEffect(() => {
-    if (!playing) return;
-    return () => void window.dispatchEvent(new Event(GAME_ENDED));
-  }, [playing]);
-  return [playing, setPlaying] as const;
-}
 
 const playKey = (id: string) => `play ${id}`;
 
@@ -51,9 +25,13 @@ export function prepareToPlay<T>(pack: api.Pack, task: Pick<Task<T>, "work" | "d
   });
 }
 
-/** Asks to close the official launcher first, because it only reads its list once. */
+/**
+ * What comes before playing: a warning if the PC is low on memory, and closing the
+ * official launcher, because it only reads its list once.
+ */
 export function useLauncher(pack: api.Pack, onError: (error: unknown) => void) {
   const [next, setNext] = useState<(() => void) | null>(null);
+  const [low, setLow] = useState<{ memory: MemoryCheck; go: () => void } | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function run(action: () => Promise<void>) {
@@ -66,11 +44,17 @@ export function useLauncher(pack: api.Pack, onError: (error: unknown) => void) {
       setBusy(false);
     }
   }
-  /** Does nothing if the player wants to keep the launcher open. */
+  const askToClose = async (go: () => void) => {
+    if (await api.canCloseLauncher()) setNext(() => go);
+    else go();
+  };
+  /** Does nothing if the player changes their mind at one of the questions. */
   const whenClosed = (go: () => void) =>
     run(async () => {
-      if (await api.canCloseLauncher()) setNext(() => go);
-      else go();
+      // If it can't be checked, that is no reason not to play.
+      const memory = await checkMemory(pack.id).catch(() => null);
+      if (memory && !memory.enough) setLow({ memory, go });
+      else await askToClose(go);
     });
   const close = (go: () => void) =>
     run(async () => {
@@ -79,7 +63,17 @@ export function useLauncher(pack: api.Pack, onError: (error: unknown) => void) {
       go();
     });
 
-  const question = next && (
+  const question = low ? (
+    <LowMemory
+      pack={pack}
+      memory={low.memory}
+      onPlay={() => {
+        setLow(null);
+        void run(() => askToClose(low.go));
+      }}
+      onClose={() => setLow(null)}
+    />
+  ) : next && (
     <Dialog title="Close the Minecraft Launcher?" onClose={() => setNext(null)}>
       <p>It can't pick up {pack.name} while it's open. Close it now? It opens again by itself.</p>
       <div className="buttons">
@@ -124,12 +118,14 @@ export function PlayButton(props: {
   pack: api.Pack;
   /** Play it right away, as a shortcut asks for. */
   play?: ToPlay | null;
+  /** Only a small round button, for in a list of packs. */
+  small?: boolean;
   onPlay?: () => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
   const { pack } = props;
-  const [playing, setPlaying] = usePlaying(pack.id);
+  const playing = usePlaying(pack.id);
   const [busy, setBusy] = useState(false);
   const launcher = useLauncher(pack, props.onError);
   const jobs = useJobs();
@@ -172,7 +168,7 @@ export function PlayButton(props: {
   const stop = () =>
     run(async () => {
       await api.stop(pack.id);
-      setPlaying(false);
+      stopped(pack.id);
     });
 
   // Once is enough: every shortcut opens the page anew.
@@ -187,6 +183,19 @@ export function PlayButton(props: {
   }
   useEffect(() => void start(), [props.play]);
 
+  if (playing && props.small) {
+    return (
+      <button
+        className="play-small"
+        aria-label={`Stop ${pack.name}`}
+        title={busy ? "Stopping…" : "Playing now. Click to stop."}
+        disabled={busy}
+        onClick={() => void stop()}
+      >
+        <Glyph name="stop" />
+      </button>
+    );
+  }
   if (playing) {
     return (
       <>
@@ -205,6 +214,22 @@ export function PlayButton(props: {
   if (busy && change) text = "Starts after download…";
   else if (preparing && !preparing.hidden) text = `Setting up ${api.loaderNames[pack.loader]}…`;
   else if (starting || preparing) text = "Getting ready…";
+  if (props.small) {
+    return (
+      <>
+        <button
+          className="primary play-small"
+          aria-label={text === "Play" ? `Play ${pack.name}` : `${pack.name}: ${text}`}
+          title={text}
+          disabled={starting || preparing !== undefined}
+          onClick={() => void play(null)}
+        >
+          <Glyph name="play" />
+        </button>
+        {launcher.question}
+      </>
+    );
+  }
   return (
     <>
       <button

@@ -44,6 +44,9 @@ const SHOW_AFTER = 1000;
 
 export const isActive = (job: Job) => job.state !== "done" && job.state !== "failed";
 
+/** Something is lost when Packyard closes now. Not so for work that only looks. */
+export const stopsWhenClosed = (job: Job) => isActive(job) && !job.hidden && !job.task.check;
+
 /**
  * Runs work in the order it was started. What is for the same pack runs one after
  * the other, because each piece builds on the one before it.

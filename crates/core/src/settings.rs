@@ -27,6 +27,9 @@ pub struct Defaults {
     pub window: Option<Window>,
     /// Extra options for Java.
     pub java_args: String,
+    /// Not to ask Windows for the fast graphics card. Every pack uses the same Java,
+    /// so a pack can't have its own setting for this.
+    pub windows_chooses_card: bool,
 }
 
 /// One pack's own settings. A setting that is missing follows [`Defaults`],
@@ -68,6 +71,7 @@ impl Defaults {
             memory: own.memory.unwrap_or(self.memory),
             window: own.window.unwrap_or(self.window),
             java_args: own.java_args.as_ref().unwrap_or(&self.java_args).clone(),
+            windows_chooses_card: self.windows_chooses_card,
         }
     }
 }
@@ -127,6 +131,7 @@ pub struct LaunchOptions {
     pub(crate) window: Option<Window>,
     /// A small PNG image.
     pub(crate) icon: Option<Vec<u8>>,
+    pub(crate) fast_card: bool,
 }
 
 impl LaunchOptions {
@@ -201,6 +206,37 @@ pub(crate) fn needed_memory(mods: usize) -> u32 {
     }
 }
 
+/// Whether there is enough free memory to play a pack now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct MemoryCheck {
+    /// What the pack may use, in GB.
+    pub needs: u32,
+    /// In bytes.
+    pub free: u64,
+    pub enough: bool,
+}
+
+impl MemoryCheck {
+    pub(crate) fn now(needs: u32) -> Self {
+        let free = System::new().map(|mut system| {
+            system.refresh_memory();
+            system.available_memory()
+        });
+        // If it can't be measured, there is nothing to warn about.
+        free.map_or(Self::with(needs, u64::MAX), |free| Self::with(needs, free))
+    }
+
+    /// Minecraft rarely fills all of it at once, and Windows can make some room.
+    fn with(needs: u32, free: u64) -> Self {
+        let enough = free.saturating_add(GIB) >= u64::from(needs) * GIB;
+        Self {
+            needs,
+            free,
+            enough,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -221,6 +257,14 @@ mod tests {
             let advice = MemoryAdvice::with(total);
             assert_eq!((advice.suggest(mods), advice.most), (suggested, most));
         }
+    }
+
+    #[test]
+    fn warns_when_memory_is_short() {
+        for (needs, free, enough) in [(4, 4, true), (4, 3, true), (4, 2, false), (2, 0, false)] {
+            assert_eq!(MemoryCheck::with(needs, free * GIB).enough, enough);
+        }
+        assert!(MemoryCheck::with(4, u64::MAX).enough);
     }
 
     #[test]
