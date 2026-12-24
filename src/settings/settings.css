@@ -21,7 +21,7 @@
 .slider { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; }
 .slider strong { min-width: 56px; font-size: 18px; }
 .slider span { color: var(--muted); }
-.slider input[type="range"] { height: 28px; padding: 0; border: 0; background: none; accent-color: var(--accent); cursor: pointer; }
+.slider input[type="range"] { height: 28px; padding: 0; border: 0; background: none; accent-color: var(--mark); cursor: pointer; }
 
 .size, .java { display: flex; align-items: center; gap: 12px; }
 .size span { color: var(--muted); }

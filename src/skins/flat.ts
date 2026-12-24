@@ -65,7 +65,7 @@ export function drawFlat(
   }
   context.globalAlpha = 1;
   if (marked) {
-    context.strokeStyle = themeColour("--accent");
+    context.strokeStyle = themeColour("--mark");
     context.lineWidth = 3;
     const y = Math.floor(marked.index / SIZE);
     context.strokeRect((marked.index % SIZE) * SCALE, y * SCALE, SCALE, SCALE);

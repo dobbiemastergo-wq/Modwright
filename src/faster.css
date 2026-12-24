@@ -1,4 +1,4 @@
-.make-faster .glyph { color: var(--accent); }
+.make-faster .glyph { color: var(--mark); }
 
 dialog:has(.faster) { width: min(600px, 92vw); }
 .faster { display: grid; gap: 14px; }

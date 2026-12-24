@@ -56,6 +56,12 @@ When it isn't clear what is wrong, Packyard switches part of the mods off. You p
 
 Packyard remembers which servers you played on, and with which pack. Press Play next to one, and the game goes there when it starts.
 
+## Your colours
+
+<img src="docs/img/light.webp" width="720" alt="Packyard's library in the light theme, with blue buttons.">
+
+Packyard is dark unless you choose the light theme, or let it follow Windows. Pick a colour for the buttons and highlights too, or mix your own.
+
 ## Everything else
 
 **Making packs**
