@@ -314,6 +314,12 @@ function Report({ report, updates }: { report: api.UpdateReport; updates: Updati
                   {u.from ? `${u.from} to ${u.to}` : u.to}
                   {u.also_adds.length > 0 && ` · also adds ${u.also_adds.join(", ")}`}
                 </span>
+                {u.newer && (
+                  <span className="reason">
+                    This is the newest version that works. {u.newer.version} would break your pack:{" "}
+                    {u.newer.reason}
+                  </span>
+                )}
                 {u.reasons.map((reason) => (
                   <span className="reason" key={reason}>
                     {reason}

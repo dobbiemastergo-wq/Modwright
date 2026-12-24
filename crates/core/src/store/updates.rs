@@ -26,9 +26,11 @@ use crate::{
 };
 
 mod faster;
+mod older;
 mod waiting;
 
 pub use faster::{Faster, LeftOut, Suggestion};
+use older::Passed;
 pub use waiting::Waiting;
 
 /// Downloaded updates that haven't been applied, in the folder with all packs.
@@ -57,6 +59,15 @@ pub struct Update {
     pub reasons: Vec<String>,
     /// Titles of what has to be added for it.
     pub also_adds: Vec<String>,
+    /// The newest version, if `to` is an older one because this doesn't work.
+    pub newer: Option<NewerVersion>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewerVersion {
+    pub version: String,
+    /// Why it can't be used.
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -118,9 +129,25 @@ impl Store {
         let pack = read_pack(&folder)?;
         let game = folder.join("files");
         let (files, mut unchecked) = updatable(&pack, &game)?;
-        let candidates = find_candidates(api, &pack, &files, &mut unchecked).await?;
+        let found = find_candidates(api, &pack, &files, &mut unchecked).await?;
+        let (candidates, sources) = found.into_iter().unzip();
         let cache = self.cache(id);
-        let mut report = examine(api, pack, candidates, &game, &cache, progress).await?;
+        let check = prepare(api, pack.clone(), candidates, &game, &cache, progress).await?;
+        let (check, chosen, mut passed) =
+            older::choose(api, check, sources, &cache, progress).await?;
+        let mut report = finish(&check, &chosen, &cache)?;
+        for update in &mut report.updates {
+            match passed.remove(&update.key) {
+                Some(Passed::For(newer)) => update.newer = Some(newer),
+                Some(Passed::Tried(1)) => update
+                    .reasons
+                    .push("The version before it doesn't work either.".into()),
+                Some(Passed::Tried(n)) if n > 1 => update
+                    .reasons
+                    .push(format!("The {n} versions before it don't work either.")),
+                _ => {}
+            }
+        }
         unchecked.append(&mut report.unchecked);
         report.unchecked = unchecked;
         Ok(report)
@@ -155,7 +182,7 @@ impl Store {
         let chosen: Option<Selection> = keys.iter().map(position).collect();
         let chosen = chosen.filter(|c| !c.is_empty()).ok_or_else(again)?;
 
-        let check = Check::new(&plan, &game, cache)?;
+        let check = Check::new(plan, &game, cache)?;
         if let Some(reason) = check.refusal(&chosen) {
             return Err(Error::msg(format!(
                 "Nothing was changed, because the pack wouldn't start. {reason}"
@@ -170,7 +197,12 @@ impl Store {
             all => format!("Before {} updates", all.len()),
         };
         let mut swap = Swap::begin(&folder)?;
-        let old = plan.pack.files.iter().filter(|f| !pack.files.contains(f));
+        let old = check
+            .plan
+            .pack
+            .files
+            .iter()
+            .filter(|f| !pack.files.contains(f));
         let old: Vec<&PackFile> = old.collect();
         let mut staged = BTreeMap::new();
         for kind in old.iter().copied().chain(&added).filter_map(Kind::of) {
@@ -222,15 +254,31 @@ pub(super) async fn examine(
     cache: &Path,
     progress: Progress<'_>,
 ) -> Result<UpdateReport> {
+    let check = prepare(api, pack, candidates, game, cache, progress).await?;
+    finish(&check, &check.best(), cache)
+}
+
+/// Downloads the new files to an empty `cache`, to try them out.
+async fn prepare(
+    api: &Api,
+    pack: Pack,
+    candidates: Vec<Candidate>,
+    game: &Path,
+    cache: &Path,
+    progress: Progress<'_>,
+) -> Result<Check> {
     if cache.exists() {
         fs::remove_dir_all(cache)?;
     }
     fs::create_dir_all(cache)?;
     download_all(api, &to_download(&candidates), cache, progress).await?;
-    let plan = Plan { pack, candidates };
-    fs::write(cache.join(PLAN), serde_json::to_vec(&plan)?)?;
-    let check = Check::new(&plan, game, cache)?;
-    let mut report = check.report();
+    Check::new(Plan { pack, candidates }, game, cache)
+}
+
+/// Saves the plan, so that it can be applied, and reports on it.
+fn finish(check: &Check, chosen: &Selection, cache: &Path) -> Result<UpdateReport> {
+    fs::write(cache.join(PLAN), serde_json::to_vec(&check.plan)?)?;
+    let mut report = check.report(chosen);
     report.unchecked = check.strangers().collect();
     Ok(report)
 }
@@ -344,12 +392,14 @@ async fn find_newer<'a>(api: &Api, pack: &Pack, files: &[&'a PackFile]) -> Resul
     Ok(all)
 }
 
-async fn find_candidates(
+/// Everything that has a newer version, with where it came from. That is nothing
+/// for the mod loader.
+async fn find_candidates<'a>(
     api: &Api,
     pack: &Pack,
-    files: &[&PackFile],
+    files: &[&'a PackFile],
     unchecked: &mut Vec<Unchecked>,
-) -> Result<Vec<Candidate>> {
+) -> Result<Vec<(Candidate, Option<Newer<'a>>)>> {
     let mut candidates = Vec::new();
     for newer in find_newer(api, pack, files).await? {
         let Newer { file, kind, .. } = newer;
@@ -361,20 +411,24 @@ async fn find_candidates(
             continue;
         };
         if let Some(next) = &newer.next {
-            candidates.push(candidate(api, pack, file, kind, now, next).await?);
+            let candidate = candidate(api, pack, file, kind, now, next).await?;
+            candidates.push((candidate, Some(newer)));
         }
     }
 
     // Forge and Quilt have no list of versions to look at yet.
     match api.loader_version(pack.loader, &pack.minecraft).await {
-        Ok(version) if is_newer(&version, &pack.loader_version) => candidates.push(Candidate {
-            key: LOADER_KEY.into(),
-            file: None,
-            test_version: version.contains('-') && !pack.loader_version.contains('-'),
-            loader_version: Some(version),
-            extras: Vec::new(),
-            blocked: None,
-        }),
+        Ok(version) if is_newer(&version, &pack.loader_version) => {
+            let candidate = Candidate {
+                key: LOADER_KEY.into(),
+                file: None,
+                test_version: version.contains('-') && !pack.loader_version.contains('-'),
+                loader_version: Some(version),
+                extras: Vec::new(),
+                blocked: None,
+            };
+            candidates.push((candidate, None));
+        }
         Ok(_) | Err(Error::Message(_)) => {}
         Err(error) => return Err(error),
     }
@@ -461,35 +515,50 @@ fn to_download(candidates: &[Candidate]) -> Vec<PackFile> {
 }
 
 /// A plan with the rules of all files involved, to try out selections with.
-struct Check<'a> {
-    plan: &'a Plan,
+struct Check {
+    plan: Plan,
     /// The mods folder as it is now, including files Packyard didn't put there.
     now: Vec<Installed>,
     /// Rules of new files by their hash.
-    new: HashMap<&'a str, Option<Arc<Vec<Mod>>>>,
+    new: HashMap<String, Option<Arc<Vec<Mod>>>>,
     known: HashSet<ProblemId>,
 }
 
-impl<'a> Check<'a> {
-    fn new(plan: &'a Plan, game: &Path, cache: &Path) -> Result<Self> {
-        let loader = plan.pack.loader;
-        let read = |path: &Path| jar::read(path, loader).ok().map(Arc::new);
+impl Check {
+    fn new(plan: Plan, game: &Path, cache: &Path) -> Result<Self> {
         let now = mods_in(&plan.pack, game)?;
-        let mut new = HashMap::new();
-        for c in plan.candidates.iter().filter(|c| c.blocked.is_none()) {
-            for file in c.file.iter().chain(&c.extras).filter(|f| is_mod(f)) {
-                new.insert(file.sha512.as_str(), read(&cache.join(cached(file))));
-            }
-        }
+        let Plan { pack, candidates } = plan;
         let mut check = Self {
-            plan,
+            plan: Plan {
+                pack,
+                candidates: Vec::new(),
+            },
             now,
-            new,
+            new: HashMap::new(),
             known: HashSet::new(),
         };
+        for candidate in candidates {
+            check.add(candidate, cache);
+        }
         let before = check.problems(&Selection::new());
         check.known = before.into_iter().map(|p| p.id).collect();
         Ok(check)
+    }
+
+    /// Adds a candidate whose files are in `cache`, and returns its place.
+    fn add(&mut self, candidate: Candidate, cache: &Path) -> usize {
+        if candidate.blocked.is_none() {
+            let files = candidate.file.iter().chain(&candidate.extras);
+            for file in files.filter(|f| is_mod(f)) {
+                if !self.new.contains_key(&file.sha512) {
+                    let rules = jar::read(&cache.join(cached(file)), self.plan.pack.loader);
+                    self.new
+                        .insert(file.sha512.clone(), rules.ok().map(Arc::new));
+                }
+            }
+        }
+        self.plan.candidates.push(candidate);
+        self.plan.candidates.len() - 1
     }
 
     /// Files in the mods folder that the pack doesn't know about.
@@ -587,9 +656,9 @@ impl<'a> Check<'a> {
             || mods.is_some_and(|mods| mods.iter().any(|m| m.answers_to(target)))
     }
 
-    fn report(&self) -> UpdateReport {
-        let best = self.best();
-        let doubts = self.problems(&best);
+    /// Says what each candidate would do, next to the `best` selection.
+    fn report(&self, best: &Selection) -> UpdateReport {
+        let doubts = self.problems(best);
         let mut updates = Vec::new();
         for (i, c) in self.plan.candidates.iter().enumerate() {
             let mut reasons = Vec::new();
@@ -629,6 +698,7 @@ impl<'a> Check<'a> {
                 risk,
                 reasons,
                 also_adds: c.extras.iter().map(|f| f.title.clone()).collect(),
+                newer: None,
             });
         }
         // The safe ones have to be safe without the others too.

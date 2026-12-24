@@ -87,6 +87,12 @@ impl Shop {
         version
     }
 
+    fn version(&self, project: &str, number: u32) -> Value {
+        let id = format!("{project}-v{number}");
+        let mut all = self.versions.values();
+        all.find(|v| v["id"] == id).unwrap().clone()
+    }
+
     /// Makes the versions so far known to the server and puts them in a new pack.
     pub(super) async fn pack_with(&self, projects: &[&str]) -> Pack {
         let mut pack = self
@@ -143,9 +149,11 @@ impl Shop {
                 .mount(&self.w.server)
                 .await;
         }
-        for (project, version) in &self.newest {
+        for project in self.newest.keys() {
+            let all = self.versions.values();
+            let own: Vec<&Value> = all.filter(|v| v["project_id"] == *project).collect();
             let at = format!("/project/{project}/version");
-            self.w.get(&at, json!([version])).await;
+            self.w.get(&at, json!(own)).await;
         }
     }
 
@@ -273,6 +281,130 @@ async fn holds_back_only_the_update_that_breaks_the_pack() {
     assert!(s.w.store.backups(&pack.id).unwrap().is_empty());
     s.apply(&pack, &["mods/c-1.jar"]).unwrap();
     assert_eq!(s.mods(&pack), ["a-1.jar", "b-1.jar", "c-2.jar"]);
+}
+
+fn needs_mod(id: &str, range: &str) -> Value {
+    json!({ "depends": { id: range } })
+}
+
+fn versions(report: &UpdateReport) -> Vec<(&str, &str, Risk)> {
+    let updates = report.updates.iter();
+    updates
+        .map(|u| (u.title.as_str(), u.to.as_str(), u.risk))
+        .collect()
+}
+
+#[tokio::test]
+async fn offers_the_newest_version_that_works() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let plain = || json!({});
+    s.sell("a", 1, fabric("a", "1.0", plain()), json!([])).await;
+    let b = fabric("b", "1.0", needs_mod("a", "<4"));
+    s.sell("b", 1, b, json!([])).await;
+    let pack = s.pack_with(&["a", "b"]).await;
+    s.sell("a", 2, fabric("a", "2.0", plain()), json!([])).await;
+    s.sell("a", 3, fabric("a", "3.0", plain()), json!([])).await;
+    // A fix for people who stay on an old version.
+    s.sell("a", 4, fabric("a", "0.9", plain()), json!([])).await;
+    s.sell("a", 5, fabric("a", "4.0", plain()), json!([])).await;
+    s.sell("a", 6, fabric("a", "5.0", plain()), json!([])).await;
+    s.open().await;
+
+    let report = s.check(&pack).await;
+    assert_eq!(versions(&report), [("A", "3.0", Risk::Safe)]);
+    let newer = report.updates[0].newer.as_ref().unwrap();
+    assert_eq!(newer.version, "6.0");
+    assert_eq!(
+        newer.reason,
+        "B needs A older than 4. This pack would have 5.0."
+    );
+    s.apply(&pack, &["mods/a-1.jar"]).unwrap();
+    assert_eq!(s.mods(&pack), ["a-3.jar", "b-1.jar"]);
+}
+
+#[tokio::test]
+async fn finds_versions_for_mods_that_limit_each_other() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let plain = || json!({});
+    for project in ["a", "b", "c"] {
+        let body = fabric(project, "1.0", plain());
+        s.sell(project, 1, body, json!([])).await;
+    }
+    let pack = s.pack_with(&["a", "b", "c"]).await;
+    // Every B needs its own A, and C needs a B that isn't the newest.
+    for n in 2..=5 {
+        let version = format!("{n}.0");
+        let a = fabric("a", &version, plain());
+        s.sell("a", n, a, json!([])).await;
+        let b = fabric("b", &version, needs_mod("a", &format!("{n}.x")));
+        s.sell("b", n, b, json!([])).await;
+    }
+    let c = fabric("c", "2.0", needs_mod("b", ">=2 <4"));
+    s.sell("c", 2, c, json!([])).await;
+    s.open().await;
+
+    let report = s.check(&pack).await;
+    assert_eq!(
+        versions(&report),
+        [
+            ("A", "3.0", Risk::Safe),
+            ("B", "3.0", Risk::Safe),
+            ("C", "2.0", Risk::Safe),
+        ]
+    );
+    assert!(report.updates[2].newer.is_none());
+    let keys = ["mods/a-1.jar", "mods/b-1.jar", "mods/c-1.jar"];
+    s.apply(&pack, &keys).unwrap();
+    assert_eq!(s.mods(&pack), ["a-3.jar", "b-3.jar", "c-2.jar"]);
+}
+
+#[tokio::test]
+async fn goes_back_when_the_newest_needs_something_that_is_gone() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    for n in 1..=3 {
+        let deps = if n == 3 {
+            json!([needs("gone")])
+        } else {
+            json!([])
+        };
+        let body = fabric("a", &format!("{n}.0"), json!({}));
+        s.sell("a", n, body, deps).await;
+        if n == 1 {
+            s.w.get("/project/gone/version", json!([])).await;
+        }
+    }
+    s.newest.insert("a".into(), s.version("a", 1));
+    let pack = s.pack_with(&["a"]).await;
+    s.newest.insert("a".into(), s.version("a", 3));
+    s.open().await;
+    let report = s.check(&pack).await;
+    assert_eq!(versions(&report), [("A", "2.0", Risk::Safe)]);
+    let newer = report.updates[0].newer.as_ref().unwrap();
+    assert!(newer.reason.contains("no version for Fabric 1.21.1"));
+}
+
+#[tokio::test]
+async fn says_so_when_older_versions_do_not_work_either() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    s.sell("b", 1, fabric("b", "1.0", needs_mod("a", "1.x")), json!([]))
+        .await;
+    let pack = s.pack_with(&["a", "b"]).await;
+    for n in 2..=8 {
+        let body = fabric("a", &format!("{n}.0"), json!({}));
+        s.sell("a", n, body, json!([])).await;
+    }
+    s.open().await;
+    let report = s.check(&pack).await;
+    assert_eq!(versions(&report), [("A", "8.0", Risk::WouldBreak)]);
+    assert_eq!(
+        report.updates[0].reasons,
+        [
+            "B needs A 1.x. This pack would have 8.0.",
+            "The 6 versions before it don't work either.",
+        ]
+    );
 }
 
 #[tokio::test]
@@ -720,6 +852,92 @@ async fn safe_updates_are_also_safe_without_the_others() {
 }
 
 /// Checks a real pack with old versions against the real Modrinth.
+/// Everything Modrinth has of a mod for Minecraft 1.21.1, newest first.
+async fn live_versions(project: &str, loader: Loader) -> Vec<Value> {
+    let url = format!("https://api.modrinth.com/v2/project/{project}/version");
+    let query = [
+        ("loaders", format!("[\"{}\"]", loader.accepted_tags()[0])),
+        ("game_versions", "[\"1.21.1\"]".to_owned()),
+    ];
+    let client = reqwest::Client::builder().user_agent("Packyard tests");
+    let request = client.build().unwrap().get(url).query(&query);
+    request.send().await.unwrap().json().await.unwrap()
+}
+
+fn live_file(title: &str, version: &Value) -> PackFile {
+    let file = &version["files"][0];
+    let text = |v: &Value| v.as_str().unwrap().to_owned();
+    PackFile {
+        path: format!("mods/{}", text(&file["filename"])),
+        title: title.into(),
+        version_number: Some(text(&version["version_number"])),
+        project_id: Some(text(&version["project_id"])),
+        version_id: Some(text(&version["id"])),
+        icon_url: None,
+        url: text(&file["url"]),
+        sha1: text(&file["hashes"]["sha1"]),
+        sha512: text(&file["hashes"]["sha512"]),
+        size: file["size"].as_u64().unwrap(),
+        automatic: false,
+        pinned: false,
+        dependencies: serde_json::from_value(version["dependencies"].clone()).unwrap(),
+    }
+}
+
+/// Iris only works with some versions of Sodium. When the player keeps an old Iris,
+/// Sodium may only go as far as that one allows.
+#[tokio::test]
+#[ignore = "needs the internet"]
+async fn live_stops_at_the_newest_version_that_works() {
+    let dir = TempDir::new().unwrap();
+    let api = Api::new(Endpoints::default()).unwrap();
+    let store = Store::open(dir.path().join("packs")).unwrap();
+    let is_release = |v: &&Value| v["version_type"] == "release";
+    let iris = live_versions("iris", Loader::Fabric).await;
+    let sodium = live_versions("sodium", Loader::Fabric).await;
+    let (mut packs, mut held_back) = (0, 0);
+    for iris in iris.iter().filter(is_release).skip(1) {
+        // The oldest Sodium that this Iris works with.
+        for sodium in sodium.iter().filter(is_release).rev() {
+            let mut pack = store
+                .create(&api, "Old", "1.21.1", Loader::Fabric)
+                .await
+                .unwrap();
+            let folder = store.folder(&pack.id).unwrap();
+            pack.files = vec![live_file("iris", iris), live_file("sodium", sodium)];
+            pack.files[0].pinned = true;
+            download_all(&api, &pack.files, &folder.join("files"), &quiet)
+                .await
+                .unwrap();
+            write_pack(&folder, &pack).unwrap();
+            let started = std::time::Instant::now();
+            let report = store.check_updates(&api, &pack.id, &quiet).await.unwrap();
+            if !report.already_broken.is_empty() {
+                continue;
+            }
+            packs += 1;
+            println!("Iris {}, {:?}", iris["version_number"], started.elapsed());
+            for u in &report.updates {
+                println!("  {u:?}");
+            }
+            let update = report.updates.iter().find(|u| u.title == "sodium");
+            if let Some(update) = update.filter(|u| u.risk != Risk::WouldBreak) {
+                held_back += usize::from(update.newer.is_some());
+                store
+                    .apply_updates(&pack.id, std::slice::from_ref(&update.key))
+                    .unwrap();
+                let again = store.check_updates(&api, &pack.id, &quiet).await.unwrap();
+                assert_eq!(again.already_broken, [""; 0]);
+                let left = again.updates.iter().find(|u| u.title == "sodium");
+                assert!(left.is_none_or(|u| u.risk == Risk::WouldBreak), "{left:?}");
+            }
+            break;
+        }
+    }
+    println!("{held_back} of {packs} packs got an older Sodium than the newest");
+    assert!(packs > 0);
+}
+
 #[tokio::test]
 #[ignore = "needs the internet"]
 async fn live_update_an_old_pack() {
@@ -733,33 +951,11 @@ async fn live_update_an_old_pack() {
         let mut pack = store.create(&api, "Old", "1.21.1", loader).await.unwrap();
         let folder = store.folder(&pack.id).unwrap();
         for project in projects {
-            let url = format!("https://api.modrinth.com/v2/project/{project}/version");
-            let query = [
-                ("loaders", format!("[\"{}\"]", loader.accepted_tags()[0])),
-                ("game_versions", "[\"1.21.1\"]".to_owned()),
-            ];
-            let client = reqwest::Client::builder().user_agent("Packyard tests");
-            let request = client.build().unwrap().get(url).query(&query);
-            let all: Vec<Value> = request.send().await.unwrap().json().await.unwrap();
+            let all = live_versions(project, loader).await;
             let mut releases = all.iter().filter(|v| v["version_type"] == "release");
             // The oldest full release.
             let old = releases.next_back().or(all.last()).unwrap();
-            let file = &old["files"][0];
-            pack.files.push(PackFile {
-                path: format!("mods/{}", file["filename"].as_str().unwrap()),
-                title: project.into(),
-                version_number: Some(old["version_number"].as_str().unwrap().into()),
-                project_id: Some(old["project_id"].as_str().unwrap().into()),
-                version_id: Some(old["id"].as_str().unwrap().into()),
-                icon_url: None,
-                url: file["url"].as_str().unwrap().into(),
-                sha1: file["hashes"]["sha1"].as_str().unwrap().into(),
-                sha512: file["hashes"]["sha512"].as_str().unwrap().into(),
-                size: file["size"].as_u64().unwrap(),
-                automatic: false,
-                pinned: false,
-                dependencies: serde_json::from_value(old["dependencies"].clone()).unwrap(),
-            });
+            pack.files.push(live_file(project, old));
         }
         download_all(&api, &pack.files, &folder.join("files"), &quiet)
             .await
@@ -787,7 +983,12 @@ async fn live_update_an_old_pack() {
             .collect();
         let applied = store.apply_updates(&pack.id, &usable).unwrap();
         let again = store.check_updates(&api, &pack.id, &quiet).await.unwrap();
-        assert_eq!(again.updates.len(), report.updates.len() - usable.len());
+        // Those that got an older version still have the newest one waiting.
+        let left = |u: &&Update| u.risk == Risk::WouldBreak || u.newer.is_some();
+        assert_eq!(
+            again.updates.len(),
+            report.updates.iter().filter(left).count()
+        );
         let back = store.restore(&pack.id, &applied.backup.id, true).unwrap();
         assert_eq!(back, pack);
     }
