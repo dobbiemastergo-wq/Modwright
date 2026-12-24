@@ -447,7 +447,7 @@ async fn names_the_mod_that_holds_back_the_others() {
     assert_eq!(held.by, ["D"]);
     assert_eq!(
         held.reasons,
-        ["D doesn't work with B 2 or newer. This pack would have 2.0."]
+        ["D doesn't work with the new version of B yet (2.0)."]
     );
     let titles: Vec<&str> = held.updates.iter().map(|u| u.title.as_str()).collect();
     assert_eq!(titles, ["A", "B", "C"]);
@@ -568,6 +568,16 @@ async fn live_updates_mods_that_depend_on_each_other() {
         let updates: Vec<String> = updates.map(|u| format!("{} {}", u.title, u.to)).collect();
         println!("  {:?} holds back {updates:?}: {:?}", held.by, held.reasons);
     }
+    let started = std::time::Instant::now();
+    let waiting = store.waiting_updates(&api, &pack.id).await.unwrap();
+    println!("  the library says {waiting:?}, {:?}", started.elapsed());
+    let started = std::time::Instant::now();
+    assert_eq!(
+        store.waiting_updates(&api, &pack.id).await.unwrap(),
+        waiting
+    );
+    println!("  and again after {:?}", started.elapsed());
+    assert_eq!(waiting.files, report.updates.len());
     assert_eq!(report.already_broken, [""; 0]);
     let stuck = report.updates.iter().find(|u| u.risk == Risk::WouldBreak);
     assert!(stuck.is_none(), "{stuck:?}");

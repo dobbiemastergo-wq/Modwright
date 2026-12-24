@@ -65,7 +65,7 @@ async fn groups_are_gone_without_packs() {
 }
 
 #[tokio::test]
-async fn counts_updates_without_downloading_them() {
+async fn counts_only_updates_that_can_be_installed() {
     let mut s = Shop::new(Loader::Fabric).await;
     for project in ["a", "b", "c"] {
         let body = fabric(project, "1", json!({}));
@@ -88,6 +88,34 @@ async fn counts_updates_without_downloading_them() {
     assert_eq!(waiting().await, files(2));
     s.w.store.pin(&pack.id, "mods/a-1.jar", true).unwrap();
     assert_eq!(waiting().await, files(1));
+
+    // The same check isn't made twice, and the list of updates uses its files.
+    let downloads = async || {
+        let requests = s.w.server.received_requests().await.unwrap();
+        let files = requests.iter().filter(|r| r.url.path() == "/files/b-2.jar");
+        files.count()
+    };
+    let before = downloads().await;
+    assert_eq!(waiting().await, files(1));
+    assert_eq!(s.check(&pack).await.updates.len(), 1);
+    assert_eq!(downloads().await, before);
+    s.apply(&pack, &["mods/b-1.jar"]).unwrap();
+    assert_eq!(waiting().await, files(0));
+}
+
+#[tokio::test]
+async fn does_not_count_updates_that_are_held_back() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    let needs_a = json!({ "depends": { "a": "1.x" } });
+    s.sell("a", 1, fabric("a", "1.0", json!({})), json!([]))
+        .await;
+    s.sell("b", 1, fabric("b", "1.0", needs_a), json!([])).await;
+    let pack = s.pack_with(&["a", "b"]).await;
+    s.sell("a", 2, fabric("a", "2.0", json!({})), json!([]))
+        .await;
+    s.open().await;
+    let waiting = s.w.store.waiting_updates(&s.w.api, &pack.id);
+    assert_eq!(waiting.await.unwrap(), Waiting::default());
 }
 
 #[tokio::test]

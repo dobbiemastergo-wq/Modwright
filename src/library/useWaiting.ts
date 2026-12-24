@@ -7,6 +7,16 @@ const FRESH = 30 * 60 * 1000;
 /** What was found, and when. Kept while other pages are open. */
 const known = new Map<string, { waiting: Waiting; at: number }>();
 
+/** Packs that are being looked at, because that can take a while. */
+const busy = new Map<string, Promise<Waiting>>();
+
+function look(pack: Pack, key: string) {
+  const answer =
+    busy.get(key) ?? waitingUpdates(pack.id).finally(() => busy.delete(key));
+  busy.set(key, answer);
+  return answer;
+}
+
 /** Changes when something in the pack does, so an old answer isn't used then. */
 const keyOf = (pack: Pack) =>
   [
@@ -27,9 +37,9 @@ export function useWaiting(packs: Pack[]) {
         const key = keyOf(pack);
         if (Date.now() - (known.get(key)?.at ?? 0) < FRESH) continue;
         try {
-          known.set(key, { waiting: await waitingUpdates(pack.id), at: Date.now() });
+          known.set(key, { waiting: await look(pack, key), at: Date.now() });
         } catch {
-          return; // Without internet there is nothing to show, and no reason to go on.
+          // Nothing is better than a wrong number, and other packs may still work.
         }
         if (!current) return;
         setFound((n) => n + 1);

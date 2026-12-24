@@ -248,14 +248,18 @@ impl Search<'_> {
             let mut best = None;
             for key in suspects.filter(|key| *key != LOADER_KEY && !off.contains(key)) {
                 let with = [&off[..], std::slice::from_ref(key)].concat();
-                // Between two, one that has no newer version is to blame.
-                let rank = (self.left(&newest, &with).len(), stuck.contains(key));
+                // Between two, the one that has to catch up is to blame.
+                let rank = (
+                    self.left(&newest, &with).len(),
+                    *key != problem.behind,
+                    stuck.contains(key),
+                );
                 if best.as_ref().is_none_or(|(least, _)| rank < *least) {
                     best = Some((rank, key.clone()));
                 }
             }
             match best {
-                Some(((count, _), key)) if count < left.len() && off.len() < MOST_BLOCKERS => {
+                Some(((count, ..), key)) if count < left.len() && off.len() < MOST_BLOCKERS => {
                     off.push(key);
                 }
                 _ => return Vec::new(),
@@ -302,10 +306,10 @@ impl Search<'_> {
                 *level = Some(0);
             }
         }
-        let problems = self.check.fatal(&self.selection(&with)).into_iter();
-        let reasons = problems
-            .filter(|p| off.iter().any(|key| p.involved.contains(key)))
-            .map(|p| p.text);
+        let problems = self.check.fatal(&self.selection(&with));
+        let problems = problems
+            .iter()
+            .filter(|p| off.iter().any(|key| p.involved.contains(key)));
 
         let candidates: Vec<Candidate> = self
             .selection(&used)
@@ -318,6 +322,26 @@ impl Search<'_> {
             let now = self.check.now.iter().find(|n| n.key == *key);
             now.map_or_else(|| key.clone(), |n| n.title.clone())
         };
+        let mut reasons = Vec::new();
+        for problem in problems {
+            let (own, others): (Vec<_>, Vec<_>) =
+                problem.involved.iter().partition(|key| off.contains(key));
+            let new = others
+                .iter()
+                .find_map(|key| candidates.iter().find(|c| c.key == **key));
+            let reason = match (own.first(), new) {
+                (Some(own), Some(new)) => format!(
+                    "{} doesn't work with the new version of {} yet ({}).",
+                    title(own),
+                    self.check.title(new),
+                    new_version(new)
+                ),
+                _ => problem.text.clone(),
+            };
+            if !reasons.contains(&reason) {
+                reasons.push(reason);
+            }
+        }
         let updates = candidates.iter();
         let mut updates: Vec<Update> = updates
             .map(|c| self.check.update(c, Risk::Safe, Vec::new()))
@@ -326,7 +350,7 @@ impl Search<'_> {
         let held = HeldBack {
             by: off.iter().map(title).collect(),
             icon_url: off.iter().find_map(|key| in_pack(key)?.icon_url.clone()),
-            reasons: reasons.collect(),
+            reasons,
             updates,
             can_switch_off: off.iter().all(|key| in_pack(key).is_some()),
         };
