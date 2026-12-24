@@ -35,6 +35,12 @@ When a feature is added or something looks different, change these in the same p
 - [README.md](README.md) and the website, [docs/index.html](docs/index.html). Only describe what is in the app.
 - The pictures they share. `npm run pictures` makes them all again from the app's interface with example packs, and `npm run pictures updates` makes one. It uses Microsoft Edge. To use another Chromium browser, put its path in `BROWSER_PATH`. [The script](scripts/pictures/pictures.mjs) also says how to add a picture.
 
+The website stays short, so a new feature doesn't get a section of its own:
+
+- Add it as one line of at most six words under **And all of this**, in the group where it fits. A group has at most seven lines. If it's full, join two lines or drop the least useful one.
+- The sections with a large picture are for the few things people choose Packyard for: updates, crashes, what a mod brings along, and sharing with friends. There are never more than four, and three small pictures below them. To add one, take another out, and ask first.
+- The details go in the README. A small feature is a line under **Everything else** there too.
+
 To see the website, run `npx vite docs`.
 
 What you add is shared under the project's licence, the [GPL 3.0](LICENSE). Don't add game files, or mods and pictures that you may not share.
