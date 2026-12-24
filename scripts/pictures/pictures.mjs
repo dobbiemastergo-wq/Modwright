@@ -284,6 +284,13 @@ const pictures = {
   needs: {
     width: 1180,
     height: 1200,
+    // Mod Menu is still a choice here, so that the map shows what comes with it.
+    answers: {
+      list_packs: {
+        packs: [{ ...packs[0], files: packs[0].files.filter((f) => f.version_id !== "modmenu") }, ...packs.slice(1)],
+        unreadable: [],
+      },
+    },
     go: async (tab) => {
       await button(tab, "Open pack").click();
       await button(tab, "Add more").click();

@@ -135,13 +135,55 @@ function lineBack(from: Place, to: Place) {
   return `M${x1} ${out}C${x1} ${low} ${x2} ${low} ${x2} ${into}`;
 }
 
-/** What comes along by itself with the project: all it needs, also through each other. */
-export function neededFor(map: DependencyMap) {
-  const found = new Set(map.projects.slice(0, 1).map((p) => p.id));
+/** Everything that comes along by itself with a project, also through each other. */
+function broughtBy(map: DependencyMap, start: string) {
+  const found = new Set([start]);
   // What is added to a set while it is walked through gets its turn too.
   for (const id of found) {
     for (const link of map.links) {
       if (link.from === id && link.kind === "required") found.add(link.to);
+    }
+  }
+  return found;
+}
+
+/** The project the map is about, and what comes along with it. */
+export function neededFor(map: DependencyMap) {
+  return map.projects.length ? broughtBy(map, map.projects[0].id) : new Set<string>();
+}
+
+/** What only comes along with an optional one, by its id, and which one that is. */
+export function optionalFor(map: DependencyMap) {
+  const needed = neededFor(map);
+  const start = map.projects[0]?.id;
+  const choices = map.links.filter((l) => l.from === start && l.kind === "optional");
+  const found = new Map<string, string>();
+  for (const { to: choice } of choices) {
+    for (const id of broughtBy(map, choice)) {
+      const isChoice = choices.some((l) => l.to === id);
+      if (!needed.has(id) && !isChoice && !found.has(id)) found.set(id, choice);
+    }
+  }
+  return found;
+}
+
+/**
+ * What mods in the pack need and don't have, by its id, and which mod needs it.
+ * `works` says whether a project is in the pack and switched on.
+ */
+export function missingFrom(map: DependencyMap, works: (id: string) => boolean) {
+  const found = new Map<string, string>();
+  for (const { id: owner } of map.projects.filter((p) => works(p.id))) {
+    for (const link of map.links) {
+      const isMissing = link.from === owner && link.kind === "required" && !works(link.to);
+      if (isMissing && !found.has(link.to)) found.set(link.to, owner);
+    }
+  }
+  // What is missing can need more that isn't there.
+  for (const [id, owner] of found) {
+    for (const link of map.links) {
+      const isMissing = link.from === id && link.kind === "required" && !works(link.to);
+      if (isMissing && !found.has(link.to)) found.set(link.to, owner);
     }
   }
   return found;
