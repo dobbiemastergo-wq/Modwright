@@ -21,8 +21,9 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
 
-# Two machines side by side. Each keeps its own cache of compiled libraries,
-# which only main saves: every branch can read main's, and none push it out.
+# Machines side by side, so that the slowest one decides how long it takes. The
+# caches of compiled libraries are only saved on main: every branch can read
+# those, and none push them out.
 jobs:
   code:
     runs-on: windows-latest
@@ -36,19 +37,19 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Look up the Rust version
-        id: rust
+      - name: Name the cache
+        id: libraries
         shell: bash
-        run: echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+        run: bash scripts/cache-key.sh
       - uses: actions/cache/restore@v4
         id: cache
         with:
           path: |
             ~/.cargo/registry
             target
-          key: code-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          key: code-${{ steps.libraries.outputs.key }}
           # Not on main, so that old libraries don't pile up in what it saves.
-          restore-keys: ${{ github.ref != 'refs/heads/main' && format('code-{0}-', steps.rust.outputs.version) || '' }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('code-{0}-', steps.libraries.outputs.rust) || '' }}
       - run: npm ci
       - run: npm run build
       - run: npm test
@@ -66,7 +67,9 @@ jobs:
       - run: cargo test --workspace --locked
       - name: Test against the real Modrinth and mod loader services
         if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full tests')
-        run: cargo test --workspace --locked -- --ignored --nocapture live
+        # The loaders job does the ones that are left out here.
+        run: |
+          cargo test --workspace --locked -- --ignored --nocapture live --skip loaders:: --skip server_pack::
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         with:
@@ -74,6 +77,34 @@ jobs:
             ~/.cargo/registry
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # Installing mod loaders and starting servers keeps a whole machine busy.
+  loaders:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full tests')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [loaders, server_pack]
+    env:
+      # The same as in the code job, whose cache this uses.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Name the cache
+        id: libraries
+        shell: bash
+        run: bash scripts/cache-key.sh
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: code-${{ steps.libraries.outputs.key }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('code-{0}-', steps.libraries.outputs.rust) || '' }}
+      # The whole workspace, because the libraries in the cache were compiled for that.
+      - run: cargo test --workspace --lib --locked -- --ignored --nocapture ${{ matrix.tests }}::live
 
   app:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full tests')
@@ -85,25 +116,25 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Look up the Rust version
-        id: rust
+      - name: Name the cache
+        id: libraries
         shell: bash
-        run: echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+        run: bash scripts/cache-key.sh
       - uses: actions/cache/restore@v4
         id: cache
         with:
           path: |
             ~/.cargo/registry
             target
-          key: app-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ${{ github.ref != 'refs/heads/main' && format('app-{0}-', steps.rust.outputs.version) || '' }}
+          key: fast-app-${{ steps.libraries.outputs.key }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('fast-app-{0}-', steps.libraries.outputs.rust) || '' }}
       - run: npm ci
       - name: Build the installer
         shell: bash
         run: |
           # The cache can hold an installer from an earlier build, with another name.
           rm -rf target/release/bundle
-          npx tauri build
+          npx tauri build --config tests/windows/fast-build.conf.json -- --locked --config ../tests/windows/fast-build.toml
       - uses: actions/upload-artifact@v4
         with:
           name: Packyard-installer

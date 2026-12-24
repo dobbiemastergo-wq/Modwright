@@ -49,10 +49,10 @@ const shared = mkdtempSync(join(tmpdir(), "packyard-"));
 let app, browser, page, game, launcher;
 
 async function until(what, check, seconds = 60) {
-  for (let i = 0; i < seconds * 2; i++) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
     const value = await check();
     if (value) return value;
-    await sleep(500);
+    await sleep(100);
   }
   const notice = page?.locator(".notice");
   const said = await notice?.allTextContents().catch(() => []);
