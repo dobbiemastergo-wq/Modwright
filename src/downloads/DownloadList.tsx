@@ -14,9 +14,13 @@ export function Downloads(props: { packs: Pack[]; onOpen: (id: string) => void }
   const failed = jobs.some((job) => job.state === "failed");
   return (
     <>
-      <button className="downloads-button" popoverTarget="downloads">
+      <button
+        className="downloads-button"
+        popoverTarget="downloads"
+        aria-label={active > 0 ? `Downloads, ${active} busy` : "Downloads"}
+      >
         <Glyph name="import" />
-        Downloads
+        <span className="wide">Downloads</span>
         {active > 0 ? (
           <span className="badge">{active}</span>
         ) : (

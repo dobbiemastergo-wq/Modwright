@@ -159,9 +159,9 @@ export function App() {
   return (
     <>
       <header className="bar">
-        <button className="brand" onClick={() => go("packs")}>
+        <button className="brand" aria-label="Packyard" onClick={() => go("packs")}>
           <Logo />
-          Packyard
+          <span className="wide">Packyard</span>
         </button>
         <nav className="tabs">
           <button aria-pressed={page === "packs"} onClick={() => go("packs")}>

@@ -487,10 +487,9 @@ async fn deleting_and_updating_wait_until_the_search_is_over() {
 
 #[tokio::test]
 async fn the_rest_of_the_app_leaves_a_searched_pack_alone() {
-    let (mut s, pack) = shop().await;
-    s.world(&pack, "Home", "mine");
-    s.sell("tried", 1, fabric("tried", "1.0", json!({})), json!([]))
-        .await;
+    let (s, pack) = shop().await;
+    s.w.titles(&["tried"]).await;
+    s.w.publish("tried", json!([])).await;
     let (store, id) = (&s.w.store, pack.id.as_str());
     store.back_up_world(id, "Home").unwrap();
     store.try_mod(&s.w.api, id, "tried", &quiet).await.unwrap();
@@ -512,7 +511,7 @@ async fn the_rest_of_the_app_leaves_a_searched_pack_alone() {
     let refused = [
         store.copy_pack(id, "Copy", false, &quiet).await.err(),
         store.add_files(&s.w.api, id, &[file]).await.err(),
-        store.remove_file(id, "mods/tried-1.jar").err(),
+        store.remove_file(id, "mods/tried.jar").err(),
         store.delete(id).err(),
     ];
     for error in refused {
