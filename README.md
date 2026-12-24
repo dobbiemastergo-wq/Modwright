@@ -4,9 +4,9 @@
 
 # Packyard
 
-**Make modpacks. Update them without breaking them.**
+**Mods, packs, servers and skins, all in one launcher.**
 
-A free, open-source launcher for Minecraft: Java Edition on Windows.
+A free, open-source launcher for Minecraft: Java Edition on Windows, with everything in one place: modpacks, safe updates, servers, skins and sharing with friends.
 
 [**Download**](https://github.com/dobbiemastergo-wq/Packyard/releases/latest) · [Website](https://dobbiemastergo-wq.github.io/Packyard/) · [Report a problem](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose)
 
@@ -31,6 +31,12 @@ Packyard is new. It backs up your packs and worlds before it updates them, but k
 <img src="docs/img/updates.webp" width="720" alt="A list of updates. Sodium goes to the newest version that works, because Iris Shaders needs an older one than the very newest.">
 
 Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. If the newest version of a mod would, you get the newest one that works. Every update can be undone. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
+
+## Straight back to your server
+
+<img src="docs/img/servers.webp" width="640" alt="Jump back in: a list of three servers, each with a Play button.">
+
+Packyard remembers which servers you played on, and with which pack. Press Play next to one, and the game goes there when it starts.
 
 ## What a mod brings along
 
@@ -61,7 +67,6 @@ When a pack crashes or acts strange, Packyard switches part of the mods off. You
 - Make a server for a pack, without the mods that only players need.
 
 **Playing**
-- Go straight back to a server, with the pack you used for it.
 - Look after each pack's worlds, screenshots and logs.
 - RAM, window size and Java, for all packs or for one. Copy your Minecraft options and keybinds between packs.
 - Desktop shortcuts that play a pack.
