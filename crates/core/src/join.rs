@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::{Error, Result};
 
-const DEFAULT_PORT: u16 = 25565;
+pub(crate) const DEFAULT_PORT: u16 = 25565;
 const LOOKUP_TIME: Duration = Duration::from_secs(5);
 
 /// Where a server is.
@@ -157,7 +157,7 @@ fn release(minecraft: &str) -> u32 {
 
 /// Many servers have a record that says where they really are, such as another
 /// port. Without one, the address is right as it is.
-async fn look_up(host: &str) -> Option<Address> {
+pub(crate) async fn look_up(host: &str) -> Option<Address> {
     if host.parse::<IpAddr>().is_ok() {
         return None;
     }

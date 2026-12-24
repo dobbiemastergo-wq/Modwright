@@ -19,6 +19,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -91,9 +92,28 @@ function levelFile(name, seed) {
     "Data",
     tag(8, "LevelName", text(name)),
     tag(4, "LastPlayed", long(Date.now())),
+    tag(1, "Difficulty", Buffer.from([2])),
+    tag(1, "allowCommands", Buffer.from([0])),
     group("WorldGenSettings", tag(4, "seed", long(seed))),
   );
   return gzipSync(group("", data));
+}
+
+/** A server that only says who is on it, to anyone who asks. */
+async function serveStatus() {
+  const about = {
+    version: { name: "Test 1.21.1", protocol: 767 },
+    players: { online: 2, max: 20, sample: [{ name: "Amy" }, { name: "Bob" }] },
+  };
+  const text = Buffer.from(JSON.stringify(about));
+  const number = (value) => Buffer.from([(value & 0x7f) | 0x80, value >> 7]);
+  const answer = Buffer.concat([Buffer.from([0]), number(text.length), text]);
+  const server = createServer((player) => {
+    player.on("error", () => {});
+    player.once("data", () => player.write(Buffer.concat([number(answer.length), answer])));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return server;
 }
 
 /** Answers the Windows file picker that the last click opened. */
@@ -797,6 +817,60 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await until("the server to be gone", () => !entries()["modwright-join"]);
     rmSync(log);
     await button("Open pack").click();
+  });
+
+  await t.test("add, rename and remove a server, and see who is on it", async () => {
+    const server = await serveStatus();
+    const address = `127.0.0.1:${server.address().port}`;
+    const saved = () => readFileSync(join(packs, id, "files", "servers.dat"), "latin1");
+    await button("Servers").click();
+    await button("Add a server").click();
+    await page.getByLabel("Address").fill(address);
+    await page.getByLabel("Name", { exact: true }).fill("Friends");
+    await button("Add").click();
+    await page.getByText(/^2 of 20 online · Test 1\.21\.1/).waitFor();
+    await page.getByText("Amy and Bob", { exact: true }).waitFor();
+    assert.ok(saved().includes(address) && saved().includes("Friends"));
+    await page.screenshot({ path: join(screenshots, "server-status.png") });
+    await button("Edit Friends").click();
+    await page.getByLabel("Name", { exact: true }).fill("Best friends");
+    await button("Save").click();
+    await button("Play on Best friends").waitFor();
+    await button("Edit Best friends").click();
+    await button("Remove server").click();
+    await page.getByText("Best friends was removed").waitFor();
+    assert.ok(!saved().includes(address));
+    server.close();
+  });
+
+  await t.test("add a downloaded map, change it, and look for empty land", async () => {
+    const map = join(shared, "Castle map");
+    mkdirSync(join(map, "region"), { recursive: true });
+    writeFileSync(join(map, "level.dat"), levelFile("The Castle", 7));
+    await button("Worlds and logs").click();
+    await button("Add a map").click();
+    chooseFile(join(map, "level.dat"));
+    await page.getByText("The Castle is in the worlds of", { exact: false }).waitFor();
+    const world = join(packs, id, "files", "saves", "Castle map");
+    assert.ok(existsSync(join(world, "level.dat")));
+
+    await button("More for The Castle").click();
+    await page.getByLabel("Name", { exact: true }).fill("My castle");
+    await page.getByLabel("Difficulty").selectOption("Hard");
+    await button("Save changes").click();
+    await page.getByText("My castle was changed").waitFor();
+    await button("More for My castle").click();
+    assert.equal(await page.getByLabel("Difficulty").inputValue(), "Hard");
+    await page.screenshot({ path: join(screenshots, "world-settings.png") });
+    await button("Backups").click();
+    await page.getByText("Before changing the world's settings").waitFor();
+    await button("Make smaller").click();
+    await page.getByText("There is no empty land to take out of this world.").waitFor();
+    await button("Cancel").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    rmSync(world, { recursive: true });
+    rmSync(join(packs, id, "world-backups"), { recursive: true });
+    await page.getByRole("button", { name: /^In this pack/ }).click();
   });
 
   await t.test("close the official launcher when it is in the way", async () => {

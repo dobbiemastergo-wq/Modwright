@@ -1,6 +1,8 @@
 //! Commands for the servers a player has been on.
 
-use modwright_core::{Destination, Launcher, RecentServer, Result, Server, open_launcher};
+use modwright_core::{
+    Address, Destination, Launcher, RecentServer, Result, Server, ServerStatus, open_launcher,
+};
 
 use tauri::ipc::Channel;
 
@@ -16,6 +18,31 @@ pub async fn list_servers(app: App<'_>, id: String) -> Result<Vec<Server>> {
 pub async fn recent_servers(app: App<'_>) -> Result<Vec<RecentServer>> {
     let store = app.store.lock().await.clone();
     in_background(move || store.recent_servers()).await
+}
+
+/// Who is on a server. Nothing if it doesn't answer.
+#[tauri::command]
+pub async fn server_status(address: String) -> Result<Option<ServerStatus>> {
+    let address: Address = address.parse()?;
+    Ok(modwright_core::server_status(&address).await)
+}
+
+/// Adds a server, or changes the one with the address `old`.
+#[tauri::command]
+pub async fn save_server(
+    app: App<'_>,
+    id: String,
+    old: Option<String>,
+    name: String,
+    address: String,
+) -> Result<()> {
+    let store = app.store.lock().await;
+    store.save_server(&id, old.as_deref(), &name, &address)
+}
+
+#[tauri::command]
+pub async fn remove_server(app: App<'_>, id: String, address: String) -> Result<()> {
+    app.store.lock().await.remove_server(&id, &address)
 }
 
 /// Reading a lot of files takes a moment, and nothing else should wait for it.

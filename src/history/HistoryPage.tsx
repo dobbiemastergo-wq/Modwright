@@ -34,7 +34,9 @@ export function useFresh<T>(load: () => Promise<T>, onError: (error: unknown) =>
 }
 
 /** What playing a pack leaves behind: its worlds, screenshots and logs. */
-export function HistoryPage(props: SectionProps & { onChange: (pack: Pack) => void }) {
+export function HistoryPage(
+  props: SectionProps & { onChange: (pack: Pack) => void; onAddMap: () => void },
+) {
   const { pack, onError } = props;
   const load = useCallback(() => api.playTime(pack.id), [pack.id]);
   const [time] = useFresh(load, onError);

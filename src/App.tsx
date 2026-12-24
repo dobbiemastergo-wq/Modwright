@@ -308,6 +308,7 @@ export function App() {
                 setNotice({ text: `${pack.name} was made` });
               }}
               onDeleted={(pack) => void deleted(pack)}
+              onChange={update}
               onNotice={setNotice}
               onError={fail}
             />
