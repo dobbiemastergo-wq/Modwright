@@ -166,12 +166,14 @@ const memory = () =>
         Measure-Object WorkingSetPrivate -Sum).Sum`),
   );
 
-/** 6 minimises the window, and 9 brings it back. */
+/** 6 minimises the window, and 9 brings it back. By name, because Packyard has more windows. */
 const show = (how) =>
   powershell(`
     Add-Type -Name User -Namespace Win -MemberDefinition '
-      [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr window, int how);'
-    [Win.User]::ShowWindowAsync((Get-Process packyard).MainWindowHandle, ${how})`);
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+      public static extern IntPtr FindWindow(string kind, string title);
+      [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);'
+    [Win.User]::ShowWindow([Win.User]::FindWindow("Tauri Window", "Packyard"), ${how})`);
 
 /** Like clicking its X. By name, because a shortcut can have opened it. */
 async function close() {

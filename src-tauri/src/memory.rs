@@ -21,8 +21,8 @@ impl Memory {
     }
 }
 
-/// Goes with every event of the window. Asking the window itself for something here
-/// can keep it from closing, so this only uses what the event says.
+/// Goes with every event of the window. It is still busy with that event, so this only
+/// uses what the event says.
 pub fn follow(window: &Window, event: &WindowEvent) {
     let memory = window.state::<Memory>();
     match event {
