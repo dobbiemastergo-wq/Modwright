@@ -159,8 +159,9 @@ main { max-width: var(--page); margin: 0 auto; padding: 4px 32px 96px; }
 .tabs { margin: 26px 0 16px; }
 .tabs button { background: none; color: var(--muted); }
 /* Fits on one line in the smallest window. */
-.pack-tabs { gap: 4px; margin: 14px 0 12px; }
-.pack-tabs button { padding: 0 clamp(12px, 1.7vw, 20px); }
+.pack-tabs { gap: 2px; margin: 14px 0 12px; }
+.pack-tabs button { padding: 0 clamp(9px, 3.3vw - 19px, 20px); }
+@media (max-width: 900px) { .pack-tabs button { font-size: 14px; } }
 .tabs button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
 
 .search {

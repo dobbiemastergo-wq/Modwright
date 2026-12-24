@@ -12,10 +12,12 @@ mod faster;
 mod game_settings;
 mod history;
 mod library;
+mod mod_settings;
 mod modpacks;
 mod moving;
 mod opened;
 mod pack_files;
+mod repairing;
 mod server_pack;
 mod servers;
 mod settings;
@@ -236,6 +238,8 @@ fn main() {
             pack_files::open_missing,
             pack_files::collect_downloads,
             pack_files::choose_download,
+            repairing::repair_pack,
+            repairing::replace_file,
             server_pack::make_server,
             server_pack::show_server,
             updates::check_updates,
@@ -270,6 +274,11 @@ fn main() {
             history::read_log,
             history::play_time,
             history::open_pack_folder,
+            mod_settings::mod_settings,
+            mod_settings::mod_settings_text,
+            mod_settings::change_mod_setting,
+            mod_settings::save_mod_settings_text,
+            mod_settings::undo_mod_settings,
             modpacks::search_modpacks,
             modpacks::install_modpack,
             modpacks::modrinth_app_packs,

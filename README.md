@@ -50,6 +50,12 @@ Packyard reads the crash, says in plain words what most likely went wrong, and o
 
 When it isn't clear what is wrong, Packyard switches part of the mods off. You play and say whether it still happens, until only the cause is left. Your worlds are put away in the meantime, and everything is put back afterwards.
 
+## The settings of all your mods
+
+<img src="docs/img/settings.webp" width="720" alt="A search for distance in the mod settings finds settings of Entity Culling, Jade, Simple Voice Chat and Waystones, which can be changed right there.">
+
+Mods keep their settings in files. Packyard lets you search through all of them at once and change them with switches and boxes, or as text. Every change can be undone.
+
 ## Straight back to your server
 
 <img src="docs/img/servers.webp" width="640" alt="Jump back in: a list of three servers, each with a Play button.">
@@ -65,6 +71,7 @@ Packyard remembers which servers you played on, and with which pack. Press Play 
 - Mod pages with descriptions, pictures, changelogs and a choice of version.
 - **Make it faster** suggests performance mods that fit the pack.
 - Try a mod, then keep it, or undo it with everything it brought along.
+- Check a pack for damaged or missing files, and download those again.
 
 **Sharing**
 - A code that holds the mod list itself, so it needs no server or account. Settings, and mods that aren't on Modrinth, are left out.

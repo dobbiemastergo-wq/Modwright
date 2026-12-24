@@ -16,8 +16,10 @@ import { rememberPack } from "./lastPack";
 import { MakeFaster } from "./MakeFaster";
 import { MissingFiles } from "./MissingFiles";
 import { ModPage, type Viewing } from "./modPage/ModPage";
+import { ModSettings } from "./modSettings/ModSettings";
 import { PackContents } from "./PackContents";
 import { PlayButton } from "./PlayButton";
+import { useRepair } from "./repair/Repair";
 import { PackServers } from "./servers/Servers";
 import { PackSettings } from "./settings/PackSettings";
 import { SharePack } from "./SharePack";
@@ -42,7 +44,7 @@ export function PackPage(props: {
 }) {
   const { pack } = props;
   const [tab, setTab] = useState<
-    "mods" | "find" | "updates" | "servers" | "history" | "settings"
+    "mods" | "find" | "updates" | "options" | "servers" | "history" | "settings"
   >(pack.files.length || pack.loader === "vanilla" ? "mods" : "find");
   // Not while the page is open, because then the list moves when a mod is added.
   const [small] = useState(pack.files.length > 0);
@@ -66,6 +68,7 @@ export function PackPage(props: {
   const updates = useUpdates(props);
   const adding = useAddFiles(props);
   useByHand(props);
+  const repair = useRepair(props);
   const searching = useSearch(pack.id, props.onError);
   const crashing = useCrash(pack, props.onError);
   const [startingSearch, setStartingSearch] = useState(false);
@@ -187,6 +190,9 @@ export function PackPage(props: {
         <button aria-pressed={tab === "updates"} onClick={() => setTab("updates")}>
           Updates
         </button>
+        <button aria-pressed={tab === "options"} onClick={() => setTab("options")}>
+          Mod settings
+        </button>
         <button aria-pressed={tab === "servers"} onClick={() => setTab("servers")}>
           Servers
         </button>
@@ -205,9 +211,13 @@ export function PackPage(props: {
         <PackSettings
           key={settings}
           pack={pack}
+          repair={repair}
+          onRemove={setRemoving}
           onChange={props.onChange}
           onError={props.onError}
         />
+      ) : tab === "options" ? (
+        <ModSettings pack={pack} onError={props.onError} />
       ) : tab === "servers" ? (
         <PackServers pack={pack} onNotice={props.onNotice} onError={props.onError} />
       ) : tab === "history" ? (

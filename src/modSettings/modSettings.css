@@ -1,0 +1,17 @@
+.mod-settings-help { margin: 0 0 14px 6px; color: var(--muted); }
+.settings-files { display: grid; gap: 8px; list-style: none; }
+.settings-files > li { padding: 9px 12px 9px 10px; border-radius: 18px; background: var(--surface); }
+.settings-file { display: flex; align-items: center; gap: 14px; }
+.settings-file .icon { width: 44px; height: 44px; border-radius: 12px; }
+.settings-file button { min-height: 38px; padding: 0 16px; font-size: 14px; }
+.settings-files section { margin: 10px 6px 6px 58px; }
+.settings-files h3 { margin: 18px 0 2px; font-size: 16px; }
+
+.mod-setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); align-items: center; gap: 8px 28px; padding: 10px 0; border-top: 1px solid var(--line); }
+.mod-setting strong { font-weight: 600; overflow-wrap: anywhere; }
+.mod-setting p { color: var(--muted); font-size: 13.5px; white-space: pre-line; overflow-wrap: anywhere; }
+.mod-setting input[role="switch"] { justify-self: end; }
+.mod-setting select { text-overflow: ellipsis; }
+.settings-more { margin: 10px 6px 6px 58px; color: var(--muted); }
+
+.settings-text { display: block; width: 100%; height: 56vh; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--back); color: inherit; font: 13px/1.5 Consolas, monospace; resize: none; white-space: pre; tab-size: 4; }
