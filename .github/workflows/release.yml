@@ -5,10 +5,6 @@ name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      notes:
-        description: What's new, as players will read it
-        required: true
 
 permissions:
   contents: write
@@ -24,7 +20,6 @@ jobs:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
-      NOTES: ${{ inputs.notes }}
     steps:
       # No cache here: a release is built from nothing but its own source.
       - uses: actions/checkout@v4
@@ -42,6 +37,8 @@ jobs:
           [ "$GITHUB_REF_NAME" = "$BRANCH" ] || fail "Run this on $BRANCH."
           [ "$HAS_KEY" = true ] || fail "The TAURI_SIGNING_PRIVATE_KEY secret is missing. See RELEASING.md."
           [ -n "$key" ] || fail "The public key in src-tauri/tauri.conf.json is missing. See RELEASING.md."
+          notes="release-notes/$version.md"
+          [ -s "$notes" ] || fail "Write what's new in $notes first."
           published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft | not).tag_name')
           if grep -qxF "v$version" <<< "$published"; then
             fail "Version $version is already published. Raise the version in Cargo.toml."
@@ -52,11 +49,11 @@ jobs:
       - run: npx tauri build --config src-tauri/release.conf.json -- --locked
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      - run: node scripts/latest-json.mjs "$VERSION" "$PUBLIC_KEY" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+      - run: NOTES=$(tr -d '\r' < "release-notes/$VERSION.md") node scripts/latest-json.mjs "$VERSION" "$PUBLIC_KEY" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION"
       - name: Make the draft release, in place of an older draft of this version
         run: |
           drafts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == \"v$VERSION\").id")
           for id in $drafts; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
           cd target/release/bundle/nsis
           gh release create "v$VERSION" "Packyard_${VERSION}_x64-setup.exe" latest.json \
-            --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Packyard $VERSION" --notes "$NOTES"
+            --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Packyard $VERSION" --notes-file "$GITHUB_WORKSPACE/release-notes/$VERSION.md"
