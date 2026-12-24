@@ -13,6 +13,7 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 - **Try a mod:** add a mod on trial. After you play, keep it, or undo it together with what it brought along.
 - **Safe removing:** before a mod goes, see which worlds you played with it and back up just those. Mods that only it needed can go too.
 - **Make it faster:** one button suggests well-known performance mods that fit the pack, and leaves out what clashes with it.
+- **Find the broken mod:** when a pack crashes or acts strange, Packyard switches part of the mods off, you play and say whether it still happens, until only the cause is left. Your worlds are put away in the meantime, and everything is put back afterwards.
 - **Another version:** change a pack's Minecraft version or mod loader. Packyard first shows which mods have a version for it, then makes a changed copy, or changes the pack after a backup.
 - **Mod pages:** read a mod's description, pictures and changelogs, choose which version to install, and keep a mod on the version it has.
 - **Import and export:** Modrinth packs (`.mrpack`) both ways, CurseForge packs (`.zip`) as far as that goes without access to CurseForge's API, and packs from Prism Launcher, MultiMC or a zip with mods. Mods that are only on CurseForge are downloaded by you, and Packyard adds them.
@@ -20,8 +21,10 @@ An open-source launcher for Minecraft: Java Edition on Windows that makes modpac
 - **Settings:** RAM, window size and Java options for all packs or for one, with a suggestion that suits the pack and the PC. A pack can have its own name and Java, and one of 38 drawn landscapes or your own picture as its cover. New packs start with your own Minecraft options and keybinds, and you can copy those from one pack to others.
 - **Servers:** go straight back to a server you played on, with the pack you used.
 - **Your own server:** makes a zip that runs a Minecraft server for a pack, without the mods that only players need. It downloads the server from Mojang after you agree with Minecraft's EULA.
+- **On your desktop:** a pack can have a shortcut that plays it, and double-clicking an `.mrpack` file shows what is in it before you import it.
 - **Share codes:** a code holds the mod list itself, so sharing needs no server or account. Settings and mods that aren't on Modrinth are left out.
 - **Whole modpacks:** update a pack to a newer version from Modrinth or a friend while your worlds, settings and own mods stay. Compare your mods with a friend's and match them in one go.
+- **Storage:** see how much space each pack and backup takes, and delete old backups and loader versions that no pack uses.
 - **Skins:** a skin library with a 3D preview and a built-in editor. Import a file or copy the skin a player wears. You add the skin in the official launcher, until Packyard has its own sign-in.
 
 Packyard is only a launcher. In-game features such as a HUD come from the mods you install.

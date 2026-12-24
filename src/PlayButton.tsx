@@ -48,6 +48,9 @@ export function prepareToPlay<T>(pack: api.Pack, task: Pick<Task<T>, "work" | "d
 /** Hands the pack to the official launcher, and shows when its game is running. */
 export function PlayButton(props: {
   pack: api.Pack;
+  /** Play it right away, as a shortcut asks for. */
+  play?: boolean;
+  onPlay?: () => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -102,6 +105,18 @@ export function PlayButton(props: {
       await api.stop(pack.id);
       setPlaying(false);
     });
+
+  // Once is enough: every shortcut opens the page anew.
+  const started = useRef(false);
+  async function start() {
+    if (!props.play || started.current) return;
+    started.current = true;
+    props.onPlay?.();
+    const running = await api.playing().catch((): string[] => []);
+    const already = downloads.jobs.some((job) => job.task.key === playKey(pack.id));
+    if (!already && !running.includes(pack.id)) await play(false);
+  }
+  useEffect(() => void start(), [props.play]);
 
   if (playing) {
     return (

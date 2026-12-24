@@ -48,3 +48,12 @@ Var OldResult
     ${EndIf}
   ${EndIf}
 !macroend
+
+; Shortcuts to packs, and opening pack files. An installer that first removes an
+; older version runs this uninstaller from its own folder. Then they stay.
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+  ${AndIf} $EXEDIR != $INSTDIR
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --clean-up'
+  ${EndIf}
+!macroend

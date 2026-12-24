@@ -80,6 +80,11 @@ input::placeholder { color: var(--muted); opacity: 1; }
   background: var(--back);
 }
 .bar .tabs { gap: 4px; margin: 0; }
+/* Fits on one line in the smallest window. */
+@media (max-width: 1040px) {
+  .bar .tabs button { padding: 0 14px; }
+  .bar .wide { display: none; }
+}
 .brand { gap: 12px; margin-block: 14px; padding: 0 8px; background: none; font-size: 20px; font-weight: 700; }
 .logo { width: 36px; stroke-width: 7; stroke-linejoin: round; fill: var(--accent); stroke: var(--accent); }
 .logo .piece { fill: var(--text); stroke: var(--text); }

@@ -7,7 +7,7 @@
 // on a build machine.
 
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -35,6 +35,12 @@ const minecraft = join(process.env.APPDATA, ".minecraft");
 const list = join(minecraft, "launcher_profiles.json");
 const packs = join(homedir(), "Packyard", "packs");
 const skins = join(homedir(), "Packyard", "skins");
+const desktop = execFileSync(
+  "powershell",
+  ["-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
+  { encoding: "utf8" },
+).trim();
+const shortcut = join(desktop, "First pack.lnk");
 const screenshots = "test-screenshots";
 const shared = mkdtempSync(join(tmpdir(), "packyard-"));
 
@@ -85,6 +91,10 @@ async function open() {
     ...["/d", `--remote-debugging-port=${PORT}`],
   ]);
   app = spawn(join(installed, "packyard.exe"));
+  await connect();
+}
+
+async function connect() {
   browser = await until("the app to open", () =>
     chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null),
   );
@@ -92,9 +102,10 @@ async function open() {
   page.setDefaultTimeout(60_000);
 }
 
+/** By name, because a shortcut can have opened it. */
 async function close() {
   await browser.close();
-  app.kill();
+  spawnSync("taskkill", ["/F", "/IM", "packyard.exe"]);
   await sleep(2000);
 }
 
@@ -110,7 +121,7 @@ after(async () => {
   game?.kill();
   launcher?.kill();
   await browser?.close();
-  app?.kill();
+  spawnSync("taskkill", ["/F", "/IM", "packyard.exe"]);
   execFileSync("reg", ["delete", POLICY, "/v", "packyard.exe", "/f"]);
 });
 
@@ -700,6 +711,46 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     writeFileSync(log, logBefore);
   });
 
+  await t.test("find that screenshot, and clean up old backups and loaders", async () => {
+    await button("Screenshots").click();
+    await page.getByRole("button", { name: /^Screenshot of .* in / }).click();
+    await page.locator('.wide-dialog canvas[width="128"]').waitFor();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    // Joining a server left another unused one behind earlier.
+    // One that Packyard installed for a pack that is gone, and one that is not ours.
+    const versions = join(minecraft, "versions");
+    const inUse = entries()[`modwright-${id}`].lastVersionId;
+    const [ours, theirs] = ["quilt-loader-0.1-1.21.1", "quilt-loader-0.2-1.21.1"];
+    for (const version of [ours, theirs]) {
+      mkdirSync(join(versions, version));
+      writeFileSync(join(versions, version, `${version}.json`), "{}");
+    }
+    writeFileSync(join(versions, ours, "packyard-made"), "");
+
+    const backups = join(packs, id, "world-backups");
+    assert.ok(readdirSync(backups).length > 0);
+    await button("Settings").click();
+    await button("Open storage").click();
+    const pack = page.getByRole("region", { name: "First pack" });
+    await pack.locator("summary").click();
+    for (const box of await pack.getByRole("checkbox", { name: /^Home/ }).all()) await box.check();
+    await page.screenshot({ path: join(screenshots, "storage.png"), fullPage: true });
+    await page.getByRole("button", { name: /^Delete \d+ backups? \(/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Delete backup/ }).click();
+    await until("the backups to be deleted", () => readdirSync(backups).length === 0);
+    assert.ok(existsSync(join(packs, id, "files", "saves", "Home", "level.dat")));
+
+    await page.getByRole("button", { name: /^Delete (it|all \d+) \(/ }).click();
+    await button("Delete versions").click();
+    await until("the loader to be deleted", () => !existsSync(join(versions, ours)));
+    assert.ok(existsSync(join(versions, theirs)));
+    assert.ok(existsSync(join(versions, inUse)));
+
+    await button("Packs").click();
+    await button("Open pack").click();
+  });
+
   await t.test("update an old mod, see a crash, and undo it", async () => {
     // Swaps Mod Menu for the first version that was made for this Minecraft.
     const query = new URLSearchParams({ loaders: '["fabric"]', game_versions: '["1.21.1"]' });
@@ -774,6 +825,64 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await row.getByRole("button").click();
     await dialog.getByRole("button", { name: "Go back" }).click();
     await until("the mods to be gone", () => modsIn(id).join() === before.join());
+  });
+
+  await t.test("find the mod that breaks the pack, and get everything back", async () => {
+    // The last game crashed on Mod Menu, so that one goes off first.
+    const files = join(packs, id, "files");
+    const world = (name) => join(files, "saves", name, "region", "r.0.0.mca");
+    mkdirSync(join(files, "saves", "Farm", "region"), { recursive: true });
+    writeFileSync(join(files, "saves", "Farm", "level.dat"), "not a real one");
+    writeFileSync(world("Farm"), "cows");
+    const home = readFileSync(world("Home"), "utf8");
+    const before = modsIn(id);
+    const menu = before.find((name) => name.startsWith("modmenu"));
+
+    await page.getByRole("button", { name: /^In this pack/ }).click();
+    await button("Find the broken mod").click();
+    await page.getByLabel("Try it in").selectOption("Home");
+    await page.screenshot({ path: join(screenshots, "find-broken-mod.png") });
+    await button("Start").click();
+    await page.getByText("Try 1", { exact: true }).waitFor();
+    assert.deepEqual(modsIn(id), before.filter((name) => name !== menu));
+    assert.deepEqual(readdirSync(join(files, "saves")), ["Home"], "other worlds are put away");
+
+    // It is still going on after closing the app.
+    await close();
+    await open();
+    await button("Open pack").click();
+    await page.getByText("Try 1", { exact: true }).waitFor();
+    const { gameDir, lastUsed } = entries()[`modwright-${id}`];
+    await button("Play").click();
+    await until("the try to be handed over", () => {
+      return entries()[`modwright-${id}`].lastUsed !== lastUsed;
+    });
+
+    // The game is started from the official launcher, and nothing moves meanwhile.
+    game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir]);
+    await page.getByText("Playing", { exact: true }).waitFor();
+    await opened(game);
+    writeFileSync(world("Home"), "holes");
+    await button("Yes, still broken").click();
+    await page.getByText("It is using this pack", { exact: false }).waitFor();
+    assert.equal(readFileSync(world("Home"), "utf8"), "holes");
+    await page.screenshot({ path: join(screenshots, "broken-mod-try.png"), fullPage: true });
+    await button("Stop").click();
+    await button("Play").waitFor();
+
+    await button("No, it's fine").click();
+    await page.getByRole("heading", { name: "Mod Menu breaks this pack" }).waitFor();
+    await page.screenshot({ path: join(screenshots, "broken-mod-found.png"), fullPage: true });
+    await button("Switch it off").click();
+    await page.getByText("Everything else is back as it was", { exact: false }).waitFor();
+    const expected = before.map((name) => (name === menu ? `${menu}.disabled` : name));
+    assert.deepEqual(modsIn(id), expected.sort());
+    assert.equal(readFileSync(world("Home"), "utf8"), home);
+    assert.equal(readFileSync(world("Farm"), "utf8"), "cows");
+
+    await page.getByRole("switch", { name: "Use Mod Menu", exact: true }).click();
+    await until("Mod Menu to be on", () => modsIn(id).join() === before.join());
+    rmSync(join(files, "saves", "Farm"), { recursive: true });
   });
 
   await t.test("make a copy for another Minecraft version, and change that one back", async () => {
@@ -880,6 +989,68 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     assert.ok(existsSync(work), "unfinished work of the first window is left alone");
     rmSync(work, { recursive: true });
     assert.equal(app.exitCode, null);
+  });
+
+  /** What a double click does: Windows finds the app and opens the file or shortcut. */
+  const doubleClick = (path) =>
+    execFileSync("powershell", ["-NoProfile", "-Command", "Invoke-Item -LiteralPath $env:OPEN"], {
+      env: { ...process.env, OPEN: path },
+    });
+
+  await t.test("play a pack from its desktop shortcut", async () => {
+    await button("Packs").click();
+    await button("Open pack").click();
+    await button("Pack settings").click();
+    await button("Add to desktop").click();
+    await button("Remove from desktop").waitFor();
+    await page.screenshot({ path: join(screenshots, "shortcut.png") });
+    assert.ok(existsSync(shortcut), "the shortcut is on the desktop");
+
+    const before = entries()[`modwright-${id}`].lastUsed;
+    await button("Skins").click();
+    doubleClick(shortcut);
+    await page.getByText("The Minecraft Launcher is opening", { exact: false }).waitFor();
+    assert.notEqual(entries()[`modwright-${id}`].lastUsed, before);
+
+    // The same, when Packyard isn't open yet.
+    await close();
+    doubleClick(shortcut);
+    await connect();
+    await page.getByText("The Minecraft Launcher is opening", { exact: false }).waitFor();
+  });
+
+  await t.test("open a pack file that is double-clicked", async () => {
+    const file = join(shared, "Friend's pack.mrpack");
+    const zip = `
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      $zip = [IO.Compression.ZipFile]::Open($env:PACK, "Create")
+      $entry = New-Object IO.StreamWriter $zip.CreateEntry("modrinth.index.json").Open()
+      $entry.Write($env:INDEX)
+      $entry.Dispose()
+      $zip.Dispose()`;
+    const index = {
+      formatVersion: 1,
+      game: "minecraft",
+      versionId: "3.0",
+      name: "From a friend",
+      files: [],
+      dependencies: { minecraft: "1.21.1", "fabric-loader": "0.16.14" },
+    };
+    execFileSync("powershell", ["-NoProfile", "-Command", zip], {
+      env: { ...process.env, PACK: file, INDEX: JSON.stringify(index) },
+    });
+    const count = packIds().length;
+    doubleClick(file);
+    await page.getByRole("heading", { name: "From a friend 3.0" }).waitFor();
+    await page.screenshot({ path: join(screenshots, "opened-file.png") });
+    assert.equal(packIds().length, count, "nothing is imported yet");
+    await button("Import pack").click();
+    await page.getByText("From a friend was imported").waitFor();
+    assert.equal(packIds().length, count + 1);
+
+    await button("Settings").click();
+    await page.getByText("Packyard opens them", { exact: false }).waitFor();
+    await button("Packs").click();
   });
 
   await t.test("install a modpack from Modrinth", async () => {
@@ -1115,6 +1286,10 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     execFileSync("reg", ["query", apps]);
     execFileSync(join(installed, "uninstall.exe"), ["/S"]);
     await until("the uninstall", () => !existsSync(join(installed, "packyard.exe")));
+    assert.ok(!existsSync(shortcut), "the shortcut is gone");
+    assert.throws(() =>
+      execFileSync("reg", ["query", "HKCU\\Software\\Classes\\Packyard.mrpack"], { stdio: "ignore" }),
+    );
     assert.ok(existsSync(join(packs, id, "pack.json")));
     assert.equal(readdirSync(skins).length, 2);
   });

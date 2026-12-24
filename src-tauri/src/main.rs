@@ -4,6 +4,8 @@
 mod app_update;
 mod by_hand;
 mod content;
+mod culprit;
+mod desktop;
 mod downloads;
 mod faster;
 mod game_settings;
@@ -11,19 +13,21 @@ mod history;
 mod library;
 mod modpacks;
 mod moving;
+mod opened;
 mod pack_files;
 mod server_pack;
 mod servers;
 mod settings;
 mod share;
 mod skins;
+mod storage;
 mod trying;
 mod updates;
 mod whole;
 
 use downloads::Downloads;
 use modwright_core::{
-    Api, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
+    Api, Desktop, Endpoints, Error, Launcher, Loader, Pack, PackList, Result, Store, open_launcher,
 };
 use serde::Serialize;
 use skins::Skins;
@@ -88,9 +92,10 @@ async fn create_pack(
 async fn delete_pack(app: App<'_>, id: String) -> Result<()> {
     app.store.lock().await.delete(&id)?;
     let _turn = app.launcher.lock().await;
-    // The pack is gone either way. A leftover entry in the official launcher is
-    // harmless, and the player can delete it there.
+    // The pack is gone either way. A leftover entry in the official launcher or a
+    // shortcut is harmless, and the player can delete it there.
     let _ = Launcher::find().and_then(|launcher| launcher.remove(&id));
+    let _ = Desktop::find().and_then(|desktop| desktop.remove(&id));
     Ok(())
 }
 
@@ -143,20 +148,31 @@ pub(crate) fn local(file: FilePath) -> Result<std::path::PathBuf> {
 }
 
 fn main() {
+    // The uninstaller asks for this, see installer.nsh.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--clean-up")
+    {
+        return desktop::clean_up();
+    }
     tauri::Builder::default()
         // Has to come first. A second copy would delete the unfinished work of
         // this one, so opening it again shows this window instead.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(
+            |app, arguments, folder| {
+                opened::ask(app, arguments.into_iter().skip(1), folder.as_ref());
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
+            },
+        ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(app_update::AppUpdate::default())
         .manage(server_pack::LastServer::default())
+        .manage(opened::Opened::at_start())
         .setup(|app| {
             // Not in AppData: Windows can redirect what Microsoft Store apps, such
             // as the official launcher, write there.
@@ -168,6 +184,7 @@ fn main() {
                 launcher: Mutex::default(),
                 downloads: Downloads::default(),
             });
+            desktop::offer_to_open_packs();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -182,6 +199,14 @@ fn main() {
             playing,
             stop,
             downloads::stop_download,
+            desktop::has_shortcut,
+            desktop::add_shortcut,
+            desktop::remove_shortcut,
+            desktop::opens_pack_files,
+            desktop::open_pack_files,
+            opened::take_opened,
+            opened::preview_opened,
+            opened::import_opened,
             content::search_content,
             content::add_content,
             content::shader_mod,
@@ -267,6 +292,17 @@ fn main() {
             share::share_pack,
             share::read_code,
             share::install_shared,
+            storage::storage,
+            storage::delete_backups,
+            storage::unused_versions,
+            storage::delete_versions,
+            storage::all_screenshots,
+            culprit::current_search,
+            culprit::start_search,
+            culprit::answer_search,
+            culprit::undo_answer,
+            culprit::resume_search,
+            culprit::end_search,
             faster::faster_mods,
             faster::add_faster_mods,
             trying::try_mod,

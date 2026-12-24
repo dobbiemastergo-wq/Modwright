@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{Store, read_pack};
+use super::{Store, culprit::is_searching, read_pack};
 use crate::{
     Api, Pack, Result, curseforge,
     extras::{self, Extra, WORLDS},
@@ -47,7 +47,9 @@ impl Store {
         let game = folder.join("files");
         let extras = extras::choose(&game, extras)?;
         // A world that is being played would end up half saved in the file.
-        if extras.iter().any(|name| name.eq_ignore_ascii_case(WORLDS)) {
+        // While a broken mod is being found, some mods and all worlds are elsewhere.
+        let has_worlds = extras.iter().any(|name| name.eq_ignore_ascii_case(WORLDS));
+        if has_worlds || is_searching(&folder) {
             self.ready(id)?;
         }
         Ok((read_pack(&folder)?, game, extras))

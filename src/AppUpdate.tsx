@@ -4,6 +4,7 @@ import { useJobs } from "./downloads/downloads";
 import { isActive } from "./downloads/queue";
 import { Glyph } from "./icons";
 import { Dialog } from "./ui";
+import { updateFailed, updateStarts } from "./useOpened";
 
 const CHECK_EVERY = 6 * 60 * 60 * 1000;
 
@@ -27,9 +28,11 @@ export function AppUpdate({ onError }: { onError: (error: unknown) => void }) {
 
   async function install() {
     setInstalling(true);
+    updateStarts();
     try {
       await api.installAppUpdate();
     } catch (error) {
+      updateFailed();
       setAsking(false);
       onError(error);
     } finally {

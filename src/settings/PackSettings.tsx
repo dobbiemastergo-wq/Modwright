@@ -6,6 +6,7 @@ import { Status } from "../ui";
 import * as api from "./api";
 import { Memory, Setting, TextSetting, WindowSize } from "./controls";
 import { ShareOptions } from "./GameSettings";
+import { ShortcutSetting } from "./desktop";
 import { changeCover, changePicture, removePicture, useArt } from "./pictures";
 import "./settings.css";
 import { useSaved } from "./useSaved";
@@ -172,6 +173,7 @@ export function PackSettings(props: {
   return (
     <div className="settings">
       <NameAndPicture pack={pack} onChange={props.onChange} onError={onError} />
+      <ShortcutSetting id={pack.id} onError={onError} />
       <Setting
         title="RAM"
         text="How much memory Minecraft may use. More than a pack needs doesn't make it faster."

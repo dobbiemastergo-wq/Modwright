@@ -9,10 +9,14 @@ import { FindPacks } from "./FindPacks";
 import { Logo } from "./icons";
 import { Library } from "./Library";
 import { PackPage } from "./PackPage";
-import * as packFiles from "./packFilesApi";
+import { OpenedFile } from "./OpenedFile";
+import { importedNotice, importPack } from "./packFilesApi";
 import { SettingsPage } from "./settings/SettingsPage";
+import { ScreenshotsPage } from "./storage/ScreenshotsPage";
+import { StoragePage } from "./storage/StoragePage";
 import { TrialQuestion, useTrials } from "./trying/Trials";
 import { UseCode } from "./UseCode";
+import { useOpened } from "./useOpened";
 
 // The 3D parts are large, so they load when someone opens this page.
 const SkinsPage = lazy(() => import("./skins/SkinsPage"));
@@ -28,7 +32,7 @@ export interface Notice {
 /** See `expectPack` in the app. */
 export type ExpectPack = () => (pack: api.Pack, notice: Notice) => Promise<void>;
 
-type Page = "packs" | "skins" | "settings";
+type Page = "packs" | "skins" | "screenshots" | "settings" | "storage";
 
 export function App() {
   const [packs, setPacks] = useState<api.Pack[] | null>(null);
@@ -38,6 +42,11 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const [usingCode, setUsingCode] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+
+  /** The pack that a shortcut wants to play, until its page starts it. */
+  const [toPlay, setToPlay] = useState<string | null>(null);
+  const [shortcuts, setShortcuts] = useState(0);
+  const [files, setFiles] = useState<string[]>([]);
 
   const fail = useCallback((error: unknown) => setNotice({ text: String(error), bad: true }), []);
 
@@ -110,19 +119,14 @@ export function App() {
     [],
   );
 
-  function importPack() {
+  function chooseImport() {
     const arrived = expectPack();
     downloads.run({
       label: "Importing a pack",
       // There is nothing to show while the player still chooses a file.
       hide: "until step",
-      work: packFiles.importPack,
-      done: (imported) => {
-        if (!imported) return;
-        const { pack, note } = imported;
-        const text = `${pack.name} was imported`;
-        return arrived(pack, note ? { text: `${text}. ${note}`, stay: true } : { text });
-      },
+      work: importPack,
+      done: (imported) => imported && arrived(imported.pack, importedNotice(imported)),
     });
   }
 
@@ -133,14 +137,31 @@ export function App() {
   }
 
   const trials = useTrials(packs, fail);
+  useOpened((opened) => {
+    if (opened.kind === "play") {
+      go("packs");
+      setOpenId(opened.id);
+      setToPlay(opened.id);
+      setShortcuts((count) => count + 1);
+    } else {
+      setFiles((all) => (all.includes(opened.path) ? all : [...all, opened.path]));
+    }
+  });
+
+  useEffect(() => {
+    if (!packs || !toPlay || packs.some((p) => p.id === toPlay)) return;
+    setToPlay(null);
+    fail("That pack isn't on this PC any more. You can delete its shortcut.");
+  }, [packs, toPlay, fail]);
+
   const open = packs?.find((p) => p.id === openId);
 
   return (
     <>
       <header className="bar">
-        <button className="brand" onClick={() => go("packs")}>
+        <button className="brand" aria-label="Packyard" onClick={() => go("packs")}>
           <Logo />
-          Packyard
+          <span className="wide">Packyard</span>
         </button>
         <nav className="tabs">
           <button aria-pressed={page === "packs"} onClick={() => go("packs")}>
@@ -149,7 +170,13 @@ export function App() {
           <button aria-pressed={page === "skins"} onClick={() => go("skins")}>
             Skins
           </button>
-          <button aria-pressed={page === "settings"} onClick={() => go("settings")}>
+          <button aria-pressed={page === "screenshots"} onClick={() => go("screenshots")}>
+            Screenshots
+          </button>
+          <button
+            aria-pressed={page === "settings" || page === "storage"}
+            onClick={() => go("settings")}
+          >
             Settings
           </button>
         </nav>
@@ -167,13 +194,19 @@ export function App() {
           <Suspense>
             <SkinsPage onNotice={setNotice} onError={fail} />
           </Suspense>
+        ) : page === "screenshots" ? (
+          <ScreenshotsPage packs={packs ?? []} onNotice={setNotice} onError={fail} />
+        ) : page === "storage" ? (
+          <StoragePage onBack={() => go("settings")} onNotice={setNotice} onError={fail} />
         ) : page === "settings" ? (
-          <SettingsPage onError={fail} />
+          <SettingsPage onStorage={() => go("storage")} onError={fail} />
         ) : open ? (
           <PackPage
-            key={open.id}
+            key={`${open.id} ${shortcuts}`}
             pack={open}
             trials={trials}
+            play={toPlay === open.id}
+            onPlay={() => setToPlay(null)}
             onChange={update}
             onBack={() => setOpenId(null)}
             onDeleted={() => {
@@ -198,7 +231,7 @@ export function App() {
               onCreate={() => setCreating(true)}
               onFind={() => setFinding(true)}
               onUseCode={() => setUsingCode(true)}
-              onImport={importPack}
+              onImport={chooseImport}
               onCopied={async (pack) => {
                 await reload();
                 setNotice({ text: `${pack.name} was made` });
@@ -229,6 +262,14 @@ export function App() {
           onChange={update}
           onNotice={setNotice}
           onError={fail}
+        />
+      )}
+      {files[0] && (
+        <OpenedFile
+          key={files[0]}
+          path={files[0]}
+          onClose={() => setFiles((all) => all.slice(1))}
+          expectPack={expectPack}
         />
       )}
       {notice && (

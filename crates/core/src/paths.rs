@@ -51,6 +51,21 @@ pub fn safe_file_name(raw: &str) -> Result<&str> {
     Ok(raw)
 }
 
+/// A file name, without its ending, for something that the player gave a name.
+pub fn file_name_for(name: &str) -> String {
+    let illegal = |c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c);
+    let legal: String = name
+        .chars()
+        .take(100)
+        .map(|c| if illegal(c) { '-' } else { c })
+        .collect();
+    let legal = legal.trim().trim_end_matches(['.', ' ']);
+    if legal.is_empty() || is_reserved(legal) {
+        return format!("Pack {legal}").trim_end().to_owned();
+    }
+    legal.to_owned()
+}
+
 /// Windows treats names such as `CON` and `LPT1.txt` as devices, not files.
 fn is_reserved(part: &str) -> bool {
     let stem = part.split('.').next().unwrap_or_default().trim_end();
@@ -78,6 +93,20 @@ mod tests {
         assert_eq!(data_folder(home.path()), old);
         std::fs::create_dir(new.join("packs")).unwrap();
         assert_eq!(data_folder(home.path()), new);
+    }
+
+    #[test]
+    fn makes_a_file_name_of_any_name() {
+        for (name, file) in [
+            ("Zoë's pack 🎮", "Zoë's pack 🎮"),
+            ("a/b: \"c\"?", "a-b- -c--"),
+            (" Hello... ", "Hello"),
+            ("..", "Pack"),
+            ("con", "Pack con"),
+        ] {
+            assert_eq!(file_name_for(name), file);
+            assert!(safe_file_name(file).is_ok(), "{file}");
+        }
     }
 
     #[test]

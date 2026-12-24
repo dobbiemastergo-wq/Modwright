@@ -3,6 +3,7 @@ import type { ExpectPack, Notice } from "./App";
 import * as api from "./api";
 import { ChangeVersion } from "./ChangeVersion";
 import { Cover } from "./Cover";
+import { CulpritOffer, CulpritSearch, useSearch } from "./culprit/FindCulprit";
 import { downloads } from "./downloads/downloads";
 import { ExportPack } from "./ExportPack";
 import { DropFiles } from "./files/DropFiles";
@@ -28,6 +29,9 @@ import { WholePack } from "./whole/WholePack";
 export function PackPage(props: {
   pack: api.Pack;
   trials: Trials;
+  /** Play it right away. */
+  play: boolean;
+  onPlay: () => void;
   onChange: (pack: api.Pack) => void;
   onBack: () => void;
   onDeleted: () => void;
@@ -59,6 +63,12 @@ export function PackPage(props: {
   const updates = useUpdates(props);
   const adding = useAddFiles(props);
   useByHand(props);
+  const searching = useSearch(pack.id, props.onError);
+  const { play, onPlay } = props;
+  useEffect(() => {
+    // A shortcut then only shows how far the search is.
+    if (searching.search && play) onPlay();
+  }, [searching.search, play, onPlay]);
 
   useEffect(() => rememberPack(pack.id), [pack.id]);
 
@@ -73,6 +83,10 @@ export function PackPage(props: {
     }
   }
 
+  // Part of the pack is set aside then, so there is nothing else to do with it.
+  if (searching.search) {
+    return <CulpritSearch {...props} search={searching.search} searching={searching} />;
+  }
   return (
     // The rest is hidden behind a mod's page, not gone, so a search is still there afterwards.
     <div className={viewing ? "behind-page" : undefined}>
@@ -117,7 +131,13 @@ export function PackPage(props: {
               Share
             </button>
             <ExportPack pack={pack} onNotice={props.onNotice} onError={props.onError} />
-            <PlayButton pack={pack} onNotice={props.onNotice} onError={props.onError} />
+            <PlayButton
+              pack={pack}
+              play={play && searching.search === null}
+              onPlay={onPlay}
+              onNotice={props.onNotice}
+              onError={props.onError}
+            />
           </div>
         </div>
       </section>
@@ -152,6 +172,7 @@ export function PackPage(props: {
         </button>
       </div>
 
+      {tab === "mods" && <CulpritOffer pack={pack} searching={searching} />}
       {tab === "settings" ? (
         <PackSettings pack={pack} onChange={props.onChange} onError={props.onError} />
       ) : tab === "servers" ? (

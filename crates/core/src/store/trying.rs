@@ -12,6 +12,7 @@ use time::OffsetDateTime;
 
 use super::{
     AddOutcome, Adding, RunState, Store,
+    culprit::is_searching,
     last_run::{changed_since, newest, read_text},
     read_pack,
     since::key,
@@ -97,6 +98,10 @@ impl Store {
         let mut found = Vec::new();
         for pack in self.list()?.packs {
             let folder = self.folder(&pack.id)?;
+            // Those games are played to find another mod, and nothing can go now.
+            if is_searching(&folder) {
+                continue;
+            }
             let records = current(&folder, &pack)?;
             found.extend(records.into_iter().map(|record| (pack.clone(), record)));
         }

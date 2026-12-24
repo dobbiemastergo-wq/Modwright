@@ -7,7 +7,7 @@ use std::{
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::{Origin, Source, Store, download_all, write_pack};
+use super::{Origin, Source, Store, culprit::is_searching, download_all, write_pack};
 use crate::{
     Api, Loader, Pack, PackFile, Progress, Result, Version,
     api::IDS_PER_REQUEST,
@@ -43,6 +43,9 @@ impl Store {
     /// Makes a code that holds the pack's mods, but none of its settings.
     pub async fn share(&self, api: &Api, id: &str) -> Result<ShareCode> {
         let pack = self.get(id)?;
+        if is_searching(&self.folder(id)?) {
+            self.ready(id)?;
+        }
         let game = self.game_folder(id)?;
         // Looks at the files themselves, because players also add and replace mods
         // in the folder.
