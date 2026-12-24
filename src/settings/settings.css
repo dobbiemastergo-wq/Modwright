@@ -1,6 +1,7 @@
 .settings { display: grid; gap: 10px; }
 .settings-heading { margin: 26px 0 20px; }
-.settings-heading p { margin-top: 8px; color: var(--muted); font-size: 16px; }
+.settings-heading .tabs { gap: 4px; margin: 14px 0 12px; }
+.settings-heading p { color: var(--muted); font-size: 16px; }
 
 .setting {
   display: grid;
@@ -21,7 +22,7 @@
 .slider { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; }
 .slider strong { min-width: 56px; font-size: 18px; }
 .slider span { color: var(--muted); }
-.slider input[type="range"] { height: 28px; padding: 0; border: 0; background: none; accent-color: var(--accent); cursor: pointer; }
+.slider input[type="range"] { height: 28px; padding: 0; border: 0; background: none; accent-color: var(--mark); cursor: pointer; }
 
 .size, .java { display: flex; align-items: center; gap: 12px; }
 .size span { color: var(--muted); }

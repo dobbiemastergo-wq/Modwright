@@ -70,6 +70,12 @@ Open one of your own worlds to friends anywhere, without a server. Add them once
 
 This uses [e4mc](https://modrinth.com/mod/e4mc), a free mod by someone else, and the connection runs through e4mc's servers. It works from Minecraft 1.17, in packs with a mod loader. On 1.17 it can't be locked to your friends, so anyone with the address can try to join. Friends need the same mods, which you can send them with a code.
 
+## Your colours
+
+<img src="docs/img/light.webp" width="720" alt="Packyard's library in the light theme, with blue buttons.">
+
+Packyard is dark unless you choose the light theme, or let it follow Windows. Pick a colour for the buttons and highlights too, or mix your own.
+
 ## Everything else
 
 **Making packs**

@@ -6,7 +6,7 @@
 .stored-name h2 { font-size: 18px; overflow-wrap: anywhere; }
 .stored-name strong { white-space: nowrap; }
 
-.stored-pack .part-mods { --part: var(--accent); }
+.stored-pack .part-mods { --part: var(--mark); }
 .stored-pack .part-worlds { --part: var(--safe); }
 .stored-pack .part-backups { --part: var(--careful); }
 .stored-pack .part-other { --part: var(--muted); }
