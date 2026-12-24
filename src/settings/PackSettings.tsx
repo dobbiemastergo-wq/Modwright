@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as packs from "../api";
 import { ChooseLandscape } from "../covers/ChooseLandscape";
 import { chosenLook } from "../Cover";
+import { RepairSetting, type useRepair } from "../repair/Repair";
 import { Status } from "../ui";
 import * as api from "./api";
 import { Memory, Setting, TextSetting, WindowSize } from "./controls";
@@ -146,6 +147,9 @@ function JavaChoice(props: {
 
 export function PackSettings(props: {
   pack: packs.Pack;
+  repair: ReturnType<typeof useRepair>;
+  /** Asks before it removes the file. */
+  onRemove: (file: packs.PackFile) => void;
   onChange: (pack: packs.Pack) => void;
   onError: (error: unknown) => void;
 }) {
@@ -196,6 +200,7 @@ export function PackSettings(props: {
         <WindowSize value={all.window} onChange={(window) => set({ window })} />
       </Setting>
       <ShareOptions pack={pack} onError={onError} />
+      <RepairSetting pack={pack} repair={props.repair} onRemove={props.onRemove} />
       <Setting title="Java" text="Automatic is right for nearly every pack.">
         <JavaChoice
           value={own.java}

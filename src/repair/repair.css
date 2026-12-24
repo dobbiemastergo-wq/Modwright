@@ -1,0 +1,7 @@
+/* Next to the text, there is no room to say what is wrong. */
+.setting:has(.repair-list) { grid-template-columns: 1fr; }
+.list.repair-list { grid-template-columns: 1fr; gap: 0; }
+.list.repair-list li { padding: 12px 0; border-top: 1px solid var(--line); border-radius: 0; }
+.repair-list .what > * { white-space: normal; overflow-wrap: anywhere; }
+.repair-list .icon { width: 44px; height: 44px; border-radius: 12px; }
+.repair-list button { min-height: 38px; padding: 0 16px; font-size: 14px; }

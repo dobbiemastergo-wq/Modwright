@@ -127,6 +127,39 @@ const server = async (icon, name, pack_id, hours) => ({
   last_played: now - hours * HOUR - 60,
 });
 
+const setting = (name, kind, value, about = "", more = {}) => ({
+  name: name.split("/"), kind, value, about, options: [], min: null, max: null, default: null, ...more,
+});
+const settingsFile = (slug, path, settings) => ({ ...named(slug), path, settings, more: false });
+const modSettings = {
+  files: [
+    settingsFile("entityculling", "entityculling.json", [
+      setting("tracingDistance", "number", "128"),
+      setting("skipMarkerArmorStands", "switch", true),
+      setting("tickCulling", "switch", true),
+    ]),
+    settingsFile("jade", "jade/jade.json", [
+      setting("general/displayTooltip", "switch", true),
+      setting("general/reachDistance", "number", "0.0"),
+    ]),
+    settingsFile("sodium", "sodium-options.json", [
+      setting("quality/weather_quality", "text", "DEFAULT"),
+      setting("performance/use_fog_occlusion", "switch", true),
+    ]),
+    settingsFile("simple-voice-chat", "voicechat/voicechat-server.properties", [
+      setting("port", "text", "24454", "The port of the voice chat server"),
+      setting("max_voice_distance", "text", "48.0", "The distance to which the voice can be heard"),
+      setting("whisper_distance", "text", "24.0", "The distance to which the voice can be heard when whispering"),
+      setting("enable_groups", "switch", true, "If group chats are allowed"),
+    ]),
+    settingsFile("waystones", "waystones-common.toml", [
+      setting("restrictions/allowSilkTouch", "switch", true, "If enabled, waystones can be picked up with silk touch"),
+      setting("worldGen/chunksBetweenWildWaystones", "number", "25", "Approximate distance between wild waystones, in chunks", { min: 0 }),
+    ]),
+  ],
+  undo: { path: "jade/jade.json", name: ["general", "reachDistance"] },
+};
+
 const world = (folder, hours, more) => ({
   folder,
   name: folder,
@@ -251,6 +284,7 @@ const answers = {
     already_broken: [],
     unchecked: [],
   },
+  mod_settings: modSettings,
   list_skins: { skins, unreadable: [] },
   favourites: ["sodium", "jade", "appleskin", "mouse-tweaks", "betterend"].map(item),
   minecraft_versions: ["1.21.4", "1.21.1", "1.20.1"],
@@ -301,6 +335,16 @@ const pictures = {
       await tab.getByRole("button", { name: "Updates", exact: true }).click();
       await button(tab, "Check for updates").click();
       return tab.locator(".update-section").filter({ has: tab.locator(".update-heading") });
+    },
+  },
+  settings: {
+    width: 1000,
+    height: 1200,
+    go: async (tab) => {
+      await button(tab, "Open pack").click();
+      await button(tab, "Mod settings").click();
+      await tab.getByRole("searchbox").fill("distance");
+      return tab.locator(".mod-settings");
     },
   },
   crash: {
@@ -523,7 +567,7 @@ async function take(name) {
   await tab.waitForTimeout(1000); // for the 3D player and the fonts
   // A part of a page gets the room around it that it has in the app.
   const png = await (part ?? tab).screenshot({
-    style: `.update-section, [aria-label="Jump back in"] { padding: 28px; }
+    style: `.update-section, .mod-settings, [aria-label="Jump back in"] { padding: 28px; }
       [aria-label="Jump back in"] .heading { margin-top: 0; }
       .update-section, .mod-panel, .crash, dialog { border-radius: 0 !important; }
       .crash { border: 0 !important; }`,
