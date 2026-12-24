@@ -30,7 +30,7 @@ Packyard is new. It backs up your packs and worlds before it updates them, but k
 
 <img src="docs/img/updates.webp" width="720" alt="A list of updates. Sodium goes to the newest version that works, because Iris Shaders needs an older one than the very newest.">
 
-Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. If the newest version of a mod would, you get the newest one that works. Every update can be undone. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
+Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. If the newest version of a mod would, you get the newest one that works. If one mod holds back the updates of others, Packyard shows which, and can switch it off and update the rest. Every update can be undone. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
 
 ## What a mod brings along
 
@@ -64,7 +64,8 @@ Packyard remembers which servers you played on, and with which pack. Press Play 
 - A code that holds the mod list itself, so it needs no server or account. Settings, and mods that aren't on Modrinth, are left out.
 - Compare your mods with a friend's, and match them in one go.
 - Import and export Modrinth packs (`.mrpack`) and CurseForge packs (`.zip`), and import from Prism Launcher, MultiMC or a zip with mods. You download mods that are only on CurseForge yourself, and Packyard adds them.
-- Make a server for a pack, without the mods that only players need.
+- Export a pack as a plain zip that also works without Packyard. Import it again, and the name, cover and settings come back too.
+- Export a server pack for any host, without the mods that only players need. Packyard can also make it ready to host on your own PC.
 
 **Playing**
 - Look after each pack's worlds, screenshots and logs.

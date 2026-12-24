@@ -180,6 +180,7 @@ const answers = {
       update("simple-voice-chat", "2.6.28", "safe"),
       update("jade", "15.11.1", "safe"),
     ],
+    held_back: [],
     already_broken: [],
     unchecked: [],
   },
