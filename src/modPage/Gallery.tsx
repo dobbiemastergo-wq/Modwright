@@ -4,7 +4,7 @@ import type * as api from "./api";
 import { pictureAddress } from "./pictures";
 
 /** The gallery that the author made. */
-export function Pictures({ pictures }: { pictures: api.Picture[] }) {
+export function Gallery({ pictures }: { pictures: api.Picture[] }) {
   const [open, setOpen] = useState<api.Picture | null>(null);
   return (
     <>

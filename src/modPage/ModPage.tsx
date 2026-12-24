@@ -12,7 +12,7 @@ import * as api from "./api";
 import { Dependencies } from "./Dependencies";
 import "./modPage.css";
 import { PageFacts, PageNumbers } from "./PageFacts";
-import { Pictures } from "./Pictures";
+import { Gallery } from "./Gallery";
 import { type Destination, followLink } from "./pages";
 import { RichText } from "./RichText";
 import { Versions } from "./Versions";
@@ -255,7 +255,7 @@ export function ModPage(props: {
       ) : tab === "dependencies" ? (
         <Dependencies {...props} project={project} kind={kind} title={title} onOpen={visit} />
       ) : tab === "pictures" ? (
-        <Pictures pictures={pictures} />
+        <Gallery pictures={pictures} />
       ) : (
         <div className="mod-text">
           <section className="mod-panel">

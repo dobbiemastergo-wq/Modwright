@@ -12,7 +12,7 @@ import type { Viewing } from "./ModPage";
 import "./modPage.css";
 import { ModpackMods } from "./ModpackMods";
 import { PageFacts, PageNumbers } from "./PageFacts";
-import { Pictures } from "./Pictures";
+import { Gallery } from "./Gallery";
 import { bestVersion, type Destination, followLink, inPack, type Subject } from "./pages";
 import { RichText } from "./RichText";
 import { Versions } from "./Versions";
@@ -181,7 +181,7 @@ export function FoundPage(props: {
           <p className="none">{versions ? "This modpack has nothing to install yet." : "Loading…"}</p>
         )
       ) : tab === "pictures" ? (
-        <Pictures pictures={pictures} />
+        <Gallery pictures={pictures} />
       ) : (
         <div className="mod-text">
           <section className="mod-panel">
