@@ -10,10 +10,35 @@
 .contents .list .icon { width: 44px; height: 44px; border-radius: 12px; }
 .contents .list li > button { min-width: 0; min-height: 38px; padding: 0 16px; font-size: 14px; }
 
+.hint { margin: -2px 0 12px; color: var(--muted); }
+.contents .order { display: flex; gap: 4px; }
+.contents .order button { width: 38px; min-height: 38px; padding: 0; }
+/* In one column, so that it is clear which one is higher. */
+.contents .list:has(.order) { grid-template-columns: 1fr; }
+.contents .search-row { flex-wrap: wrap; }
+.contents .search-row .search { flex: 1 1 260px; }
+.contents .search-row > .pack-more { width: 48px; }
+.mod-group { margin-bottom: 14px; padding: 6px 10px 10px; border: 1px solid var(--line); border-radius: 24px; }
+.mod-group:not(:has(.list)) { padding-bottom: 6px; }
+.mod-group-top { display: flex; align-items: center; gap: 14px; padding-right: 12px; }
+.mod-group-top button { min-height: 38px; padding: 0 16px; font-size: 14px; }
+.mod-group-top .fold { flex: 1; min-width: 0; justify-content: start; min-height: 44px; padding: 0 8px; background: none; font-size: 16px; opacity: 1; }
+.fold span { color: var(--muted); font-weight: 400; }
+.fold .glyph { transition: rotate 0.12s; }
+.fold[aria-expanded="false"] .glyph { rotate: -90deg; }
+.mod-group .list { margin-top: 4px; }
+
+.choose-mods > div { display: grid; max-height: 38vh; margin-top: 8px; overflow-y: auto; }
+.choose-mods label { display: flex; align-items: center; gap: 12px; padding: 5px 4px; cursor: pointer; }
+.choose-mods .icon { width: 32px; height: 32px; border-radius: 9px; font-size: 15px; }
+.choose-mods span { min-width: 0; overflow-wrap: anywhere; }
+.choose-mods small { color: var(--muted); }
+.choose-mods input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--accent); }
+
 .kinds { margin: 0 0 14px; }
 .kinds button { min-height: 38px; padding: 0 16px; border: 1px solid var(--line); }
 
-:is(.list, .mod-in-pack, .mod-setting) input[role="switch"] {
+:is(.list, .mod-group-top, .mod-in-pack, .mod-setting) input[role="switch"] {
   appearance: none;
   flex: none;
   position: relative;
@@ -27,7 +52,7 @@
   cursor: pointer;
   transition: background 0.12s;
 }
-:is(.list, .mod-in-pack, .mod-setting) input[role="switch"]::before {
+:is(.list, .mod-group-top, .mod-in-pack, .mod-setting) input[role="switch"]::before {
   content: "";
   position: absolute;
   inset: 4px auto 4px 4px;
@@ -36,6 +61,6 @@
   background: var(--text);
   transition: translate 0.12s;
 }
-:is(.list, .mod-in-pack, .mod-setting) input[role="switch"]:checked { background: var(--accent); }
-:is(.list, .mod-in-pack, .mod-setting) input[role="switch"]:checked::before { translate: 18px; background: var(--on-accent); }
-:is(.list, .mod-in-pack, .mod-setting) input[role="switch"]:disabled { opacity: 0.5; cursor: default; }
+:is(.list, .mod-group-top, .mod-in-pack, .mod-setting) input[role="switch"]:checked { background: var(--accent); }
+:is(.list, .mod-group-top, .mod-in-pack, .mod-setting) input[role="switch"]:checked::before { translate: 18px; background: var(--on-accent); }
+:is(.list, .mod-group-top, .mod-in-pack, .mod-setting) input[role="switch"]:disabled { opacity: 0.5; cursor: default; }

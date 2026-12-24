@@ -107,7 +107,7 @@ export function CrashReport(props: {
   const file = (mod: api.CrashMod) => pack.files.find((f) => f.path === mod.path);
   const alongWith = (mod: api.CrashMod) => {
     const own = file(mod);
-    return own ? neededBy(pack, own) : [];
+    return own ? neededBy(pack, [own]) : [];
   };
   const names = (titles: string[]) => new Intl.ListFormat("en-GB").format(titles);
 

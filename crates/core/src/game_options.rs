@@ -10,8 +10,13 @@ use crate::Loader;
 /// These belong to a pack or a moment, not to the player.
 const NOT_SHARED: [&str; 3] = ["resourcePacks", "incompatibleResourcePacks", "lastServer"];
 const VERSION: &str = "version";
+const USED: &str = NOT_SHARED[0];
+/// The ones that the player wants although they are for another version.
+const ACCEPTED: &str = NOT_SHARED[1];
 /// Minecraft 1.13, the first with named keys.
 const NAMED_KEYS: u32 = 1519;
+/// The newest that is in the list of [`data_version`].
+const NEWEST: u32 = 4671;
 /// What the game takes a file for that is older than data versions.
 const OLDEST: u32 = 100;
 
@@ -130,6 +135,87 @@ pub(crate) fn share(
     })
 }
 
+/// The resource packs that the game uses. Unlike the rest of this file, this leaves
+/// everything else in the settings exactly as it is, also what isn't UTF-8.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct ResourcePacks {
+    /// The last one wins. Those of the player start with `file/` from Minecraft 1.13.
+    pub used: Vec<String>,
+    pub accepted: Vec<String>,
+}
+
+impl ResourcePacks {
+    pub fn read(options: &[u8]) -> Self {
+        let list = |name: &str| {
+            let mut lines = options.split(|b| *b == b'\n');
+            let value =
+                lines.find_map(|line| line.strip_prefix(name.as_bytes())?.strip_prefix(b":"));
+            let read = |value: &[u8]| {
+                // Before Minecraft 1.13 this wasn't always UTF-8.
+                let text = String::from_utf8(value.to_vec())
+                    .unwrap_or_else(|_| value.iter().map(|b| char::from(*b)).collect());
+                serde_json::from_str(&text).ok()
+            };
+            value.and_then(read).unwrap_or_default()
+        };
+        Self {
+            used: list(USED),
+            accepted: list(ACCEPTED),
+        }
+    }
+
+    /// Puts these in the settings. The game fills in the rest of a new file.
+    pub fn write(&self, options: Option<&[u8]>, minecraft: &str) -> Vec<u8> {
+        let mut text = match options {
+            Some(options) => options.to_vec(),
+            // For an unknown version an older number is fine, as the game converts it.
+            None => format!("{VERSION}:{}\n", data_version(minecraft).min(NEWEST)).into_bytes(),
+        };
+        for (name, list) in [(USED, &self.used), (ACCEPTED, &self.accepted)] {
+            let line = [name.as_bytes(), b":", ascii_json(list).as_bytes()].concat();
+            let start = [name.as_bytes(), b":"].concat();
+            let mut lines: Vec<&[u8]> = text.split(|b| *b == b'\n').collect();
+            let ending: &[u8] = if lines[0].ends_with(b"\r") {
+                b"\r"
+            } else {
+                b""
+            };
+            let line = [&line, ending].concat();
+            match lines.iter_mut().find(|l| l.starts_with(&start)) {
+                Some(old) => *old = &line,
+                None => {
+                    // After the last line, which most files end with an empty one.
+                    let at = lines.len() - usize::from(lines.last().is_some_and(|l| l.is_empty()));
+                    lines.insert(at, &line);
+                }
+            }
+            text = lines.join(&b'\n');
+        }
+        text
+    }
+}
+
+/// Every game reads this the same, whatever encoding it uses for the file.
+fn ascii_json(list: &[String]) -> String {
+    let json = serde_json::json!(list).to_string();
+    let mut text = String::new();
+    for c in json.chars() {
+        if c.is_ascii() {
+            text.push(c);
+        } else {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                text.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    text
+}
+
+/// Whether this Minecraft calls a resource pack `file/` and its name.
+pub(crate) fn has_named_packs(minecraft: &str) -> bool {
+    data_version(minecraft) >= NAMED_KEYS
+}
+
 /// The data version of the first release that this Minecraft is close to. For one
 /// that isn't known, which is most likely newer, it is the highest number.
 fn data_version(minecraft: &str) -> u32 {
@@ -160,7 +246,7 @@ fn data_version(minecraft: &str) -> u32 {
         (21, 5) => 4325,
         (21, 6..=8) => 4435,
         (21, 9 | 10) => 4554,
-        (21, _) => 4671,
+        (21, _) => NEWEST,
         _ => u32::MAX,
     }
 }
@@ -238,6 +324,31 @@ mod tests {
         assert_eq!(
             text,
             "version:3955\nfov:0.5\nnewThing:1\nkey_key.jump:key.keyboard.j\nresourcePacks:[\"theirs\"]\nkey_key.theirs:key.keyboard.t\n"
+        );
+    }
+
+    #[test]
+    fn changes_only_the_resource_packs() {
+        let old = b"version:1343\r\nlang:\xe9\r\nresourcePacks:[\"\xa7a.zip\"]\r\n";
+        let mut packs = ResourcePacks::read(old);
+        assert_eq!(packs.used, ["§a.zip"]);
+        packs.used.push("b.zip".into());
+        let new = packs.write(Some(old), "1.12.2");
+        assert_eq!(
+            new,
+            b"version:1343\r\nlang:\xe9\r\nresourcePacks:[\"\\u00a7a.zip\",\"b.zip\"]\r\nincompatibleResourcePacks:[]\r\n"
+        );
+        assert_eq!(ResourcePacks::read(&new), packs);
+
+        let fresh = String::from_utf8(packs.write(None, "26.4")).unwrap();
+        assert!(
+            fresh.starts_with("version:4671\nresourcePacks:["),
+            "{fresh}"
+        );
+        assert!(usable(&fresh) && fresh.ends_with("]\n"));
+        assert_eq!(
+            ResourcePacks::read(b"resourcePacks:oops"),
+            ResourcePacks::default()
         );
     }
 

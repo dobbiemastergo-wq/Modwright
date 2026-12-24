@@ -9,7 +9,7 @@ use super::{
     backups::{Change, clean_up, create, discard_snapshot},
     download_all,
     fitting::{Fit, make_fit},
-    read_pack,
+    read_pack, resource_packs,
     switching::{Moves, needed_but_off, switched},
     write_pack,
 };
@@ -280,6 +280,12 @@ impl Store {
         }
         if backup.is_some() {
             clean_up(&folder);
+        }
+        let looks = gathered.files.iter();
+        let looks = looks.filter(|f| Kind::of(f) == Some(Kind::ResourcePack));
+        let looks: Vec<String> = looks.map(|f| f.path.clone()).collect();
+        if !looks.is_empty() && resource_packs::set(&game, &pack, &looks, true).is_err() {
+            notes.push("Switch it on in the game under Options, Resource Packs.".into());
         }
         Ok(Some(AddOutcome {
             pack,

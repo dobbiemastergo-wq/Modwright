@@ -21,20 +21,32 @@ export function RemoveFile(props: {
   onClose: () => void;
 }) {
   const { pack, file, undo = false, onChange, onNotice, onError, onClose } = props;
-  const [found, setFound] = useState<api.Removal | null>(null);
+  const [answer, setAnswer] = useState<{ along: boolean; removal: api.Removal } | null>(null);
   const [failed, setFailed] = useState("");
+  /** Whether what needs the file goes too. */
+  const [along, setAlong] = useState(true);
   const [withExtras, setWithExtras] = useState(true);
   /** Nothing until the player chooses. */
   const [backUp, setBackUp] = useState<boolean | null>(null);
 
+  const found = answer?.removal ?? null;
+  const checking = !failed && answer?.along !== along;
   const own = pack.files.find((f) => f.path === file.path);
-  const dependents = own ? neededBy(pack, own).map((f) => f.title) : [];
-  const titles = found?.extras.map((p) => pack.files.find((f) => f.path === p)?.title ?? p) ?? [];
+  const needing = found?.dependents ?? (own ? neededBy(pack, [own]).map((f) => f.path) : []);
+  const titlesOf = (paths: string[]) =>
+    paths.map((p) => pack.files.find((f) => f.path === p)?.title ?? p);
+  const dependents = titlesOf(needing);
+  const titles = titlesOf(found?.extras ?? []);
+  const pathsToRemove = [
+    file.path,
+    ...(along ? needing : []),
+    ...(withExtras ? (found?.extras ?? []) : []),
+  ];
 
-  function remove(removal: api.Removal | null, saveWorlds: boolean) {
+  function remove(saveWorlds: boolean) {
     onClose();
-    const paths = [file.path, ...(withExtras ? (removal?.extras ?? []) : [])];
-    const worlds = removal && saveWorlds ? touched(removal, paths).worlds : [];
+    const paths = pathsToRemove;
+    const worlds = found && saveWorlds ? touched(found, paths).worlds : [];
     const folders = worlds.map((w) => w.folder);
     downloads.run({
       label: `Removing ${file.title}`,
@@ -43,7 +55,7 @@ export function RemoveFile(props: {
       work: (onStep) => api.removeFiles(pack.id, paths, folders, onStep),
       done: (changed) => {
         onChange(changed);
-        const others = withExtras && titles.length ? ` and ${titles.length} more` : "";
+        const others = paths.length > 1 ? ` and ${paths.length - 1} more` : "";
         const saved = worlds.length ? ` ${list(worlds.map((w) => w.name))} backed up.` : "";
         onNotice({ text: `${undo ? "Undone. " : ""}Removed ${file.title}${others}.${saved}` });
       },
@@ -63,30 +75,35 @@ export function RemoveFile(props: {
 
   useEffect(() => {
     let current = true;
-    api.checkRemoval(pack.id, file.path).then(
-      (result) => current && setFound(result),
+    api.checkRemoval(pack.id, file.path, along).then(
+      (removal) => current && setAnswer({ along, removal }),
       (error) => current && setFailed(String(error)),
     );
     return () => {
       current = false;
     };
-  }, [pack.id, file.path]);
+  }, [pack.id, file.path, along]);
 
   const nothingToAsk = undo && found?.worlds.length === 0 && dependents.length === 0;
   useEffect(() => {
-    if (nothingToAsk) remove(found, false);
+    if (nothingToAsk) remove(false);
     // Only once, when it is clear that there is nothing to ask.
   }, [nothingToAsk]);
 
   const { worlds, loses } = found
-    ? touched(found, [file.path, ...(withExtras ? found.extras : [])])
+    ? touched(found, pathsToRemove)
     : { worlds: [], loses: false };
   const saving = backUp ?? loses;
   const action = undo ? "Undo" : "Remove";
   return (
     <Dialog title={`${action} ${file.title}?`} onClose={onClose}>
       <div className="removal">
-        {dependents.length > 0 && <p>{list(dependents)} won't work without it.</p>}
+        {dependents.length > 0 && (
+          <label>
+            <input type="checkbox" checked={along} onChange={(e) => setAlong(e.target.checked)} />
+            <span>Also remove {list(dependents)}, which won't work without it.</span>
+          </label>
+        )}
         {!found && !failed && <p role="status">Checking your worlds…</p>}
         {failed && <p className="error">Your worlds couldn't be checked. {failed}</p>}
         {titles.length > 0 &&
@@ -133,8 +150,8 @@ export function RemoveFile(props: {
         </button>
         <button
           className="danger"
-          disabled={!found && !failed}
-          onClick={() => remove(found, saving)}
+          disabled={checking}
+          onClick={() => remove(saving)}
         >
           {action}
         </button>

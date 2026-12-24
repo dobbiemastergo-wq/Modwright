@@ -44,6 +44,9 @@ pub async fn create_pack_with(
     let report = reporter(progress.clone());
     let work = store.create_with(&app.api, &name, (&minecraft, loader), &items, &report);
     let started = app.downloads.run(&progress, work).await?;
-    game_settings::start(&*app.store.lock().await, &started.pack);
+    let store = app.store.lock().await;
+    game_settings::start(&store, &started.pack);
+    // The pack works without it, and the player can still switch them on.
+    let _ = store.use_resource_packs(&started.pack.id);
     Ok(started)
 }

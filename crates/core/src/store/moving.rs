@@ -16,9 +16,11 @@ use super::{
     Applied, Snapshot, Store,
     backups::{Change, Swap, WORLDS, clean_up, create, discard_snapshot, folders_in, link},
     bring_over::{LEFT_BEHIND, copy_game},
-    download_all, origin,
+    download_all,
+    mod_groups::MOD_GROUPS,
+    origin,
     own_picture::LOOKED,
-    read_pack,
+    read_pack, resource_packs,
     settings::{COVER, ICON, PICTURE, SETTINGS},
     updates::{CACHE, cached, installed, is_release},
     write_pack,
@@ -38,9 +40,9 @@ use crate::{
 
 const PLAN: &str = "plan.json";
 const MODS: &str = "mods";
-/// What a copy takes along from beside the game folder: how the pack looks and
-/// how it is started.
-pub(super) const BESIDE: [&str; 5] = [SETTINGS, PICTURE, ICON, COVER, LOOKED];
+/// What a copy takes along from beside the game folder: how the pack looks, how
+/// it is started and the groups of its mods.
+pub(super) const BESIDE: [&str; 6] = [SETTINGS, PICTURE, ICON, COVER, LOOKED, MOD_GROUPS];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -250,6 +252,8 @@ impl Store {
         }
         origin::copy_records(&folder, &temp.path)?;
         write_pack(&temp.path, &pack)?;
+        // Without this, the player has to switch resource packs on again.
+        let _ = resource_packs::follow(&game, &plan.before, &pack);
         temp.keep_as(&self.root.join(&pack.id))?;
         let _ = fs::remove_dir_all(cache);
         Ok(pack)

@@ -19,6 +19,7 @@ mod bring_over;
 mod by_hand;
 mod changing_worlds;
 mod choosing;
+mod contents;
 mod crashed;
 mod culprit;
 mod dependencies;

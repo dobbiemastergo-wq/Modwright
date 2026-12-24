@@ -5,7 +5,7 @@ use std::{fs, path::PathBuf};
 
 use serde::Serialize;
 
-use super::{Store, adding::is_shader_mod, read_pack, write_pack};
+use super::{Store, adding::is_shader_mod, read_pack, resource_packs, write_pack};
 use crate::{
     Error, Kind, Pack, PackFile, Result, kind::OFF, paths::safe_relative, resolve::required,
 };
@@ -18,15 +18,21 @@ pub struct Switched {
 }
 
 impl Store {
-    /// Switches all of these files on or off, or none if one of them can't be.
+    /// Switches all of these files on or off, or none if one of them can't be. A
+    /// resource pack that is off keeps its name, so it can also be switched on in
+    /// the game.
     pub fn switch(&self, id: &str, paths: &[String], on: bool) -> Result<Switched> {
         let folder = self.ready(id)?;
         let mut pack = read_pack(&folder)?;
+        let game = folder.join("files");
+        let is_look = |f: &PackFile| Kind::of(f) == Some(Kind::ResourcePack);
+        let used = resource_packs::in_use(&game, &pack)?;
+        let is_used = |f: &PackFile| f.is_on() && (!is_look(f) || used.contains(&f.path));
         let mut chosen = Vec::new();
         for path in paths {
             let at = pack.files.iter().position(|f| f.path == *path);
             let at = at.ok_or_else(|| Error::msg("That file isn't in this pack"))?;
-            if pack.files[at].is_on() != on {
+            if is_used(&pack.files[at]) != on {
                 chosen.push(at);
             }
         }
@@ -44,7 +50,7 @@ impl Store {
                 chosen.push(i);
             }
             let start: Vec<&PackFile> = chosen.iter().map(|i| &pack.files[*i]).collect();
-            for i in needed_but_off(&pack, &start) {
+            for i in needed_but(&is_used, &pack, &start) {
                 if !chosen.contains(&i) {
                     also.push(pack.files[i].title.clone());
                     chosen.push(i);
@@ -52,10 +58,16 @@ impl Store {
             }
         }
 
-        let game = folder.join("files");
         let mut moves = Moves::default();
+        let mut looks = Vec::new();
         for i in chosen {
             let file = &mut pack.files[i];
+            if is_look(file) {
+                looks.push(switched(&file.path, true));
+                if file.is_on() {
+                    continue;
+                }
+            }
             let from = game.join(safe_relative(&file.path)?);
             if !from.is_file() {
                 return Err(Error::msg(format!(
@@ -68,6 +80,9 @@ impl Store {
         }
         write_pack(&folder, &pack)?;
         moves.keep();
+        if !looks.is_empty() {
+            resource_packs::set(&game, &pack, &looks, on)?;
+        }
         Ok(Switched { pack, also })
     }
 }
@@ -80,6 +95,10 @@ pub(super) fn switched(path: &str, on: bool) -> String {
 
 /// Places in the pack of what these files need and what is switched off.
 pub(super) fn needed_but_off(pack: &Pack, start: &[&PackFile]) -> Vec<usize> {
+    needed_but(&PackFile::is_on, pack, start)
+}
+
+fn needed_but(is_on: &dyn Fn(&PackFile) -> bool, pack: &Pack, start: &[&PackFile]) -> Vec<usize> {
     let mut queue = start.to_vec();
     let mut found = Vec::new();
     while let Some(file) = queue.pop() {
@@ -88,7 +107,7 @@ pub(super) fn needed_but_off(pack: &Pack, start: &[&PackFile]) -> Vec<usize> {
                 (d.project_id.is_some() && d.project_id == other.project_id)
                     || (d.version_id.is_some() && d.version_id == other.version_id)
             });
-            if is_needed && !other.is_on() && !found.contains(&i) {
+            if is_needed && !is_on(other) && !found.contains(&i) {
                 found.push(i);
                 queue.push(other);
             }
