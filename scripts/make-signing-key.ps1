@@ -6,7 +6,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $folder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Modwright signing key'
 $key = Join-Path $folder 'modwright-update.key'
-$page = 'https://github.com/dobbiemastergo-wq/Modwright/settings/secrets/actions/new'
+$page = 'https://github.com/dobbiemastergo-wq/Packyard/settings/secrets/actions/new'
 $tool = 'https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-pc-windows-msvc.zip'
 
 # A second key would lock out everyone who has the first, so an existing one is kept.

@@ -1,0 +1,30 @@
+name: Something is wrong
+description: Packyard does something it shouldn't, or a pack doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see? You can drag pictures in here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Packyard version
+      description: It's in Windows under Settings, Apps, Installed apps.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: pack
+    attributes:
+      label: Minecraft version and mod loader
+      placeholder: 1.21.1 with Fabric
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: If the game crashed, open the pack, go to Worlds and logs, open the log and press Copy to share. Paste it here. Your player name and chat messages are still in it, and everyone can read this.
+      render: text

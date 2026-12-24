@@ -1,33 +1,75 @@
+<div align="center">
+
+<img src="docs/img/icon.png" width="96" alt="">
+
 # Packyard
 
-An open-source launcher for Minecraft: Java Edition on Windows that makes modpacks easy to build and safe to update.
+**Make modpacks. Update them without breaking them.**
 
-> **Status:** early development. You can make packs, add mods, resource packs and shaders from Modrinth, install Modrinth modpacks, bring packs over from the Modrinth App, update packs safely, import and export pack files, make a server for a pack, share a pack's mods with a code, play through the official Minecraft Launcher, look after each pack's worlds, screenshots and logs, and make and save skins. There is no release to download yet.
+A free, open-source launcher for Minecraft: Java Edition on Windows.
 
-## Planned features
+[**Download**](https://github.com/dobbiemastergo-wq/Packyard/releases/latest) · [Website](https://dobbiemastergo-wq.github.io/Packyard/) · [Report a problem](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose)
 
-- **Modpack making:** pick a Minecraft version and mod loader, search for mods, and add them with a click. Required mods are added automatically.
-- **Library:** search, sort and group your packs, copy one, and see which have updates.
-- **Your own files:** drag mods, resource packs and shaders from a folder onto a pack. Files that you put in a pack's folder yourself show up too.
-- **Safe updates:** before a pack changes, Packyard checks the mods' own compatibility rules and explains what would break. Every update can be undone.
-- **Try a mod:** add a mod on trial. After you play, keep it, or undo it together with what it brought along.
-- **Safe removing:** before a mod goes, see which worlds you played with it and back up just those. Mods that only it needed can go too.
-- **Make it faster:** one button suggests well-known performance mods that fit the pack, and leaves out what clashes with it.
-- **Find the broken mod:** when a pack crashes or acts strange, Packyard switches part of the mods off, you play and say whether it still happens, until only the cause is left. Your worlds are put away in the meantime, and everything is put back afterwards.
-- **Another version:** change a pack's Minecraft version or mod loader. Packyard first shows which mods have a version for it, then makes a changed copy, or changes the pack after a backup.
-- **Mod pages:** read a mod's description, pictures and changelogs, choose which version to install, and keep a mod on the version it has.
-- **Import and export:** Modrinth packs (`.mrpack`) both ways, CurseForge packs (`.zip`) as far as that goes without access to CurseForge's API, and packs from Prism Launcher, MultiMC or a zip with mods. Mods that are only on CurseForge are downloaded by you, and Packyard adds them.
-- **Downloads:** every install and update is in one list, with its progress and a cancel button, while you keep using the app. Cancelling one leaves the pack as it was.
-- **Settings:** RAM, window size and Java options for all packs or for one, with a suggestion that suits the pack and the PC. A pack can have its own name and Java, and one of 38 drawn landscapes or your own picture as its cover. New packs start with your own Minecraft options and keybinds, and you can copy those from one pack to others.
-- **Servers:** go straight back to a server you played on, with the pack you used.
-- **Your own server:** makes a zip that runs a Minecraft server for a pack, without the mods that only players need. It downloads the server from Mojang after you agree with Minecraft's EULA.
-- **On your desktop:** a pack can have a shortcut that plays it, and double-clicking an `.mrpack` file shows what is in it before you import it.
-- **Share codes:** a code holds the mod list itself, so sharing needs no server or account. Settings and mods that aren't on Modrinth are left out.
-- **Whole modpacks:** update a pack to a newer version from Modrinth or a friend while your worlds, settings and own mods stay. Compare your mods with a friend's and match them in one go.
-- **Storage:** see how much space each pack and backup takes, and delete old backups and loader versions that no pack uses.
-- **Skins:** a skin library with a 3D preview and a built-in editor. Import a file or copy the skin a player wears. You add the skin in the official launcher, until Packyard has its own sign-in.
+<img src="docs/img/library.webp" width="820" alt="Packyard's library: the pack Cosy Valley with a Play button, and more packs below it.">
+
+</div>
+
+## Get started
+
+You need 64-bit Windows 10 or 11, Minecraft: Java Edition, and the official Minecraft Launcher.
+
+1. Download the installer from the [latest release](https://github.com/dobbiemastergo-wq/Packyard/releases/latest) and run it. Windows may warn you, because the installer has no paid certificate. If you got it from this page, choose **More info**, then **Run anyway**.
+2. Make a pack, find one on Modrinth, or import the ones you have.
+3. Press **Play**. The Minecraft Launcher opens with your pack selected. Press Play there too.
+
+Packyard has no sign-in of its own and never asks for your Minecraft account. You sign in in the official launcher, and you need to own the game.
+
+Packyard is new. It backs up your packs and worlds before it updates them, but keep your own copy of a world you would hate to lose.
+
+## Safe updates
+
+<img src="docs/img/updates.webp" width="720" alt="A list of updates. Sodium would break the pack because Iris Shaders needs an older version. The others need a look or are safe.">
+
+Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. Every update can be undone. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
+
+## Finding the broken mod
+
+<img src="docs/img/culprit.webp" width="720" alt="The third try of a search: 3 of 12 mods are off, with the question whether the problem still happens.">
+
+When a pack crashes or acts strange, Packyard switches part of the mods off. You play and say whether it still happens, until only the cause is left. Your worlds are put away in the meantime, and everything is put back afterwards.
+
+## Everything else
+
+**Making packs**
+- Fabric, NeoForge, Forge and Quilt packs, or Minecraft without mods.
+- Mods, resource packs and shaders from Modrinth. What a mod needs is added by itself.
+- Your own files: drag them onto a pack.
+- Mod pages with descriptions, pictures, changelogs, a choice of version, and a map of what the mod needs.
+- **Make it faster** suggests performance mods that fit the pack.
+- Try a mod, then keep it, or undo it with everything it brought along.
+
+**Sharing**
+- A code that holds the mod list itself, so it needs no server or account. Settings, and mods that aren't on Modrinth, are left out.
+- Compare your mods with a friend's, and match them in one go.
+- Import and export Modrinth packs (`.mrpack`) and CurseForge packs (`.zip`), and import from Prism Launcher, MultiMC or a zip with mods. You download mods that are only on CurseForge yourself, and Packyard adds them.
+- Make a server for a pack, without the mods that only players need.
+
+**Playing**
+- Go straight back to a server, with the pack you used for it.
+- Look after each pack's worlds, screenshots and logs.
+- RAM, window size and Java, for all packs or for one. Copy your Minecraft options and keybinds between packs.
+- Desktop shortcuts that play a pack.
+- See how much space packs and backups take, and clear out what you don't use.
+
+**Looks**
+- A skin library with a 3D preview and a built-in editor. You add the finished skin in the official launcher.
+- 38 drawn landscapes for your packs, or your own picture.
 
 Packyard is only a launcher. In-game features such as a HUD come from the mods you install.
+
+## Where your packs are
+
+In the `Packyard` folder in your user folder. Packs from when the app was called Modwright move there when you open Packyard. Each pack is an installation in the official Minecraft Launcher, with its own game folder.
 
 ## Development
 
@@ -45,18 +87,16 @@ npm run tauri build    # make a Windows installer
 
 Every pull request gets the fast checks. Before one is merged, give it the `full tests` label, so that the app is also installed, used and updated on Windows.
 
+The website is in [docs](docs) and has no build step.
+
 Installed copies update themselves from this repository's releases. [RELEASING.md](RELEASING.md) explains how to make one.
 
-## Accounts and game files
-
-Packyard has no sign-in of its own. It adds each pack to the official Minecraft Launcher as an installation with its own game folder, and you sign in and press Play there. Game files are never included in this repository.
-
-Packs are kept in the `Packyard` folder in your user folder. Packs from when the app was called Modwright move there when you open Packyard.
+Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
 [GNU General Public License, version 3](LICENSE).
 
-Packyard is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.
+Packyard is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft. Game files are never included in this repository. The mods in the pictures belong to their makers.
 
 The interface uses the [Rubik](https://github.com/googlefonts/rubik) typeface, under the SIL Open Font License 1.1.
