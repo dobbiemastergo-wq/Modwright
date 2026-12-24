@@ -85,9 +85,12 @@ impl World {
         pack
     }
 
-    async fn make_server(&self, pack: &Pack) -> Result<(ServerPack, PathBuf)> {
+    async fn make_server(&self, pack: &Pack, host: bool) -> Result<(ServerPack, PathBuf)> {
         let to = self.dir.path().join("server.zip");
-        let made = self.store.make_server(&self.api, &pack.id, &to).await?;
+        let made = self
+            .store
+            .make_server(&self.api, &pack.id, None, host, &to)
+            .await?;
         Ok((made, to))
     }
 }
@@ -131,7 +134,7 @@ async fn puts_in_what_a_server_needs_and_nothing_personal() {
         fs::write(at, body).unwrap();
     }
 
-    let (made, zip) = w.make_server(&pack).await.unwrap();
+    let (made, zip) = w.make_server(&pack, true).await.unwrap();
     assert_eq!(made.left_out, ["looks", "menu"]);
     assert_eq!(made.unsure, ["library", "mods/by-hand.jar", "needy"]);
     let folder = w.dir.path().join("server");
@@ -172,13 +175,62 @@ async fn puts_in_what_a_server_needs_and_nothing_personal() {
     );
 }
 
+/// Without hosting it needs nothing from Mojang or the mod loader.
+#[tokio::test]
+async fn makes_only_the_server_pack() {
+    let w = World::new().await;
+    let pack = w.full_pack().await;
+    for at in [
+        "config/plain.toml",
+        "resourcepacks/pretty.zip",
+        "patchouli_books/a.json",
+        "saves/World/level.dat",
+        "saves/World/session.lock",
+        "options.txt",
+        "servers.dat",
+    ] {
+        let at = w.file(&pack, at);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(at, "a").unwrap();
+    }
+    let (made, zip) = w.make_server(&pack, false).await.unwrap();
+    assert_eq!(made.left_out, ["looks", "menu"]);
+    let mut wanted = vec![
+        "mods/library.jar",
+        "mods/needy.jar",
+        "mods/plain.jar",
+        "config/plain.toml",
+        "patchouli_books/a.json",
+    ];
+    assert_eq!(unzip(&zip, &w.dir.path().join("one")), wanted);
+
+    // What the player ticks goes in, except what only players can use.
+    let ticked = ["options.txt", "saves", "servers.dat"].map(String::from);
+    let made = w
+        .store
+        .make_server(&w.api, &pack.id, Some(&ticked), false, &zip);
+    made.await.unwrap();
+    wanted.pop();
+    wanted.push("saves/World/level.dat");
+    assert_eq!(unzip(&zip, &w.dir.path().join("two")), wanted);
+}
+
+#[tokio::test]
+async fn an_empty_server_pack_is_not_made() {
+    let w = World::new().await;
+    let pack = w.pack().await;
+    let error = w.make_server(&pack, false).await.unwrap_err().to_string();
+    assert!(error.contains("nothing that goes on a server"), "{error}");
+    assert!(!w.dir.path().join("server.zip").exists());
+}
+
 #[tokio::test]
 async fn makes_a_server_without_a_mod_loader() {
     let w = World::new().await;
     w.server_services().await;
     let created = w.store.create(&w.api, "P", "1.21.1", Loader::Vanilla);
     let pack = created.await.unwrap();
-    let (made, zip) = w.make_server(&pack).await.unwrap();
+    let (made, zip) = w.make_server(&pack, true).await.unwrap();
     assert_eq!(made, ServerPack::default());
     let folder = w.dir.path().join("server");
     // The game's own server is never in it.
@@ -199,7 +251,7 @@ async fn refuses_versions_that_would_be_commands() {
     pack.loader_version = "0.16.14&calc".into();
     let folder = w.dir.path().join("packs").join(&pack.id);
     write_pack(&folder, &pack).unwrap();
-    let error = w.make_server(&pack).await.unwrap_err().to_string();
+    let error = w.make_server(&pack, true).await.unwrap_err().to_string();
     assert!(error.contains("can't make a server for version"), "{error}");
     assert!(!w.dir.path().join("server.zip").exists());
 }
@@ -247,7 +299,7 @@ async fn asks_about_the_eula_and_checks_java() {
     let w = World::new().await;
     w.server_services().await;
     let pack = w.full_pack().await;
-    let (_, zip) = w.make_server(&pack).await.unwrap();
+    let (_, zip) = w.make_server(&pack, true).await.unwrap();
     let folder = w.dir.path().join("server");
     unzip(&zip, &folder);
 
@@ -293,7 +345,7 @@ async fn downloads_the_server_once() {
     let w = World::new().await;
     w.server_services().await;
     let created = w.store.create(&w.api, "P", "1.21.1", Loader::Vanilla);
-    let (_, zip) = w.make_server(&created.await.unwrap()).await.unwrap();
+    let (_, zip) = w.make_server(&created.await.unwrap(), true).await.unwrap();
     let folder = w.dir.path().join("server");
     unzip(&zip, &folder);
     fs::write(folder.join("eula.txt"), "eula=false\n").unwrap();
@@ -344,7 +396,10 @@ async fn live_server(minecraft: &str, loader: Loader, java: u32, mods: &[&str]) 
             .unwrap();
     }
     let zip = dir.path().join("server.zip");
-    let made = store.make_server(&api, &pack.id, &zip).await.unwrap();
+    let made = store
+        .make_server(&api, &pack.id, None, true, &zip)
+        .await
+        .unwrap();
     let what = format!("{} {} for {minecraft}", loader.name(), pack.loader_version);
     println!("{what}: {made:?}");
 

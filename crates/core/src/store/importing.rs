@@ -7,7 +7,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Origin, Source, Store, culprit::is_searching, read_pack, write_pack};
+use super::{Origin, Source, Store, read_pack, write_pack, zipping};
 use crate::{
     Api, Error, Pack, Progress, Result, ServerPack,
     api::hash_file,
@@ -84,14 +84,19 @@ impl Store {
         Ok(imported)
     }
 
-    /// Makes a zip that runs a server for this pack.
-    pub async fn make_server(&self, api: &Api, id: &str, to: &Path) -> Result<ServerPack> {
-        let folder = self.folder(id)?;
-        if is_searching(&folder) {
-            self.ready(id)?;
-        }
-        let (pack, missing) = (read_pack(&folder)?, self.missing(id)?);
-        server_pack::make(api, &pack, &missing, &folder.join("files"), to).await
+    /// Makes a zip with what a server for this pack needs. With `host` it can also
+    /// be started on this PC.
+    pub async fn make_server(
+        &self,
+        api: &Api,
+        id: &str,
+        extras: Option<&[String]>,
+        host: bool,
+        to: &Path,
+    ) -> Result<ServerPack> {
+        let (pack, game, extras) = self.parts(id, extras)?;
+        let missing = self.missing(id)?;
+        server_pack::make(api, &pack, &missing, &game, &extras, host, to).await
     }
 
     pub fn missing(&self, id: &str) -> Result<Vec<Missing>> {
@@ -218,11 +223,14 @@ pub(super) async fn unpack(
         note: None,
     };
 
+    let ours = zip.folder_with(zipping::ABOUT);
     let mut manifest = None;
     if let Some(root) = zip.folder_with(curseforge::MANIFEST) {
         manifest = curseforge::read_manifest(&mut zip, &root)?.map(|m| (root, m));
     }
-    let mut imported = if let Some(root) = zip.folder_with(mrpack::INDEX) {
+    let mut imported = if let Some(root) = ours {
+        zipping::unpack(api, &mut zip, &root, folder, id).await?
+    } else if let Some(root) = zip.folder_with(mrpack::INDEX) {
         whole(mrpack::import(api, &mut zip, &root, &game, id, progress).await?)
     } else if let Some((root, mut manifest)) = manifest {
         if manifest.name.trim().is_empty() {
@@ -235,7 +243,9 @@ pub(super) async fn unpack(
         whole(other_packs::import_plain(api, &mut zip, &game, &name).await?)
     };
 
-    imported.pack.origin = Some(Origin::save(folder, source).await?);
+    if imported.pack.origin.is_none() {
+        imported.pack.origin = Some(Origin::save(folder, source).await?);
+    }
     write_missing(folder, &imported.missing)?;
     write_pack(folder, &imported.pack)?;
     Ok(imported)

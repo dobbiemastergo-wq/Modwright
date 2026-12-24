@@ -24,6 +24,8 @@ pub(super) const ICON: &str = "icon.png";
 /// The landscape the player chose instead of a picture.
 pub(super) const COVER: &str = "cover.json";
 const MAX_PICTURE_BYTES: usize = 8 * 1024 * 1024;
+const JPEG: &[u8] = b"\xff\xd8\xff";
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 const MAX_NAME: usize = 80;
 
 /// One of the landscapes that Packyard draws. The interface knows them by name.
@@ -128,8 +130,8 @@ impl Store {
     /// Both are base64: the picture a JPEG, and the icon a PNG.
     pub fn set_picture(&self, id: &str, picture: &str, icon: &str) -> Result<()> {
         let folder = self.folder(id)?;
-        let picture = image(picture, b"\xff\xd8\xff")?;
-        let icon = image(icon, b"\x89PNG\r\n\x1a\n")?;
+        let picture = image(picture, JPEG)?;
+        let icon = image(icon, PNG)?;
         write(&folder.join(ICON), &icon)?;
         write(&folder.join(PICTURE), &picture)?;
         remove(&folder.join(COVER))?;
@@ -144,7 +146,7 @@ impl Store {
     /// Replaces the picture, if there is one. The icon is a PNG, as base64.
     pub fn set_cover(&self, id: &str, cover: &Cover, icon: &str) -> Result<()> {
         let folder = self.folder(id)?;
-        let icon = image(icon, b"\x89PNG\r\n\x1a\n")?;
+        let icon = image(icon, PNG)?;
         write(&folder.join(ICON), &icon)?;
         write(&folder.join(COVER), &serde_json::to_vec(cover)?)?;
         remove(&folder.join(PICTURE))?;
@@ -178,6 +180,16 @@ fn count_mods(folder: &Path) -> usize {
         .flatten()
         .filter(|file| file.path().extension().is_some_and(|e| e == "jar"))
         .count()
+}
+
+/// Which of a pack's pictures this can be, by how it starts.
+pub(super) fn image_kind(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        _ if bytes.len() > MAX_PICTURE_BYTES => None,
+        _ if bytes.starts_with(JPEG) => Some(PICTURE),
+        _ if bytes.starts_with(PNG) => Some(ICON),
+        _ => None,
+    }
 }
 
 fn image(base64: &str, start: &[u8]) -> Result<Vec<u8>> {

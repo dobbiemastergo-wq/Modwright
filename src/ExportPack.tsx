@@ -15,6 +15,7 @@ const choices: { format: Format; name: string; hint: string }[] = [
     name: "CurseForge pack",
     hint: "Leaves out mods whose licence doesn't let others share them.",
   },
+  { format: "zip", name: "Zip file", hint: "All files, also for use without Packyard." },
 ];
 
 const known: Record<string, string> = {
@@ -39,7 +40,8 @@ export function ExportPack(props: {
   const { pack } = props;
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [server, setServer] = useState<ServerPack | null>(null);
+  const [host, setHost] = useState(false);
+  const [server, setServer] = useState<{ made: ServerPack; host: boolean } | null>(null);
   const [extras, setExtras] = useState<Extra[] | null>(null);
   const { onError } = props;
 
@@ -47,6 +49,7 @@ export function ExportPack(props: {
     if (!choosing) return;
     let current = true;
     setExtras(null);
+    setHost(false);
     exportExtras(pack.id).then(
       (found) => current && setExtras(found),
       (error) => current && onError(error),
@@ -62,18 +65,20 @@ export function ExportPack(props: {
         all && all.map((e) => (e.name === name ? { ...e, included: !e.included } : e)),
     );
 
+  const ticked = () => extras && extras.filter((e) => e.included).map((e) => e.name);
+
   async function save(format: Format) {
     setChoosing(false);
     setBusy(true);
     try {
-      const leftOut = await exportPack(
-        pack.id,
-        format,
-        extras && extras.filter((e) => e.included).map((e) => e.name),
-      );
+      const leftOut = await exportPack(pack.id, format, ticked());
       if (leftOut?.length) {
         props.onNotice({
-          text: `${pack.name} was exported without ${shorten(leftOut)}. Friends who use Packyard still get the ones that are on Modrinth.`,
+          text:
+            `${pack.name} was exported without ${shorten(leftOut)}.` +
+            (format === "zip"
+              ? " The pack doesn't have those files itself."
+              : " Friends who use Packyard still get the ones that are on Modrinth."),
           stay: true,
         });
       } else if (leftOut) {
@@ -90,7 +95,8 @@ export function ExportPack(props: {
     setChoosing(false);
     setBusy(true);
     try {
-      setServer(await makeServer(pack.id));
+      const made = await makeServer(pack.id, ticked(), host);
+      if (made) setServer({ made, host });
     } catch (error) {
       props.onError(error);
     } finally {
@@ -127,11 +133,15 @@ export function ExportPack(props: {
                 <span>{c.hint}</span>
               </button>
             ))}
-            <button aria-label="Server" onClick={() => void saveServer()}>
-              <strong>Server</strong>
-              <span>Runs a Minecraft server for this pack, so you can play together.</span>
+            <button aria-label="Server pack" onClick={() => void saveServer()}>
+              <strong>Server pack</strong>
+              <span>Only what a server needs, for any host or server software.</span>
             </button>
           </div>
+          <label className="host">
+            <input type="checkbox" checked={host} onChange={() => setHost(!host)} />
+            Make the server pack ready to host on this PC
+          </label>
           <div className="buttons">
             <button onClick={() => setChoosing(false)}>Cancel</button>
           </div>
@@ -139,8 +149,9 @@ export function ExportPack(props: {
       )}
       {server && (
         <ServerReady
-          name={pack.name}
-          server={server}
+          pack={pack}
+          host={server.host}
+          server={server.made}
           onClose={() => setServer(null)}
           onError={props.onError}
         />

@@ -124,7 +124,7 @@ pub async fn export(
             .map(|path| path.to_string_lossy().replace('\\', "/")),
     );
     let keep = |path: &Path| may_go_in(path, &allowed) && !packed.contains(path);
-    write_zip(&texts, game, extras, keep, to)?;
+    write_zip(&texts, "overrides/", game, extras, keep, to)?;
     left_out.sort_by_key(|name| name.to_lowercase());
     Ok(left_out)
 }

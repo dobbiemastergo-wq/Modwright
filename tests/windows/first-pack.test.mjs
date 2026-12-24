@@ -355,6 +355,30 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Open pack").click();
   });
 
+  await t.test("export the pack as a zip, and import that", async () => {
+    const file = join(shared, "Plain.zip");
+    await button("Export").click();
+    await button("Zip file").click();
+    chooseFile(file);
+    await page.getByText("First pack was exported").waitFor();
+    const folder = mkdtempSync(join(shared, "plain-"));
+    const tar = join(process.env.SystemRoot, "System32", "tar.exe");
+    execFileSync(tar, ["-xf", file, "-C", folder]);
+    assert.deepEqual(readdirSync(join(folder, "mods")).sort(), modsIn(id));
+
+    await button("Your packs").click();
+    await button("Import a pack").click();
+    chooseFile(file);
+    await page.getByText("First pack was imported").waitFor();
+    const copy = packIds().find((name) => name !== id);
+    assert.deepEqual(modsIn(copy), modsIn(id));
+    await button("Delete").click();
+    await button("Delete pack").click();
+    await button("Import a pack").waitFor();
+    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
+    await button("Open pack").click();
+  });
+
   await t.test("share the pack with a code, and add it as a friend would", async () => {
     await button("Share").click();
     code = await page.getByRole("textbox", { name: "Code", exact: true }).inputValue();
@@ -431,15 +455,26 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
   await t.test("make a server, without the mods only players need", async () => {
     const file = join(shared, "First pack server.zip");
+    const tar = join(process.env.SystemRoot, "System32", "tar.exe");
     await button("Export").click();
-    await button("Server").click();
+    await button("Server pack").click();
     chooseFile(file);
     const dialog = page.getByRole("dialog", { name: "The server for First pack is ready" });
     await dialog.getByText("Mod Menu", { exact: true }).waitFor();
     await page.screenshot({ path: join(screenshots, "server.png") });
     await dialog.getByRole("button", { name: "Close" }).click();
-    const tar = join(process.env.SystemRoot, "System32", "tar.exe");
-    const inside = execFileSync(tar, ["-tf", file]).toString();
+    const only = execFileSync(tar, ["-tf", file]).toString();
+    assert.match(only, /^mods\/fabric-api/m);
+    assert.doesNotMatch(only, /modmenu|start\.bat|fabric-server/);
+
+    const hosted = join(shared, "Hosted server.zip");
+    await button("Export").click();
+    await page.getByLabel("Make the server pack ready to host on this PC").check();
+    await button("Server pack").click();
+    chooseFile(hosted);
+    await dialog.getByText("open start.bat", { exact: false }).waitFor();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    const inside = execFileSync(tar, ["-tf", hosted]).toString();
     assert.match(inside, /^start\.bat/m);
     assert.match(inside, /^mods\/fabric-api/m);
     assert.doesNotMatch(inside, /modmenu/);

@@ -9,7 +9,8 @@ export interface ServerPack {
   missing: string[];
 }
 
-/** Null when the player closes the file picker. */
-export const makeServer = (id: string) => invoke<ServerPack | null>("make_server", { id });
+/** Null when the player closes the file picker. `host` adds what it takes to run it on this PC. */
+export const makeServer = (id: string, extras: string[] | null, host: boolean) =>
+  invoke<ServerPack | null>("make_server", { id, extras, host });
 /** Shows the last server that was made in its folder. */
 export const showServer = () => invoke<void>("show_server");
