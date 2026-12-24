@@ -155,6 +155,26 @@ async function connect() {
   page.setDefaultTimeout(60_000);
 }
 
+const powershell = (script) =>
+  execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" });
+
+/** The bytes that the window has to itself, as in Task Manager. */
+const memory = () =>
+  Number(
+    powershell(`
+      (Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "Name LIKE 'msedgewebview2%'" |
+        Measure-Object WorkingSetPrivate -Sum).Sum`),
+  );
+
+/** 6 minimises the window, and 9 brings it back. By name, because Packyard has more windows. */
+const show = (how) =>
+  powershell(`
+    Add-Type -Name User -Namespace Win -MemberDefinition '
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+      public static extern IntPtr FindWindow(string kind, string title);
+      [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);'
+    [Win.User]::ShowWindow([Win.User]::FindWindow("Tauri Window", "Packyard"), ${how})`);
+
 /** Like clicking its X. By name, because a shortcut can have opened it. */
 async function close() {
   await browser.close();
@@ -980,11 +1000,17 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
   await t.test("show Playing, and stop the game", async () => {
     const { gameDir } = entries()[`modwright-${id}`];
+    const before = memory();
     game = spawn("java", ["tests/windows/FakeGame.java", "--gameDir", gameDir]);
     const closed = new Promise((resolve) => game.once("exit", resolve));
     await page.getByText("Playing", { exact: true }).waitFor();
     await opened(game);
     await page.screenshot({ path: join(screenshots, "playing.png") });
+
+    // The game can use the memory that the window doesn't need meanwhile.
+    show(6);
+    await until("the window to give memory back", () => memory() < 0.7 * before);
+    show(9);
 
     // The game still counts as running on every other page.
     await button("Skins").click();

@@ -87,6 +87,12 @@ export function SkinView({ pixels, arms }: { pixels: Pixels; arms: Arms }) {
 /** One scene draws every small picture, because browsers allow only a few. */
 let stills: SkinScene | undefined;
 
+/** For when no page shows them any more. A next one makes a new scene. */
+export function forgetStills() {
+  stills?.dispose();
+  stills = undefined;
+}
+
 function drawStill(target: HTMLCanvasElement, pixels: Pixels, arms: Arms) {
   const { width, height } = target;
   stills ??= new SkinScene();
