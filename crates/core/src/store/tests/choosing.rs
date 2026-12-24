@@ -173,7 +173,7 @@ async fn reads_a_page_even_without_its_makers() {
     };
     w.get("/project/a", page("a")).await;
     w.get("/project/b", page("b")).await;
-    let member = |name: &str, owner: bool| json!({ "user": { "username": name, "avatar_url": null }, "role": "Dev", "is_owner": owner });
+    let member = |name: &str, owner: bool| json!({ "user": { "id": name, "username": name, "avatar_url": null }, "role": "Dev", "is_owner": owner });
     let team = json!([member("helper", false), member("boss", true)]);
     w.get("/project/a/members", team).await;
     let a = w.api.project_page("a").await.unwrap();
