@@ -433,6 +433,10 @@ impl Api {
         struct Listing {
             versions: Vec<String>,
         }
+        // Then there is no need to ask, also when the server is down.
+        if is_before_neoforge(minecraft) {
+            return Ok(None);
+        }
         let first = minecraft == FIRST_NEOFORGE;
         let name = if first { "forge" } else { "neoforge" };
         let url = format!(
@@ -542,6 +546,15 @@ async fn start_over<T>(outcome: &Result<T>, attempt: u32) -> bool {
         pause(attempt).await;
     }
     again
+}
+
+/// Whether this Minecraft is older than the first one that got NeoForge.
+fn is_before_neoforge(minecraft: &str) -> bool {
+    let numbers = |version: &str| -> Option<Vec<u32>> {
+        version.split('.').map(|part| part.parse().ok()).collect()
+    };
+    let version = numbers(minecraft);
+    version.is_some() && version < numbers(FIRST_NEOFORGE)
 }
 
 /// NeoForge versions start with the Minecraft version they are for, without the
