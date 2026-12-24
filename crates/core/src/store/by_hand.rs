@@ -253,6 +253,9 @@ fn place(file: &Path, name: &str, loader: Loader) -> Result<Kind> {
     if ending == "mrpack" {
         return no("is a whole pack. Use Import a pack for it.");
     }
+    if ending == "rar" || ending == "7z" {
+        return no("can't be opened here. Unpack it first, and drag what was in it.");
+    }
     if ending != "jar" && ending != "zip" {
         return no("isn't a mod, resource pack or shader");
     }

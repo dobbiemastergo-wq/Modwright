@@ -6,10 +6,18 @@ import { Glyph } from "../icons";
 import { Progress } from "../ui";
 import * as api from "./api";
 
-const onOrOff: Record<string, string> = { true: "On", false: "Off" };
+const difficulties = ["Peaceful", "Easy", "Normal", "Hard"];
 
-/** What is known about a world: its seed, rules and advancements. */
-export function AboutWorld({ pack, world }: { pack: Pack; world: World }) {
+/** What is known about a world, and what can be changed about it. */
+export function AboutWorld(props: {
+  pack: Pack;
+  world: World;
+  onSave: (changes: api.WorldChanges) => void;
+}) {
+  const { pack, world } = props;
+  const [changed, setChanged] = useState<Omit<api.WorldChanges, "rules">>({});
+  /** By the id of the rule. */
+  const [rules, setRules] = useState<Record<string, string>>({});
   const [details, setDetails] = useState<api.WorldDetails | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
@@ -36,6 +44,27 @@ export function AboutWorld({ pack, world }: { pack: Pack; world: World }) {
     }
   }
 
+  function save() {
+    if (!details) return;
+    const { name, difficulty, cheats } = changed;
+    props.onSave({
+      name: name?.trim() !== world.name ? name : undefined,
+      difficulty: difficulty !== details.difficulty ? difficulty : undefined,
+      cheats: cheats !== details.cheats ? cheats : undefined,
+      rules: newRules.map(({ id }) => ({ id, value: rules[id] })),
+    });
+  }
+  const newRules = (details?.rules ?? []).filter((r) => (rules[r.id] ?? r.value) !== r.value);
+  const isChanged =
+    details !== null &&
+    (newRules.length > 0 ||
+      (changed.name ?? world.name).trim() !== world.name ||
+      (changed.difficulty ?? details.difficulty) !== details.difficulty ||
+      (changed.cheats ?? details.cheats) !== details.cheats);
+  const isLegal =
+    (changed.name ?? world.name).trim() !== "" &&
+    newRules.every(({ id }) => /^(true|false|-?\d+)$/.test(rules[id]));
+
   if (!details && !error) return <Progress label="Reading the world" step={null} />;
   return (
     <>
@@ -59,16 +88,54 @@ export function AboutWorld({ pack, world }: { pack: Pack; world: World }) {
                 )}
               </dd>
             </div>
+            {details.cheats !== null && (
+              <div>
+                <dt>Name</dt>
+                <dd>
+                  <input
+                    aria-label="Name"
+                    value={changed.name ?? world.name}
+                    maxLength={100}
+                    onChange={(e) => setChanged({ ...changed, name: e.target.value })}
+                  />
+                </dd>
+              </div>
+            )}
             {details.difficulty && (
               <div>
                 <dt>Difficulty</dt>
-                <dd>{details.difficulty}</dd>
+                <dd>
+                  {details.hardcore ? (
+                    "Hardcore"
+                  ) : (
+                    <select
+                      aria-label="Difficulty"
+                      value={changed.difficulty ?? details.difficulty}
+                      onChange={(e) => setChanged({ ...changed, difficulty: e.target.value })}
+                    >
+                      {difficulties.map((name) => (
+                        <option key={name}>{name}</option>
+                      ))}
+                    </select>
+                  )}
+                </dd>
               </div>
             )}
             {details.cheats !== null && (
               <div>
                 <dt>Commands</dt>
-                <dd>{details.cheats ? "Allowed" : "Not allowed"}</dd>
+                <dd>
+                  <select
+                    aria-label="Commands"
+                    value={String(changed.cheats ?? details.cheats)}
+                    onChange={(e) =>
+                      setChanged({ ...changed, cheats: e.target.value === "true" })
+                    }
+                  >
+                    <option value="true">Allowed</option>
+                    <option value="false">Not allowed</option>
+                  </select>
+                </dd>
               </div>
             )}
           </dl>
@@ -115,15 +182,47 @@ export function AboutWorld({ pack, world }: { pack: Pack; world: World }) {
                 <span>All rules</span>
                 <span>{details.rules.length}</span>
               </summary>
-              <dl className="world-rules">
-                {details.rules.map((rule) => (
-                  <div key={rule.name}>
-                    <dt>{rule.name}</dt>
-                    <dd>{onOrOff[rule.value] ?? rule.value}</dd>
-                  </div>
-                ))}
-              </dl>
+              <div className="world-rules">
+                {details.rules.map(({ id, name, value }) => {
+                  const now = rules[id] ?? value;
+                  const change = (to: string) => setRules({ ...rules, [id]: to });
+                  return (
+                    <label key={id}>
+                      <span>{name}</span>
+                      {value === "true" || value === "false" ? (
+                        <input
+                          type="checkbox"
+                          checked={now === "true"}
+                          onChange={(e) => change(String(e.target.checked))}
+                        />
+                      ) : (
+                        <input
+                          inputMode="numeric"
+                          value={now}
+                          onChange={(e) => change(e.target.value.trim())}
+                        />
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
             </details>
+          )}
+          {isChanged && (
+            <div className="world-save">
+              <span>A backup of the world is made first.</span>
+              <button
+                onClick={() => {
+                  setChanged({});
+                  setRules({});
+                }}
+              >
+                Undo
+              </button>
+              <button className="primary" disabled={!isLegal} onClick={save}>
+                Save changes
+              </button>
+            </div>
           )}
         </>
       )}

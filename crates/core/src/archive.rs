@@ -9,7 +9,7 @@ use std::{
 
 use zip::ZipArchive;
 
-use crate::{Error, Result, paths::safe_relative};
+use crate::{Error, Result, halt, paths::safe_relative};
 
 const MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_FILES: usize = 100_000;
@@ -71,6 +71,7 @@ impl Archive {
     /// Unpacks every file that `place` gives a path in the game folder.
     pub fn unpack(&mut self, game: &Path, place: impl Fn(&str) -> Option<String>) -> Result<()> {
         for (i, name) in self.names.iter().enumerate() {
+            halt::check()?;
             if name.ends_with('/') {
                 continue;
             }
@@ -100,5 +101,5 @@ impl Archive {
 }
 
 fn too_large() -> Error {
-    Error::msg("This pack is too large to unpack")
+    Error::msg("This is too large to unpack")
 }
