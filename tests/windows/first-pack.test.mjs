@@ -771,7 +771,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByLabel("Picture file").setInputFiles("src-tauri/icons/128x128.png");
     await button("Remove picture").waitFor();
     const java = page.getByRole("combobox", { name: "Java", exact: true });
-    await button("Memory, window and Java").click();
+    await button("Minecraft").click();
     await until("the list of Java", async () => (await java.locator("option").count()) > 1);
     await java.selectOption({ index: 1 });
     await page.screenshot({ path: join(screenshots, "pack-settings.png"), fullPage: true });
@@ -786,7 +786,7 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
 
     // Back to how it was, which the rest of this test counts on.
     await java.selectOption({ index: 0 });
-    await button("Memory, window and Java").click();
+    await button("Minecraft").click();
     await setting("RAM").getByRole("button", { name: "Use the setting for all packs" }).click();
     await button("General").click();
     await button("Remove picture").click();

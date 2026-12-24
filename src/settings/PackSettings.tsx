@@ -10,7 +10,7 @@ import { ShareOptions } from "./GameSettings";
 import { ShortcutSetting } from "./desktop";
 import { changeCover, changePicture, removePicture, useArt } from "./pictures";
 import "./settings.css";
-import { type PackGroup, packGroups, packSettings } from "./settingsList";
+import { type PackGroup, packGroups } from "./settingsList";
 import { useSaved } from "./useSaved";
 
 function NameAndPicture(props: {
@@ -182,22 +182,11 @@ export function PackSettings(props: {
   return (
     <div className="settings-page">
       <nav className="tabs" aria-label="Pack settings">
-        {(Object.keys(packGroups) as PackGroup[]).map((id) => {
-          const inside = packSettings.filter((setting) => setting.group === id);
-          const titles = inside.map((setting) => setting.title);
-          return (
-            <button
-              key={id}
-              aria-label={packGroups[id]}
-              aria-description={titles.join(", ")}
-              aria-pressed={group === id}
-              onClick={() => props.onGroup(id)}
-            >
-              <span>{packGroups[id]}</span>
-              <small>{titles.join(" · ")}</small>
-            </button>
-          );
-        })}
+        {(Object.keys(packGroups) as PackGroup[]).map((id) => (
+          <button key={id} aria-pressed={group === id} onClick={() => props.onGroup(id)}>
+            {packGroups[id]}
+          </button>
+        ))}
       </nav>
       <div className="settings">
         {group === "general" && (
@@ -213,7 +202,7 @@ export function PackSettings(props: {
               </Setting>
           </>
         )}
-        {group === "play" && (
+        {group === "minecraft" && (
           <>
               <Setting
                 title="RAM"

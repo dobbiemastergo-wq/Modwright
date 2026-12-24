@@ -3,7 +3,7 @@ import type { SettingsTab } from "./SettingsPage";
 /** What the settings of a pack are sorted by. */
 export const packGroups = {
   general: "General",
-  play: "Memory, window and Java",
+  minecraft: "Minecraft",
   files: "Files",
 };
 export type PackGroup = keyof typeof packGroups;
@@ -20,10 +20,10 @@ export const packSettings: (Listed & { group: PackGroup })[] = [
   { title: "Picture", also: "cover image icon landscape", group: "general" },
   { title: "Desktop shortcut", also: "icon", group: "general" },
   { title: "Delete pack", also: "remove", group: "general" },
-  { title: "RAM", also: "memory gb", group: "play" },
-  { title: "Window size", also: "resolution screen width height", group: "play" },
-  { title: "Java", also: "version runtime", group: "play" },
-  { title: "Extra Java options", also: "arguments args jvm flags", group: "play" },
+  { title: "RAM", also: "memory gb", group: "minecraft" },
+  { title: "Window size", also: "resolution screen width height", group: "minecraft" },
+  { title: "Java", also: "version runtime", group: "minecraft" },
+  { title: "Extra Java options", also: "arguments args jvm flags", group: "minecraft" },
   { title: "Options and keybinds", also: "keys controls copy", group: "files" },
   { title: "Check and repair", also: "fix damaged missing broken files", group: "files" },
 ];

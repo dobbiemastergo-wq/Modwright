@@ -225,7 +225,7 @@ export function PackPage(props: {
         onFindMod={() => setStartingSearch(true)}
         onAddMore={() => setTab("find")}
         onSettings={() => {
-          setGroup("play");
+          setGroup("minecraft");
           setTab("settings");
         }}
         onMemory={() => setSettings(settings + 1)}
