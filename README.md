@@ -4,11 +4,11 @@
 
 # Packyard
 
-**Mods, packs, servers and skins, all in one launcher.**
+**Everything your modpack needs.**
 
-A free, open-source launcher for Minecraft: Java Edition on Windows, with everything in one place: modpacks, safe updates, servers, skins and sharing with friends.
+A free, open-source launcher for Minecraft: Java Edition on Windows, to build, update and share modpacks.
 
-[**Download**](https://github.com/dobbiemastergo-wq/Packyard/releases/latest) · [Website](https://dobbiemastergo-wq.github.io/Packyard/) · [Report a problem](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose)
+[**Download**](https://github.com/dobbiemastergo-wq/Packyard/releases/latest) · [Website](https://dobbiemastergo-wq.github.io/Packyard/) · [Report a problem in Packyard](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose)
 
 <img src="docs/img/library.webp" width="820" alt="Packyard's library: the pack Cosy Valley with a Play button, and more packs below it.">
 
@@ -32,12 +32,6 @@ Packyard is new. It backs up your packs and worlds before it updates them, but k
 
 Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. If the newest version of a mod would, you get the newest one that works. Every update can be undone. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
 
-## Straight back to your server
-
-<img src="docs/img/servers.webp" width="640" alt="Jump back in: a list of three servers, each with a Play button.">
-
-Packyard remembers which servers you played on, and with which pack. Press Play next to one, and the game goes there when it starts.
-
 ## What a mod brings along
 
 <img src="docs/img/needs.webp" width="820" alt="A map that starts at BetterEnd. It needs BCLib, which needs World Weaver, which needs Fabric API. Mod Menu and EMI are optional.">
@@ -49,6 +43,12 @@ Every mod has a map of the mods it needs, and of what those need. Packyard adds 
 <img src="docs/img/culprit.webp" width="720" alt="The third try of a search: 3 of 12 mods are off, with the question whether the problem still happens.">
 
 When a pack crashes or acts strange, Packyard switches part of the mods off. You play and say whether it still happens, until only the cause is left. Your worlds are put away in the meantime, and everything is put back afterwards.
+
+## Straight back to your server
+
+<img src="docs/img/servers.webp" width="640" alt="Jump back in: a list of three servers, each with a Play button.">
+
+Packyard remembers which servers you played on, and with which pack. Press Play next to one, and the game goes there when it starts.
 
 ## Everything else
 

@@ -1,6 +1,8 @@
 # Helping with Packyard
 
-**Found a problem?** [Open an issue](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose). If the game crashed, add the log: open the pack, go to **Worlds and logs**, open the log and press **Copy to share**. Packyard takes your Windows name, sign-in tokens and server addresses out, but chat messages and your player name are still in it, and everyone can read an issue.
+**Did Minecraft crash?** Packyard helps you with that itself, so it doesn't need an issue. After an update, it names the most likely mod and can undo the update. For any other crash, open the pack and press **Find the broken mod** under **Mods**.
+
+**Is something wrong in Packyard itself?** [Open an issue](https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose). For example, a button does nothing, or Packyard names the wrong mod.
 
 **Have an idea?** Open an issue for that too, before you build something large.
 

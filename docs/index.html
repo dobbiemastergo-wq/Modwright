@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Packyard, a Minecraft launcher with everything in one place</title>
-  <meta name="description" content="A free, open-source Minecraft launcher for Windows with everything in one place: modpacks, safe updates, servers, skins and sharing with friends.">
+  <title>Packyard, a Minecraft launcher for modpacks</title>
+  <meta name="description" content="Everything your modpack needs. A free, open-source Minecraft launcher for Windows to build, update and share modpacks.">
   <meta name="theme-color" content="#a9dcf2">
   <link rel="canonical" href="https://dobbiemastergo-wq.github.io/Packyard/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Packyard">
-  <meta property="og:description" content="Mods, packs, servers and skins, all in one launcher. Free and open source, for Windows.">
+  <meta property="og:description" content="Everything your modpack needs. Free and open source, for Windows.">
   <meta property="og:url" content="https://dobbiemastergo-wq.github.io/Packyard/">
   <meta property="og:image" content="https://dobbiemastergo-wq.github.io/Packyard/img/social.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -34,8 +34,8 @@
       </nav>
     </header>
     <div class="wrap hero">
-      <h1>Mods, packs, servers and skins. <span>All in one launcher.</span></h1>
-      <p>Packyard is a launcher for Minecraft: Java Edition. Build your modpacks, keep them up to date, get back on your servers and share it all with friends.</p>
+      <h1>Everything your modpack needs</h1>
+      <p>Packyard is a launcher for Minecraft: Java Edition. Find mods, build your own modpacks, keep them up to date without surprises, and share them with friends.</p>
       <a class="button" data-download href="https://github.com/dobbiemastergo-wq/Packyard/releases/latest">Download for Windows</a>
       <small data-release>Free and open source</small>
     </div>
@@ -48,19 +48,19 @@
     </div>
 
     <section class="wrap" id="features">
-      <h2>Everything in one place</h2>
+      <h2>What you can do with it</h2>
       <dl class="more">
         <div><dt>Make modpacks</dt><dd>Pick a Minecraft version and a mod loader, then add mods, resource packs and shaders from Modrinth.</dd></div>
         <div><dt>Update safely</dt><dd>See if an update fits your pack before you install it, and undo it if you don't like it.</dd></div>
-        <div><dt>Join your servers</dt><dd>The servers you played on are right in the app, each with the pack you used.</dd></div>
-        <div><dt>Paint skins</dt><dd>Keep a library of skins and draw your own on a 3D player.</dd></div>
-        <div><dt>Share with a code</dt><dd>The code holds the mod list itself, so your friends need no account.</dd></div>
-        <div><dt>Bring your packs</dt><dd>Import from Modrinth, CurseForge, Prism Launcher and MultiMC, or a zip with mods.</dd></div>
-        <div><dt>Run a server</dt><dd>Turn a pack into a server you can start with a double-click, without the mods that only players need.</dd></div>
         <div><dt>Find the broken mod</dt><dd>When a pack crashes, Packyard helps you find out which mod does it.</dd></div>
         <div><dt>Make it faster</dt><dd>One button suggests performance mods that fit the pack.</dd></div>
         <div><dt>Try a mod</dt><dd>Add it on trial. After you've played, keep it, or undo it with everything it brought along.</dd></div>
+        <div><dt>Bring your packs</dt><dd>Import from Modrinth, CurseForge, Prism Launcher and MultiMC, or a zip with mods.</dd></div>
+        <div><dt>Share with a code</dt><dd>The code holds the mod list itself, so your friends need no account.</dd></div>
         <div><dt>Look after worlds</dt><dd>Back up, restore and copy worlds, and see your screenshots from every pack.</dd></div>
+        <div><dt>Join your servers</dt><dd>The servers you played on are right in the app, each with the pack you used.</dd></div>
+        <div><dt>Run a server</dt><dd>Turn a pack into a server, without the mods that only players need.</dd></div>
+        <div><dt>Paint skins</dt><dd>Keep a library of skins and draw your own on a 3D player.</dd></div>
         <div><dt>Free up space</dt><dd>See what each pack and backup takes, and delete what you no longer use.</dd></div>
       </dl>
     </section>
@@ -74,13 +74,19 @@
       <img class="shot" src="img/updates.webp" loading="lazy" width="1872" height="1322" alt="A list of updates. Sodium goes to the newest version that works, because Iris Shaders needs an older one than the very newest. Iris Shaders needs a look, and the others are safe.">
     </section>
 
-    <section class="wrap split wide-left">
+    <section class="wrap">
+      <h2>See what comes along with a mod</h2>
+      <p class="lead">Many mods need other mods, and those need more. Every mod has a map of that, with what your pack already has. Packyard adds what is needed and leaves the optional ones to you.</p>
+      <img class="shot map" src="img/needs.webp" loading="lazy" width="2000" height="682" alt="A map that starts at BetterEnd. It needs BCLib, which needs World Weaver, which needs Fabric API. Mod Menu and EMI are optional.">
+    </section>
+
+    <section class="wrap split wide-left" id="crash">
       <div>
-        <h2>Straight back to your server</h2>
-        <p>Packyard remembers where you played and with which pack. Press Play next to a server, and the game goes there when it starts.</p>
-        <p>Want one of your own? Export any pack as a server, and start it with a double-click.</p>
+        <h2>Find the mod that breaks your pack</h2>
+        <p>Something is wrong, and it could be any of sixty mods. Packyard switches part of them off, you play and say whether it still happens, and it narrows the list until the cause is left.</p>
+        <p>You play in a test world or a copy of your own. Everything is put back afterwards.</p>
       </div>
-      <img class="shot" src="img/servers.webp" loading="lazy" width="1672" height="758" alt="Jump back in: a list of three servers with the pack and when they were last played, and a Play button for each.">
+      <img class="shot" src="img/culprit.webp" loading="lazy" width="1672" height="900" alt="The third try of a search: 3 of 12 mods are off, with the question whether the problem still happens.">
     </section>
 
     <section class="wrap split wide-right">
@@ -90,21 +96,6 @@
         <p>Settings aren't in a code. To send those too, export the pack as a file.</p>
       </div>
       <img class="shot" src="img/share.webp" loading="lazy" width="960" height="816" alt="Sharing the pack Cosy Valley: a code to send to a friend, with a button to copy it.">
-    </section>
-
-    <section class="wrap">
-      <h2>See what comes along with a mod</h2>
-      <p class="lead">Many mods need other mods, and those need more. Every mod has a map of that, with what your pack already has. Packyard adds what is needed and leaves the optional ones to you.</p>
-      <img class="shot map" src="img/needs.webp" loading="lazy" width="2000" height="682" alt="A map that starts at BetterEnd. It needs BCLib, which needs World Weaver, which needs Fabric API. Mod Menu and EMI are optional.">
-    </section>
-
-    <section class="wrap split wide-left">
-      <div>
-        <h2>Find the mod that breaks your pack</h2>
-        <p>Something is wrong, and it could be any of sixty mods. Packyard switches part of them off, you play and say whether it still happens, and it narrows the list until the cause is left.</p>
-        <p>You play in a test world or a copy of your own. Everything is put back afterwards.</p>
-      </div>
-      <img class="shot" src="img/culprit.webp" loading="lazy" width="1672" height="900" alt="The third try of a search: 3 of 12 mods are off, with the question whether the problem still happens.">
     </section>
 
     <section class="play" id="play">
@@ -117,6 +108,15 @@
           <li><h3>Press Play in the launcher</h3><p>You're signed in there with your own account, as always. You need to own Minecraft: Java Edition.</p></li>
         </ol>
       </div>
+    </section>
+
+    <section class="wrap split wide-left">
+      <div>
+        <h2>Straight back to your server</h2>
+        <p>Packyard remembers where you played and with which pack. Press Play next to a server, and the game goes there when it starts.</p>
+        <p>Want one of your own? Export a pack as a server, and Packyard leaves out the mods that only players need.</p>
+      </div>
+      <img class="shot" src="img/servers.webp" loading="lazy" width="1672" height="758" alt="Jump back in: a list of three servers with the pack and when they were last played, and a Play button for each.">
     </section>
 
     <section class="wrap split wide-right">
@@ -155,7 +155,8 @@
         <details><summary>Does it work with CurseForge?</summary><p>You can import and export CurseForge pack files. Packyard finds the mods on Modrinth where it can. For a mod that is only on CurseForge, it opens the page, you download the file there, and Packyard puts it in the pack. Searching CurseForge from inside Packyard isn't possible.</p></details>
         <details><summary>Will my worlds be safe?</summary><p>Packyard backs up a pack's worlds before it updates the pack. This is still a young app, so keep your own copy of a world you'd hate to lose.</p></details>
         <details><summary>How does Packyard itself update?</summary><p>It looks for a newer version when it opens and shows a button when there is one. Nothing is installed until you press it.</p></details>
-        <details><summary>I found a problem. Where do I tell you?</summary><p><a href="https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose">Open an issue on GitHub</a>. If the game crashed, add the log: open the pack, go to Worlds and logs, and press Copy to share.</p></details>
+        <details><summary>Minecraft crashes. What now?</summary><p>If it's after an update, Packyard names the most likely mod and can undo the update. For any other crash, open the pack and press Find the broken mod under Mods.</p></details>
+        <details><summary>Something is wrong in Packyard itself. Where do I tell you?</summary><p><a href="https://github.com/dobbiemastergo-wq/Packyard/issues/new/choose">Open an issue on GitHub</a>. A crash of Minecraft doesn't need one.</p></details>
       </div>
     </section>
 

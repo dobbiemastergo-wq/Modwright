@@ -1,11 +1,15 @@
-name: Something is wrong
-description: Packyard does something it shouldn't, or a pack doesn't work
+name: Something is wrong in Packyard
+description: Packyard itself does something it shouldn't
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **Did Minecraft crash?** That doesn't need an issue. After an update, Packyard names the most likely mod and can undo the update. For any other crash, open the pack and press **Find the broken mod** under **Mods**.
   - type: textarea
     id: what
     attributes:
-      label: What happened?
+      label: What does Packyard do wrong?
       description: What did you do, what did you expect, and what did you see? You can drag pictures in here.
     validations:
       required: true
@@ -17,14 +21,3 @@ body:
       placeholder: "0.1.0"
     validations:
       required: true
-  - type: input
-    id: pack
-    attributes:
-      label: Minecraft version and mod loader
-      placeholder: 1.21.1 with Fabric
-  - type: textarea
-    id: log
-    attributes:
-      label: Log
-      description: If the game crashed, open the pack, go to Worlds and logs, open the log and press Copy to share. Paste it here. Your player name and chat messages are still in it, and everyone can read this.
-      render: text
