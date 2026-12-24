@@ -2,4 +2,4 @@ blank_issues_enabled: false
 contact_links:
   - name: Minecraft crashes
     url: https://dobbiemastergo-wq.github.io/Packyard/#crash
-    about: Packyard finds the cause for you. Open the pack and press "Find the broken mod" under Mods.
+    about: Packyard says what most likely went wrong and how to fix it. Open the pack to see it.
