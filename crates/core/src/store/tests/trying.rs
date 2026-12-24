@@ -27,7 +27,10 @@ impl World {
     }
 
     fn extras(&self, pack: &Pack, path: &str) -> Vec<String> {
-        self.store.check_removal(&pack.id, path).unwrap().extras
+        self.store
+            .check_removal(&pack.id, path, false)
+            .unwrap()
+            .extras
     }
 
     /// A world that was last played this many seconds from now.
@@ -97,6 +100,42 @@ async fn undoes_a_trial_with_what_it_brought() {
     let all = ["mods/off.jar.disabled", "mods/lib.jar", "mods/b.jar"];
     assert_eq!(paths(&left), all);
     w.assert_tidy();
+}
+
+#[tokio::test]
+async fn offers_to_remove_what_needs_it_as_well() {
+    let mut s = Shop::new(Loader::Fabric).await;
+    // Only the file of `c` itself says that it needs `b`.
+    let files = [
+        ("lib", json!({})),
+        ("own", json!({})),
+        ("a", json!({ "depends": { "lib": "*" } })),
+    ];
+    for (id, depends) in files {
+        s.sell(id, 1, fabric(id, "1", depends), json!([])).await;
+    }
+    s.sell("b", 1, fabric("b", "1", json!({})), json!([needs("a")]))
+        .await;
+    s.sell(
+        "c",
+        1,
+        fabric("c", "1", json!({ "depends": { "b": "*", "gone": "*" } })),
+        json!([needs("own")]),
+    )
+    .await;
+    let mut pack = s.pack_with(&["lib", "own", "a", "b", "c"]).await;
+    for file in &mut pack.files[..2] {
+        file.automatic = true;
+    }
+    write_pack(&s.w.store.folder(&pack.id).unwrap(), &pack).unwrap();
+    let check = |path: &str, along| s.w.store.check_removal(&pack.id, path, along).unwrap();
+    let found = check("mods/a-1.jar", true);
+    assert_eq!(found.dependents, ["mods/b-1.jar", "mods/c-1.jar"]);
+    assert_eq!(found.extras, ["mods/own-1.jar"]);
+    let found = check("mods/a-1.jar", false);
+    assert_eq!(found.dependents.len(), 2);
+    assert!(found.extras.is_empty());
+    assert!(check("mods/c-1.jar", true).dependents.is_empty());
 }
 
 #[tokio::test]
@@ -195,7 +234,7 @@ async fn finds_the_worlds_a_mod_was_played_in() {
     pack.files[0].automatic = true;
     write_pack(&s.w.store.folder(&pack.id).unwrap(), &pack).unwrap();
     let w = &s.w;
-    let check = |path: &str| w.store.check_removal(&pack.id, path).unwrap();
+    let check = |path: &str| w.store.check_removal(&pack.id, path, false).unwrap();
 
     w.world(&pack, "Before", -1000, &[], &[]);
     assert!(check("mods/a-1.jar").worlds.is_empty());
@@ -233,7 +272,10 @@ async fn believes_the_mod_list_that_neoforge_saves() {
     };
     s.w.world(&pack, "With", -1000, &[], &list("a"));
     s.w.world(&pack, "Without", 1000, &[], &list("other"));
-    let found = s.w.store.check_removal(&pack.id, "mods/a-1.jar").unwrap();
+    let found =
+        s.w.store
+            .check_removal(&pack.id, "mods/a-1.jar", false)
+            .unwrap();
     assert_eq!(names(&found.worlds), ["With"]);
 }
 
@@ -271,7 +313,10 @@ async fn assumes_the_worst_about_older_and_copied_packs() {
     w.add(&pack, "a").await.unwrap();
     w.world(&pack, "Old", -1000, &[], &[]);
     let worlds = || {
-        let found = w.store.check_removal(&pack.id, "mods/a.jar").unwrap();
+        let found = w
+            .store
+            .check_removal(&pack.id, "mods/a.jar", false)
+            .unwrap();
         found.worlds.len()
     };
     assert_eq!(worlds(), 0);

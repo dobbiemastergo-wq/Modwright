@@ -12,6 +12,7 @@ test("lists names", () => {
 test("only counts worlds that were played with what is removed", () => {
   const world = (folder: string, paths: string[]) => ({ folder, with: paths });
   const removal = {
+    dependents: [],
     extras: ["create"],
     worlds: [world("Home", ["addon", "create"]), world("Old", ["create"])],
     adds_things: ["create"],

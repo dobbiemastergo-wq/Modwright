@@ -7,10 +7,10 @@ import { isActive } from "./downloads/queue";
 import { ShaderQuestion } from "./ShaderQuestion";
 import { tryMod } from "./trying/api";
 
-/** Where to switch something on in the game, which only the player can do. */
+/** Where to switch something on in the game, if only the player can do that. */
 const inGame: Record<content.Kind, string | null> = {
   mod: null,
-  resourcepack: "Switch it on in the game under Options, Resource Packs.",
+  resourcepack: null,
   shader: "Switch it on in the game under Options, Video Settings, Shader Packs.",
 };
 
