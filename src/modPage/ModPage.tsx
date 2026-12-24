@@ -409,7 +409,7 @@ function Pictures({ pictures }: { pictures: api.Picture[] }) {
         ))}
       </div>
       {open && (
-        <Dialog title={open.title ?? "Picture"} onClose={() => setOpen(null)}>
+        <Dialog title={open.title ?? "Picture"} closeBeside onClose={() => setOpen(null)}>
           <img
             className="large-picture"
             src={pictureAddress(open.raw_url ?? open.url) ?? undefined}
