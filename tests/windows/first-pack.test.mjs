@@ -560,6 +560,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       await page.locator(".notice").getByRole("button", { name: "Close" }).click();
       await button("Delete").click();
       await button("Delete pack").click();
+      // The quick search doesn't open while that question is still there.
+      await button("Import a pack").waitFor();
       await until("the pack to be deleted", () => !existsSync(join(packs, copy)));
     };
     const quick = page.getByRole("combobox", { name: "Quick search" });
