@@ -13,18 +13,18 @@
 .world-part .good { color: var(--safe); }
 .world-part .list li { background: var(--back); }
 .world-part .search, .world-part .search-row select, .world-part .filters { background: var(--back); }
-.title-link { justify-self: start; justify-content: start; max-width: 100%; min-height: 0; padding: 0; border-radius: 4px; background: none; font-size: 16px; }
+.title-link { justify-self: start; justify-content: start; max-width: 100%; min-height: 0; padding: 0; border-radius: 4px; background: none; font-size: var(--strong); }
 .title-link:hover { text-decoration: underline; }
 
 .world-facts, .world-rules { margin: 0; }
 .world-facts { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
-.world-facts > div { padding: 14px 18px; border-radius: 18px; background: var(--back); }
+.world-facts > div { padding: 14px 18px; border-radius: var(--round-m); background: var(--back); }
 .world-facts > div:first-child { grid-column: 1 / -1; }
-.world-facts dt { color: var(--muted); font-size: 13.5px; }
-.world-facts dd { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; font-size: 17px; font-weight: 600; }
+.world-facts dt { color: var(--muted); font-size: var(--small); }
+.world-facts dd { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; font-size: var(--strong); font-weight: 600; }
 .seed { overflow-wrap: anywhere; user-select: text; }
-.world-part details { margin-bottom: 8px; border-radius: 18px; background: var(--back); }
-.world-part summary { display: flex; width: auto; color: var(--text); align-items: center; gap: 14px; padding: 13px 18px; border-radius: 18px; font-weight: 600; cursor: pointer; }
+.world-part details { margin-bottom: 8px; border-radius: var(--round-m); background: var(--back); }
+.world-part summary { display: flex; width: auto; color: var(--text); align-items: center; gap: 14px; padding: 13px 18px; border-radius: var(--round-m); font-weight: 600; cursor: pointer; }
 .world-part summary > :first-child { flex: 1; }
 .world-part summary > :last-child { min-width: 64px; color: var(--muted); font-weight: 400; text-align: right; }
 .world-part summary progress { width: 30%; }
@@ -33,18 +33,18 @@
 .advancements li.done strong { color: var(--text); }
 .advancements li.done .glyph { color: var(--safe); }
 .advancements li div { display: grid; }
-.advancements span { font-size: 13.5px; }
-.world-facts dd :is(input, select):not([type="radio"]) { min-width: 0; margin: 4px -9px 0; padding: 6px 8px; border-radius: 10px; font-weight: 600; }
+.advancements span { font-size: var(--small); }
+.world-facts dd :is(input, select):not([type="radio"]) { min-width: 0; margin: 4px -9px 0; padding: 6px 8px; border-radius: var(--round); font-weight: 600; }
 .world-rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 28px; padding: 0 18px 12px; }
 .world-rules label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; color: var(--muted); cursor: pointer; }
-.world-rules input:not([type="radio"]) { flex: none; width: 92px; padding: 5px 10px; border-radius: 10px; color: var(--text); text-align: right; }
+.world-rules input:not([type="radio"]) { flex: none; width: 92px; padding: 5px 10px; border-radius: var(--round); color: var(--text); text-align: right; }
 .world-rules label input[type="checkbox"]:not([type="radio"]) { width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
 /* Stays in sight, however far down the changed rule is. */
-.world-save { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 12px 12px 12px 18px; border: 1px solid var(--line); border-radius: 22px; background: var(--raised); }
+.world-save { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 12px 12px 12px 18px; border: 1px solid var(--line); border-radius: var(--round-m); background: var(--raised); }
 .world-save span { flex: 1; }
 .world-save button:not(.primary) { background: none; }
 
-.carried { max-height: 34vh; margin: 14px 0; overflow: auto; padding: 8px 18px; border-radius: 18px; background: var(--back); list-style: none; }
+.carried { max-height: 34vh; margin: 14px 0; overflow: auto; padding: 8px 18px; border-radius: var(--round-m); background: var(--back); list-style: none; }
 .carried li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; }
 .carried span { color: var(--muted); }
 .smaller .choices { grid-template-columns: 1fr; margin: 6px 0 14px; }
@@ -60,6 +60,12 @@
 .link:hover { text-decoration: underline; }
 .friends { display: grid; gap: 10px; margin-bottom: 10px; }
 .friends form { display: flex; gap: 10px; }
-.friends ul { max-height: 24vh; overflow: auto; border-radius: 14px; background: var(--back); list-style: none; }
+.friends ul { max-height: 24vh; overflow: auto; border-radius: var(--round); background: var(--back); list-style: none; }
 .friends li { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 2px 16px; }
 .with-friends .friends li + li { margin: 0; }
+
+/* Beside each other, so that the packs below stay in sight. */
+.list.jump-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+/* Only the symbol, so that there is room for when it was played. */
+.list.jump-list li > button { gap: 0; width: 36px; min-width: 0; min-height: 36px; padding: 0; font-size: 0; }
+.list.jump-list .icon { width: 40px; height: 40px; }

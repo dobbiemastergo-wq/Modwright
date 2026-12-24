@@ -26,6 +26,8 @@ export function SettingsPage(props: {
     <>
       <div className="settings-heading">
         <h1>Settings</h1>
+      </div>
+      <div className="settings-page">
         <nav className="tabs" aria-label="Settings">
           {(Object.keys(tabs) as SettingsTab[]).map((id) => (
             <button key={id} aria-pressed={tab === id} onClick={() => props.onTab(id)}>
@@ -33,14 +35,20 @@ export function SettingsPage(props: {
             </button>
           ))}
         </nav>
-        <p>{tabs[tab].text}</p>
-      </div>
-      <div className="settings">
-        {tab === "minecraft" && <MinecraftSettings onError={onError} />}
-        {tab === "look" && <LookSettings />}
-        {tab === "general" && (
-          <GeneralSettings onStorage={props.onStorage} onMoved={props.onMoved} onError={onError} />
-        )}
+        <div>
+          <p>{tabs[tab].text}</p>
+          <div className="settings">
+            {tab === "minecraft" && <MinecraftSettings onError={onError} />}
+            {tab === "look" && <LookSettings />}
+            {tab === "general" && (
+              <GeneralSettings
+                onStorage={props.onStorage}
+                onMoved={props.onMoved}
+                onError={onError}
+              />
+            )}
+          </div>
+        </div>
       </div>
     </>
   );

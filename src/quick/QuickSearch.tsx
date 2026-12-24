@@ -78,6 +78,7 @@ export function QuickSearch(props: Props) {
     <>
       <button className="quick-open" aria-label="Quick search" onClick={() => setSearching(true)}>
         <Glyph name="search" />
+        <span>Search</span>
         <kbd>Ctrl K</kbd>
       </button>
       {searching && <Search {...props} onClose={() => setSearching(false)} />}

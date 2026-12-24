@@ -1,5 +1,5 @@
 .pack-group + .pack-group { margin-top: 28px; }
-.pack-group h3 { margin: 0 0 12px; font-size: 18px; }
+.pack-group h3 { margin: 0 0 12px; font-size: var(--title); }
 .pack-group h3 span { margin-left: 4px; color: var(--muted); font-weight: 400; }
 
 .total-time { margin-top: 2px; color: var(--muted); }
@@ -8,12 +8,12 @@
 .pack-card { position: relative; display: grid; }
 .pack-card .pack-more { position: absolute; top: 10px; right: 10px; background: color-mix(in srgb, var(--back) 72%, transparent); }
 /* Half over the picture, where it stays clear of the name below it. */
-.pack-card .play-small { position: absolute; top: calc(max(150px, 8vw) - 34px); right: 14px; box-shadow: var(--shadow); }
-.play-small { flex: none; width: 48px; min-height: 48px; padding: 0; }
-.play-small .glyph { width: 24px; }
+.pack-card .play-small { position: absolute; top: calc(max(120px, 7vw) - 30px); right: 12px; box-shadow: var(--shadow); }
+.play-small { flex: none; width: 40px; min-height: 40px; padding: 0; }
+.play-small .glyph { width: 20px; }
 .play-small:disabled { opacity: 1; filter: saturate(0.4) brightness(0.8); }
-.pack-more { flex: none; width: 40px; min-height: 40px; padding: 0; }
-.buttons .pack-more { width: 54px; min-height: 54px; }
+.pack-more { flex: none; width: 34px; min-height: 34px; padding: 0; }
+.buttons .pack-more { width: 44px; min-height: 44px; }
 .card .has-updates {
   position: absolute;
   top: 12px;
@@ -22,10 +22,10 @@
   align-items: center;
   gap: 5px;
   padding: 3px 11px 3px 7px;
-  border-radius: 999px;
+  border-radius: var(--round-s);
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 13px;
+  font-size: var(--small);
   font-weight: 600;
 }
 .has-updates .glyph { width: 15px; stroke-width: 3; }
@@ -37,12 +37,12 @@
   margin: 6px 0;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--round-m);
   background: var(--raised);
   box-shadow: var(--shadow);
 }
 .pack-menu:popover-open { display: grid; }
-.pack-menu button { justify-content: start; padding: 0 18px 0 12px; border-radius: 14px; }
+.pack-menu button { justify-content: start; padding: 0 18px 0 12px; border-radius: var(--round); }
 .pack-menu .delete { color: var(--danger); }
 .pack-menu button:hover { background: var(--line); }
 

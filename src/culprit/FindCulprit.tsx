@@ -34,7 +34,7 @@ export function CulpritOffer({ pack, onStart }: { pack: Pack; onStart: () => voi
   return (
     <div className="culprit-offer">
       <span>Does this pack crash or act strange?</span>
-      <button onClick={onStart}>
+      <button className="quiet" onClick={onStart}>
         <Glyph name="search" />
         Find the broken mod
       </button>
