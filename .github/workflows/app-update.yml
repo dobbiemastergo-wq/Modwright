@@ -28,26 +28,25 @@ jobs:
     env:
       RENAMED: 98.0.0
       NEW: 99.0.0
-      # Three builds, so skip the slow step that only makes the program smaller.
-      CARGO_PROFILE_RELEASE_LTO: "off"
-      CARGO_INCREMENTAL: 0
+      # The second and third build only have another version than the one before.
+      CARGO_INCREMENTAL: 1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - name: Look up the Rust version
-        id: rust
-        run: echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - name: Name the cache
+        id: libraries
+        run: bash scripts/cache-key.sh
+      # The app job in build.yml saves this one.
       - uses: actions/cache/restore@v4
-        id: cache
         with:
           path: |
             ~/.cargo/registry
             target
-          key: update-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ${{ github.ref != 'refs/heads/main' && format('update-{0}-', steps.rust.outputs.version) || '' }}
+          key: fast-app-${{ steps.libraries.outputs.key }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('fast-app-{0}-', steps.libraries.outputs.rust) || '' }}
       - run: npm ci
       - name: Make a key for this run only, the way RELEASING.md does
         shell: pwsh
@@ -61,7 +60,10 @@ jobs:
           rm -rf target/release/bundle modwright renamed
           key="{\"plugins\":{\"updater\":{\"pubkey\":\"$PUBLIC_KEY\"}}}"
           build() {
-            npx tauri build --config src-tauri/release.conf.json --config tests/windows/app-update.conf.json --config "$key" --config "$1" -- --locked
+            npx tauri build \
+              --config src-tauri/release.conf.json --config tests/windows/fast-build.conf.json \
+              --config tests/windows/app-update.conf.json --config "$key" --config "$1" \
+              -- --locked --config ../tests/windows/fast-build.toml
           }
           build tests/windows/modwright.conf.json
           mv target/release/bundle/nsis modwright
@@ -70,13 +72,6 @@ jobs:
             NOTES="Made for the update test." node scripts/latest-json.mjs "$version" "$PUBLIC_KEY" http://127.0.0.1:9444
             [ "$version" = "$NEW" ] || mv target/release/bundle/nsis renamed
           done
-      - uses: actions/cache/save@v4
-        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        with:
-          path: |
-            ~/.cargo/registry
-            target
-          key: ${{ steps.cache.outputs.cache-primary-key }}
       - run: node --test tests/windows/app-update.test.mjs
         timeout-minutes: 10
       - uses: actions/upload-artifact@v4
