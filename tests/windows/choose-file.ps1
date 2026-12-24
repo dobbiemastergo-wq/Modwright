@@ -66,15 +66,15 @@ public static class Picker {
 
 $process = (Get-Process $App).Id
 $picker = [IntPtr]::Zero
-for ($i = 0; $i -lt 60 -and $picker -eq [IntPtr]::Zero; $i++) {
-    Start-Sleep -Milliseconds 500
+for ($i = 0; $i -lt 300 -and $picker -eq [IntPtr]::Zero; $i++) {
+    Start-Sleep -Milliseconds 100
     $picker = [Picker]::Find($process)
 }
 if ($picker -eq [IntPtr]::Zero) { throw "The file picker didn't open" }
 Start-Sleep -Seconds 1 # It fills in its own suggestion just after it opens.
 [Picker]::Choose($picker, $Path)
-for ($i = 0; $i -lt 20; $i++) {
-    Start-Sleep -Milliseconds 500
+for ($i = 0; $i -lt 100; $i++) {
+    Start-Sleep -Milliseconds 100
     if ([Picker]::Find($process) -eq [IntPtr]::Zero) { exit 0 }
 }
 throw "The file picker didn't accept $Path"

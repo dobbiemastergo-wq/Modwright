@@ -1,0 +1,2 @@
+# The build machines run Windows, where Git would change the line endings.
+*.sh text eol=lf

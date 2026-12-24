@@ -49,10 +49,10 @@ const shared = mkdtempSync(join(tmpdir(), "packyard-"));
 let app, browser, page, game, launcher;
 
 async function until(what, check, seconds = 60) {
-  for (let i = 0; i < seconds * 2; i++) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
     const value = await check();
     if (value) return value;
-    await sleep(500);
+    await sleep(100);
   }
   const notice = page?.locator(".notice");
   const said = await notice?.allTextContents().catch(() => []);
@@ -452,6 +452,10 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Delete this pack").click();
     await button("Delete pack").click();
     await button("Import a pack").waitFor();
+    await page.getByText("First pack was moved to the Recycle Bin").waitFor();
+    // The library may not ask about the deleted pack, which would end in an error.
+    await page.waitForTimeout(1000);
+    assert.equal(await page.getByRole("alert").count(), 0);
     await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
     await button("Open pack").click();
   });

@@ -133,6 +133,8 @@ export function App() {
   );
 
   async function deleted(pack: api.Pack) {
+    // Right away, because the library asks about every pack in the list.
+    setPacks((all) => all?.filter((p) => p.id !== pack.id) ?? null);
     setOpenId(null);
     await reload();
     setNotice({ text: `${pack.name} was moved to the Recycle Bin` });
