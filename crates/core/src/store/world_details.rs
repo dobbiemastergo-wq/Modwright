@@ -17,6 +17,7 @@ use crate::{
     nbt::Nbt,
 };
 
+pub(super) const DIFFICULTIES: [&str; 4] = ["Peaceful", "Easy", "Normal", "Hard"];
 /// Far more than a real list of finished advancements has.
 const MAX_PROGRESS_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -25,6 +26,8 @@ pub struct WorldDetails {
     /// As text, because it can be larger than what the window can count to.
     pub seed: Option<String>,
     pub difficulty: Option<&'static str>,
+    /// Its difficulty can't change.
+    pub hardcore: bool,
     /// Whether commands are allowed.
     pub cheats: Option<bool>,
     pub rules: Vec<WorldRule>,
@@ -33,6 +36,8 @@ pub struct WorldDetails {
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct WorldRule {
+    /// What the game calls it.
+    pub id: String,
     pub name: String,
     /// `true`, `false` or a number.
     pub value: String,
@@ -59,6 +64,10 @@ impl Store {
         Ok(WorldDetails {
             seed: seed(data, &world).map(|seed| seed.to_string()),
             difficulty: data.and_then(difficulty),
+            hardcore: data.is_some_and(|d| {
+                let new = d.get("difficulty_settings");
+                d.is_true("hardcore") || new.is_some_and(|new| new.is_true("hardcore"))
+            }),
             cheats: data.and_then(|d| Some(d.number("allowCommands")? != 0)),
             rules: rules(data, &world, &texts),
             advancements: texts.tabs(&finished(&world)),
@@ -81,8 +90,11 @@ fn files_in(folder: &Path, ending: &str) -> Vec<PathBuf> {
 
 /// Since Minecraft 26.1, some parts of `level.dat` have a file of their own.
 fn part(world: &Path, name: &str) -> Option<Nbt> {
-    let file = world.join("data/minecraft").join(format!("{name}.dat"));
-    Nbt::read(&file)?.get("data").cloned()
+    Nbt::read(&part_file(world, name))?.get("data").cloned()
+}
+
+pub(super) fn part_file(world: &Path, name: &str) -> PathBuf {
+    world.join("data/minecraft").join(format!("{name}.dat"))
 }
 
 fn seed(data: Option<&Nbt>, world: &Path) -> Option<i64> {
@@ -93,14 +105,15 @@ fn seed(data: Option<&Nbt>, world: &Path) -> Option<i64> {
 }
 
 fn difficulty(data: &Nbt) -> Option<&'static str> {
-    let all = ["Peaceful", "Easy", "Normal", "Hard"];
     // Minecraft 26.1 writes the name instead of a number.
     let name = data.get("difficulty_settings");
     if let Some(name) = name.and_then(|d| d.text("difficulty")) {
-        return all.into_iter().find(|d| d.eq_ignore_ascii_case(name));
+        return DIFFICULTIES
+            .into_iter()
+            .find(|d| d.eq_ignore_ascii_case(name));
     }
     let number = usize::try_from(data.number("Difficulty")?).ok()?;
-    all.get(number).copied()
+    DIFFICULTIES.get(number).copied()
 }
 
 fn rules(data: Option<&Nbt>, world: &Path, texts: &GameTexts) -> Vec<WorldRule> {
@@ -122,7 +135,11 @@ fn rules(data: Option<&Nbt>, world: &Path, texts: &GameTexts) -> Vec<WorldRule> 
             };
             let name = texts.name(&format!("gamerule.{}", id.replace(':', ".")));
             let name = name.map_or_else(|| words(id), str::to_owned);
-            Some(WorldRule { name, value })
+            Some(WorldRule {
+                id: id.clone(),
+                name,
+                value,
+            })
         })
         .collect();
     rules.sort_by_key(|rule| rule.name.to_lowercase());
@@ -130,7 +147,7 @@ fn rules(data: Option<&Nbt>, world: &Path, texts: &GameTexts) -> Vec<WorldRule> 
 }
 
 /// `Keep inventory` for `keepInventory` and `minecraft:keep_inventory`.
-fn words(id: &str) -> String {
+pub(super) fn words(id: &str) -> String {
     let id = id.rsplit(':').next().unwrap_or(id);
     let mut name = String::new();
     for c in id.chars() {

@@ -84,11 +84,21 @@ Mods keep their settings in files. Packyard lets you search through all of them 
 
 Packyard remembers which worlds and servers you played on, and with which pack. Press Play next to one, and the game goes there when it starts. For a world, that needs Minecraft 1.20 or newer.
 
+<img src="docs/img/online.webp" width="720" alt="The servers of a pack. Friends SMP has 3 of 20 players online, with their names, the version and the ping.">
+
+Add, rename and remove a pack's servers without starting the game, and see who is online.
+
 ## Everything about a world
 
-<img src="docs/img/world.webp" width="640" alt="The world Riverside: its seed with a button to copy it, the difficulty, and how many advancements are done.">
+<img src="docs/img/world.webp" width="640" alt="The world Riverside: its seed with a button to copy it, its name, difficulty and commands to change, and how many advancements are done.">
 
-See a world's seed, rules and advancements without starting the game. Add data packs from Modrinth, and back up, restore or copy the world.
+See a world's seed and advancements without starting the game, and change its name, difficulty, commands and rules. Add data packs from Modrinth, and back up, restore or copy the world. Died in lava? Get only your inventory back from a backup, and keep everything you built since.
+
+Downloaded a map? Drag it onto a pack, as a zip or a folder, and it's one of the pack's worlds.
+
+<img src="docs/img/smaller.webp" width="480" alt="Making Riverside smaller by taking out land where nobody was for longer than 15 seconds, 1 minute or 5 minutes. For each it says how much smaller the world gets.">
+
+Make a large world smaller by taking out land where nobody really was. The game makes it again when someone goes there. The world as it was stays as a backup, because a small build can be mistaken for empty land.
 
 ## Playing with friends
 

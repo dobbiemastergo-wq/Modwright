@@ -31,6 +31,7 @@ import { RemoveFile } from "./trying/RemoveFile";
 import { PackTrials, type Trials } from "./trying/Trials";
 import { GoBack, Updates, useUpdates } from "./Updates";
 import { WholePack } from "./whole/WholePack";
+import { useMaps } from "./worlds/useMaps";
 
 export function PackPage(props: {
   pack: api.Pack;
@@ -92,6 +93,18 @@ export function PackPage(props: {
 
   const updates = useUpdates(props);
   const adding = useAddFiles(props);
+  /** Goes up when a map was added, so that the worlds are read again. */
+  const [mapsAdded, setMapsAdded] = useState(0);
+  const maps = useMaps({
+    pack,
+    onOthers: (files) => void adding.add(files),
+    onAdded: () => {
+      setMapsAdded((count) => count + 1);
+      setTab("history");
+    },
+    onNotice: props.onNotice,
+    onError: props.onError,
+  });
   useByHand(props);
   const repair = useRepair(props);
   const searching = useSearch(pack.id, props.onError);
@@ -246,7 +259,9 @@ export function PackPage(props: {
         <PackServers pack={pack} onNotice={props.onNotice} onError={props.onError} />
       ) : tab === "history" ? (
         <HistoryPage
+          key={mapsAdded}
           pack={pack}
+          onAddMap={maps.choose}
           onChange={props.onChange}
           onNotice={props.onNotice}
           onError={props.onError}
@@ -302,7 +317,8 @@ export function PackPage(props: {
         />
       )}
 
-      <DropFiles pack={pack} onDrop={(files) => void adding.add(files)} />
+      <DropFiles pack={pack} onDrop={maps.drop} />
+      {maps.question}
       {startingSearch && (
         <StartSearch
           pack={pack}

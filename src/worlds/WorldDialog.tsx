@@ -6,12 +6,16 @@ import { when } from "../history/words";
 import { ShortcutButton } from "../settings/desktop";
 import { Dialog } from "../ui";
 import { AboutWorld } from "./AboutWorld";
-import type { DataPack } from "./api";
+import { changeWorldSettings, type DataPack, restoreInventory } from "./api";
 import { DataPacks, RemoveDataPack } from "./DataPacks";
+import { MakeSmaller } from "./MakeSmaller";
+import { OnlyInventory } from "./OnlyInventory";
 
 type Step =
   | { kind: "choose" }
   | { kind: "restore"; backup: api.WorldBackup }
+  | { kind: "inventory"; backup: api.WorldBackup }
+  | { kind: "smaller" }
   | { kind: "delete_backup"; backup: api.WorldBackup }
   | { kind: "remove_data_pack"; dataPack: DataPack }
   | { kind: "copy" }
@@ -55,6 +59,35 @@ export function WorldDialog(props: {
             return `${world.name} is back to how it was on ${date}`;
           })
         }
+      />
+    );
+  }
+  if (step.kind === "inventory") {
+    const { backup } = step;
+    return (
+      <OnlyInventory
+        pack={pack}
+        world={world}
+        backup={backup}
+        onClose={back}
+        onConfirm={() =>
+          void work("Getting your inventory back", async () => {
+            await restoreInventory(pack.id, world.folder, backup.id);
+            return `You carry what you had on ${when(backup.created)}. The rest of ${world.name} is the same.`;
+          })
+        }
+      />
+    );
+  }
+  if (step.kind === "smaller") {
+    return (
+      <MakeSmaller
+        pack={pack}
+        world={world}
+        onSmaller={props.onRefresh}
+        onNotice={props.onNotice}
+        onBack={back}
+        onClose={onClose}
       />
     );
   }
@@ -136,7 +169,16 @@ export function WorldDialog(props: {
         )}
         <div className="world-part">
           {tab === "about" ? (
-            <AboutWorld pack={pack} world={world} />
+            <AboutWorld
+              pack={pack}
+              world={world}
+              onSave={(changes) =>
+                void work(`Changing ${world.name}`, async () => {
+                  await changeWorldSettings(pack.id, world.folder, changes);
+                  return `${changes.name?.trim() ?? world.name} was changed`;
+                })
+              }
+            />
           ) : tab === "data_packs" ? (
             <DataPacks
               pack={pack}
@@ -154,6 +196,7 @@ export function WorldDialog(props: {
                 })
               }
               onRestore={(backup) => setStep({ kind: "restore", backup })}
+              onInventory={(backup) => setStep({ kind: "inventory", backup })}
               onDelete={(backup) => setStep({ kind: "delete_backup", backup })}
             />
           )}
@@ -169,6 +212,7 @@ export function WorldDialog(props: {
               <button className="quiet" onClick={() => setStep({ kind: "delete" })}>
                 Delete world
               </button>
+              <button onClick={() => setStep({ kind: "smaller" })}>Make smaller</button>
               <button onClick={() => setStep({ kind: "copy" })}>Copy to a pack</button>
               {world.can_play && (
                 <ShortcutButton
@@ -190,6 +234,7 @@ function Backups(props: {
   world: api.World;
   onBackUp: () => void;
   onRestore: (backup: api.WorldBackup) => void;
+  onInventory: (backup: api.WorldBackup) => void;
   onDelete: (backup: api.WorldBackup) => void;
 }) {
   const { world } = props;
@@ -216,6 +261,14 @@ function Backups(props: {
                 onClick={() => props.onDelete(backup)}
               >
                 Delete
+              </button>
+            )}
+            {world.here && (
+              <button
+                aria-label={`Only the inventory of ${when(backup.created)}`}
+                onClick={() => props.onInventory(backup)}
+              >
+                Only inventory
               </button>
             )}
             <button

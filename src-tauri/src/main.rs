@@ -29,6 +29,7 @@ mod storage;
 mod trying;
 mod updates;
 mod whole;
+mod world_changes;
 mod worlds;
 
 use downloads::Downloads;
@@ -297,6 +298,9 @@ fn main() {
             servers::list_servers,
             servers::recent_servers,
             servers::join_server,
+            servers::server_status,
+            servers::save_server,
+            servers::remove_server,
             settings::app_settings,
             settings::save_app_settings,
             settings::pack_settings,
@@ -355,6 +359,14 @@ fn main() {
             worlds::search_data_packs,
             worlds::add_data_pack,
             worlds::remove_data_pack,
+            world_changes::change_world_settings,
+            world_changes::carried_in_backup,
+            world_changes::restore_inventory,
+            world_changes::world_land,
+            world_changes::make_world_smaller,
+            world_changes::sort_maps,
+            world_changes::choose_maps,
+            world_changes::add_map,
             friends::list_friends,
             friends::add_friend,
             friends::remove_friend,
