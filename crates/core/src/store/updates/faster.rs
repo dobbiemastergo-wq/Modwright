@@ -122,11 +122,11 @@ impl Store {
         let plan = Plan { pack, candidates };
         fs::write(cache.join(PLAN), serde_json::to_vec(&plan)?)?;
 
-        let check = Check::new(&plan, &game, &cache)?;
+        let check = Check::new(plan, &game, &cache)?;
         let best = check.best();
         let doubts = check.problems(&best);
         let (mut suggestions, mut left_out) = (Vec::new(), Vec::new());
-        for (i, (c, about)) in plan.candidates.iter().zip(abouts).enumerate() {
+        for (i, (c, about)) in check.plan.candidates.iter().zip(abouts).enumerate() {
             let Some(own) = c
                 .extras
                 .iter()

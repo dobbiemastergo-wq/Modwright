@@ -10,6 +10,8 @@ export interface Update {
   risk: "safe" | "needs_a_look" | "would_break";
   reasons: string[];
   also_adds: string[];
+  /** The newest version, if `to` is an older one because this doesn't work. */
+  newer: { version: string; reason: string } | null;
 }
 
 export interface UpdateReport {

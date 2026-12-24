@@ -73,12 +73,12 @@ pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, AddedFiles, Adding, Applied, Basics, ByHand, Change, ChangeKind, Claimed,
     Collected, Cover, Faster, Fate, Imported, LastRun, LeftOut, Listed, LogFile, LogKind, LogText,
-    Missing, MoveReport, MovedMod, NewPack, NewPackSettings, NewerVersions, Origin, PackChange,
-    PackInfo, PackList, PackScreenshot, PackSettingsPage, PackVersion, PlayTime, PlayedWorld,
-    RecentServer, Removal, Risk, RunState, Screenshot, Search, SearchStep, SearchedMod, Server,
-    SettingsCopy, ShaderMod, ShareCode, SharedPack, Snapshot, Source, StartFrom, Store,
-    StoredBackup, StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked, Update,
-    UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldInfo,
+    Missing, MoveReport, MovedMod, NewPack, NewPackSettings, NewerVersion, NewerVersions, Origin,
+    PackChange, PackInfo, PackList, PackScreenshot, PackSettingsPage, PackVersion, PlayTime,
+    PlayedWorld, RecentServer, Removal, Risk, RunState, Screenshot, Search, SearchStep,
+    SearchedMod, Server, SettingsCopy, ShaderMod, ShareCode, SharedPack, Snapshot, Source,
+    StartFrom, Store, StoredBackup, StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked,
+    Update, UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldInfo,
 };
 
 /// Called with (files finished, files in total) while downloads run.
