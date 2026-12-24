@@ -45,10 +45,10 @@ const server = createServer((request, response) => {
 });
 
 async function until(what, check, seconds = 60) {
-  for (let i = 0; i < seconds * 2; i++) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
     const value = await check();
     if (value) return value;
-    await sleep(500);
+    await sleep(100);
   }
   assert.fail(`Waited ${seconds} seconds for ${what}`);
 }

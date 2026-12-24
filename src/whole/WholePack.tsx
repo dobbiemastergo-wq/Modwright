@@ -4,6 +4,7 @@ import type { Pack } from "../api";
 import { Glyph } from "../icons";
 import { type NewerVersions, newerVersions } from "./api";
 import { type Task, WholeDialog } from "./WholeDialog";
+import { offer } from "./words";
 import "./whole.css";
 
 /** Updating the whole modpack at once, and comparing it with a friend's. */
@@ -36,21 +37,12 @@ export function WholePack(props: {
   }, [pack.id, pack.version]);
 
   const chosen = newer?.versions.find((v) => v.id === version);
+  const { title, text } = offer(pack.name, newer, chosen);
   return (
     <section className="whole">
       <div className="whole-text">
-        <h2>
-          {newer?.best && chosen
-            ? `${pack.name} ${chosen.number} is out`
-            : newer
-              ? "This modpack is up to date"
-              : "Play the same pack as your friends"}
-        </h2>
-        <p>
-          {chosen
-            ? "Your worlds, your settings and the mods you added stay."
-            : "Get a friend's newest version, or see which mods differ."}
-        </p>
+        <h2>{title}</h2>
+        <p>{text}</p>
       </div>
       <div className="buttons">
         {newer && newer.versions.length > 1 && (
@@ -69,9 +61,9 @@ export function WholePack(props: {
         )}
         {chosen && (
           <button
-            className="primary"
+            className={chosen.is_release ? "primary" : undefined}
             disabled={props.disabled}
-            onClick={() => setTask({ kind: "modrinth", version: chosen.id })}
+            onClick={() => setTask({ kind: "modrinth", version: chosen.id, test: !chosen.is_release })}
           >
             See what changes
           </button>

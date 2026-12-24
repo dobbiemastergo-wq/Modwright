@@ -1,0 +1,8 @@
+# For the builds that are only tested. Making Packyard's own code small and fast
+# takes minutes, so only the libraries get that. They come from the cache.
+[profile.release]
+lto = "off"
+opt-level = 0
+
+[profile.release.package."*"]
+opt-level = 3
