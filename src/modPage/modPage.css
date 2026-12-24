@@ -94,6 +94,7 @@ dialog:has(.large-picture) { width: min(1100px, 94vw); }
 .dependencies small.good { color: var(--safe); }
 .dependencies small.bad { color: var(--careful); }
 .dependencies small .glyph { width: 14px; stroke-width: 3.2; }
+.map-card small span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-key { display: flex; flex-wrap: wrap; gap: 6px 26px; color: var(--muted); font-size: 14px; }
 .map-key span { display: inline-flex; align-items: center; gap: 10px; }
 .map-key i { width: 30px; border-top: 3px solid var(--accent); }
@@ -113,7 +114,7 @@ dialog:has(.large-picture) { width: min(1100px, 94vw); }
 .map .start .map-card { outline: 2px solid var(--accent); }
 .map li:has(.map-add) .map-card { padding-right: 50px; }
 .map-card .icon { flex: none; width: 42px; height: 42px; border-radius: 12px; font-size: 18px; }
-.map-card > span { display: grid; min-width: 0; line-height: 1.3; }
+.map-card > span { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; line-height: 1.3; }
 /* Two lines at most, because the cards are all as high. */
 .map-card strong { display: -webkit-box; overflow: hidden; font-weight: 600; font-size: 14.5px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .map-add { position: absolute; top: 13px; right: 10px; width: 36px; min-height: 36px; padding: 0; background: var(--accent); color: var(--on-accent); }

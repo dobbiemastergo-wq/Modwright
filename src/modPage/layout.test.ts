@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { DependencyMap } from "./api";
-import { arrange, card, neededFor } from "./layout";
+import { arrange, card, missingFrom, neededFor, optionalFor } from "./layout";
 
 type Kind = DependencyMap["links"][number]["kind"];
 
@@ -66,4 +66,39 @@ it("tells what comes along from what only optional ones need", () => {
     ["c", "a"],
   ]);
   expect([...neededFor(map)].sort()).toEqual(["a", "b", "c"]);
+});
+
+it("names the optional one that brings something along", () => {
+  const map = mapOf([
+    ["end", "lib"],
+    ["lib", "api"],
+    ["end", "menu", "optional"],
+    ["end", "emi", "optional"],
+    ["menu", "text"],
+    ["menu", "api"],
+    ["text", "deep"],
+    ["emi", "menu"],
+  ]);
+  expect([...optionalFor(map)]).toEqual([
+    ["text", "menu"],
+    ["deep", "menu"],
+  ]);
+});
+
+it("finds what mods in the pack miss, also behind an optional one", () => {
+  const map = mapOf([
+    ["end", "lib"],
+    ["end", "menu", "optional"],
+    ["menu", "text"],
+    ["menu", "api"],
+    ["text", "deep"],
+  ]);
+  const missing = (...here: string[]) => [...missingFrom(map, (id) => here.includes(id))];
+  expect(missing("menu", "api")).toEqual([
+    ["text", "menu"],
+    ["deep", "menu"],
+  ]);
+  expect(missing("end", "lib")).toEqual([]);
+  expect(missing("end")).toEqual([["lib", "end"]]);
+  expect(missing()).toEqual([]);
 });

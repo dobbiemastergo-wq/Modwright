@@ -6,7 +6,7 @@ import { Glyph } from "../icons";
 import { Icon } from "../ui";
 import { useAddContent } from "../useAddContent";
 import * as api from "./api";
-import { arrange, card, neededFor } from "./layout";
+import { arrange, card, missingFrom, neededFor, optionalFor } from "./layout";
 
 interface Props {
   pack: Pack;
@@ -98,7 +98,13 @@ function Map(props: Props & { map: api.DependencyMap }) {
   const needed = useMemo(() => neededFor(map), [map]);
   const [lit, setLit] = useState<string | null>(null);
   const start = map.projects[0].id;
-  const isIn = pack.files.some((f) => f.project_id === start);
+  const optional = useMemo(() => optionalFor(map), [map]);
+  const fileOf = (id: string) => pack.files.find((f) => f.project_id === id);
+  const missing = missingFrom(map, (id) => {
+    const file = fileOf(id);
+    return file !== undefined && isOn(file);
+  });
+  const titleOf = (id?: string) => map.projects.find((p) => p.id === id)?.title;
   // What an optional one needs is only added together with that one.
   const comesAlong = (l: api.Link) => l.kind === "required" && needed.has(l.from);
   const touches = (l: api.Link) => l.from === lit || l.to === lit;
@@ -108,12 +114,15 @@ function Map(props: Props & { map: api.DependencyMap }) {
     lines.some((l) => l.from === start && l.to === p.id && l.kind === "optional");
 
   function state(p: api.Related): [string, keyof typeof glyphs | null] {
-    const file = pack.files.find((f) => f.project_id === p.id);
-    if (file) return isOn(file) ? ["In your pack", "good"] : ["Switched off", null];
+    const file = fileOf(p.id);
+    const owner = missing.get(p.id);
+    if (file && isOn(file)) return ["In your pack", "good"];
+    if (file) return ["Switched off", owner ? "bad" : null];
     if (p.id === start) return ["This one", null];
     if (!p.available) return ["No version for this pack", null];
-    if (needed.has(p.id)) return isIn ? ["Not in your pack", "bad"] : ["Comes along", null];
-    return isChoice(p) ? ["Optional", null] : ["Optional too", null];
+    if (owner) return ["Missing", "bad"];
+    if (needed.has(p.id)) return ["Comes along", null];
+    return isChoice(p) ? ["Optional", null] : [`Comes with ${titleOf(optional.get(p.id))}`, null];
   }
 
   return (
@@ -133,9 +142,9 @@ function Map(props: Props & { map: api.DependencyMap }) {
             const place = places.get(p.id);
             if (!place) return null;
             const [text, mark] = state(p);
-            const file = pack.files.find((f) => f.project_id === p.id);
-            const isMissing = isIn && needed.has(p.id);
-            const canAdd = !file && p.available && p.kind && (isMissing || isChoice(p));
+            const owner = missing.get(p.id);
+            const isWanted = owner !== undefined || isChoice(p);
+            const canAdd = !fileOf(p.id) && p.available && p.kind && isWanted;
             return (
               <li
                 key={p.id}
@@ -147,7 +156,7 @@ function Map(props: Props & { map: api.DependencyMap }) {
                 <button
                   className="map-card"
                   disabled={p.id === start}
-                  title={p.title}
+                  title={owner ? `${titleOf(owner)} needs ${p.title}` : `${p.title}: ${text}`}
                   onFocus={() => setLit(p.id)}
                   onBlur={() => setLit(null)}
                   onClick={() => props.onOpen(p)}
@@ -157,7 +166,7 @@ function Map(props: Props & { map: api.DependencyMap }) {
                     <strong>{p.title}</strong>
                     <small className={mark ?? ""}>
                       {mark && <Glyph name={glyphs[mark]} />}
-                      {text}
+                      <span>{text}</span>
                     </small>
                   </span>
                 </button>

@@ -275,6 +275,21 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByRole("heading", { name: "Fabric API", level: 1 }).waitFor();
     await page.locator(".mod-page .back", { hasText: "Mod Menu" }).click();
     await needed.waitFor();
+
+    // What is missing can be put back from the map.
+    const library = page.locator(".map-card", { hasText: "Text Placeholder API" });
+    await library.click();
+    await page.locator(".mod-page").getByRole("button", { name: "Remove", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Mod Menu won't work without it.").waitFor();
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await page.locator(".mod-in-pack").waitFor({ state: "detached" });
+    await page.locator(".mod-page .back", { hasText: "Mod Menu" }).click();
+    await library.getByText("Missing").waitFor();
+    await page.screenshot({ path: join(screenshots, "dependencies-missing.png") });
+    await button("Add Text Placeholder API").click();
+    await library.getByText("In your pack").waitFor();
+    assert.deepEqual(modsIn(id), before);
     await button("Versions and changes").click();
     await page.getByText("In your pack", { exact: true }).waitFor();
     const rows = page.locator(".versions > li");
