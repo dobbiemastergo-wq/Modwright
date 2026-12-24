@@ -27,9 +27,9 @@ export function matches(file: PackFile, text: string) {
 /** Iris and Oculus, the mods that make shaders work. */
 const shaderMods = ["YL57xq9U", "GchcoXML"];
 
-/** Files that are on and stop working without this one, also through each other. */
-export function neededBy(pack: Pack, file: PackFile) {
-  const found = new Set([file]);
+/** Other files that are on and stop working without these, also through each other. */
+export function neededBy(pack: Pack, files: PackFile[], on = isOn) {
+  const found = new Set(files);
   // Files that are added to a set while it is walked through get their turn too.
   for (const gone of found) {
     for (const other of pack.files) {
@@ -41,11 +41,10 @@ export function neededBy(pack: Pack, file: PackFile) {
       );
       const isItsShader =
         kindOf(other) === "shader" && gone.project_id !== null && shaderMods.includes(gone.project_id);
-      if (isOn(other) && (needs || isItsShader)) found.add(other);
+      if (on(other) && (needs || isItsShader)) found.add(other);
     }
   }
-  found.delete(file);
-  return [...found];
+  return [...found].filter((other) => !files.includes(other));
 }
 
 export type ShaderMod =

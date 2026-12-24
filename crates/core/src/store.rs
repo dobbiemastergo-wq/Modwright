@@ -17,6 +17,7 @@ mod bring_over;
 mod by_hand;
 mod choosing;
 mod claims;
+mod contents;
 mod crashed;
 mod culprit;
 mod data_packs;
@@ -29,6 +30,7 @@ mod last_run;
 mod library;
 mod logs;
 mod merge;
+mod mod_groups;
 mod mod_settings;
 mod modpacks;
 mod moving;
@@ -36,6 +38,8 @@ mod origin;
 mod play_time;
 mod removing;
 mod repairing;
+mod resource_packs;
+mod schematics;
 mod screenshots;
 mod servers;
 mod settings;
@@ -58,6 +62,7 @@ pub use backups::{Change, Snapshot};
 pub(crate) use bring_over::LEFT_BEHIND;
 pub use by_hand::{AddedFiles, ByHand, Listed};
 pub use claims::Claimed;
+pub use contents::Contents;
 pub use crashed::{Cause, Crash, CrashMod};
 pub use culprit::{Search, SearchStep, SearchedMod};
 pub use data_packs::{AddedDataPack, AddingDataPack, DataPack};
@@ -67,12 +72,14 @@ pub use last_run::{LastRun, RunState, Suspect};
 pub use library::PackInfo;
 pub use logs::{LogFile, LogKind, LogText};
 pub use merge::{ChangeKind, PackChange};
+pub use mod_groups::ModGroup;
 pub use mod_settings::{ConfigChanged, ConfigFile, ConfigPage, ConfigUndo};
 pub use moving::{Fate, MoveReport, MovedMod};
 pub use origin::{Origin, Source};
 pub use play_time::PlayTime;
 pub use removing::{PlayedWorld, Removal};
 pub use repairing::{Broken, Problem, Repaired};
+pub use schematics::{CopyTarget, Schematic};
 pub use screenshots::{PackScreenshot, Screenshot};
 pub use servers::{RecentServer, Server};
 pub use settings::{Cover, PackSettingsPage};
@@ -275,6 +282,10 @@ fn write_pack(folder: &Path, pack: &Pack) -> Result<()> {
     fs::rename(temp, folder.join("pack.json"))?;
     // Without this the pack still works. There may be a warning too many later.
     let _ = since::note(folder, before.as_ref(), pack);
+    // The same goes for a resource pack that has to be switched on again.
+    if let Some(before) = &before {
+        let _ = resource_packs::follow(&folder.join("files"), before, pack);
+    }
     Ok(())
 }
 

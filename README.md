@@ -46,6 +46,14 @@ Before a pack changes, Packyard checks what every new version needs and what it 
 
 Every mod has a map of the mods it needs, and of what those need. Packyard adds what is needed, and leaves the optional ones to you.
 
+## Large packs, kept tidy
+
+<img src="docs/img/contents.webp" width="820" alt="What is in Cosy Valley: the groups Building and Looks, each with one switch, three resource packs with arrows to move them, and two schematics.">
+
+Put mods in groups of your own, fold them, and switch a whole group on or off. Filter and sort what is in a pack, and copy the list as text.
+
+Switch resource packs on and put them in order without starting the game. If a pack has a mod such as Litematica, WorldEdit or Create, drag your schematics onto it, and copy them to other packs.
+
 ## Find anything with Ctrl+K
 
 <img src="docs/img/quick.webp" width="680" alt="Quick search for far: the pack Far horizons, a way to play it, and two mods on Modrinth.">
@@ -103,6 +111,7 @@ Packyard is dark unless you choose the light theme, or let it follow Windows. Pi
 - Mods, resource packs and shaders from Modrinth. What a mod needs is added by itself.
 - Your own files: drag them onto a pack.
 - Mod pages with descriptions, pictures, changelogs and a choice of version.
+- Remove a mod together with the mods that need it.
 - **Make it faster** suggests performance mods that fit the pack.
 - Try a mod, then keep it, or undo it with everything it brought along.
 - Check a pack for damaged or missing files, and download those again.

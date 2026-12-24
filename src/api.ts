@@ -23,6 +23,8 @@ export interface PackFile {
   project_id: string | null;
   version_id: string | null;
   icon_url: string | null;
+  /** In bytes. */
+  size: number;
   automatic: boolean;
   /** The player doesn't want it to be updated. */
   pinned?: boolean;

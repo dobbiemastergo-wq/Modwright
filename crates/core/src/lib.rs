@@ -34,6 +34,7 @@ mod modrinth_app;
 mod mrpack;
 mod nbt;
 mod other_packs;
+mod pack_format;
 mod paths;
 mod players;
 mod privacy;
@@ -81,15 +82,15 @@ pub use skins::{Arms, Skin, SkinList, SkinStore};
 pub use store::{
     AddOutcome, AddedDataPack, AddedFiles, Adding, AddingDataPack, Applied, Basics, Broken, ByHand,
     Cause, Change, ChangeKind, Claimed, Collected, ConfigChanged, ConfigFile, ConfigPage,
-    ConfigUndo, Cover, Crash, CrashMod, DataPack, Faster, Fate, FriendsMod, HeldBack, Imported,
-    LastRun, LeftOut, Listed, LogFile, LogKind, LogText, Missing, MoveReport, MovedMod, NewPack,
-    NewPackSettings, NewerVersion, NewerVersions, Origin, PackChange, PackInfo, PackList,
-    PackScreenshot, PackSettingsPage, PackVersion, PlayTime, PlayedWorld, Problem, RecentServer,
-    RecentWorld, Removal, Repaired, Risk, RunState, Screenshot, Search, SearchStep, SearchedMod,
-    Server, SettingsCopy, ShaderMod, ShareCode, SharedPack, Snapshot, Source, StartFrom, Started,
-    Store, StoredBackup, StoredPack, Suggestion, Suspect, Switched, Trial, Unchecked, Update,
-    UpdateReport, Waiting, WholeApplied, WholeChoices, WholeReport, WorldBackup, WorldDetails,
-    WorldInfo, WorldRule,
+    ConfigUndo, Contents, CopyTarget, Cover, Crash, CrashMod, DataPack, Faster, Fate, FriendsMod,
+    HeldBack, Imported, LastRun, LeftOut, Listed, LogFile, LogKind, LogText, Missing, ModGroup,
+    MoveReport, MovedMod, NewPack, NewPackSettings, NewerVersion, NewerVersions, Origin,
+    PackChange, PackInfo, PackList, PackScreenshot, PackSettingsPage, PackVersion, PlayTime,
+    PlayedWorld, Problem, RecentServer, RecentWorld, Removal, Repaired, Risk, RunState, Schematic,
+    Screenshot, Search, SearchStep, SearchedMod, Server, SettingsCopy, ShaderMod, ShareCode,
+    SharedPack, Snapshot, Source, StartFrom, Started, Store, StoredBackup, StoredPack, Suggestion,
+    Suspect, Switched, Trial, Unchecked, Update, UpdateReport, Waiting, WholeApplied, WholeChoices,
+    WholeReport, WorldBackup, WorldDetails, WorldInfo, WorldRule,
 };
 
 /// Called with (files finished, files in total) while downloads run.

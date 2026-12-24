@@ -42,6 +42,10 @@ const mods = {
   terralith: "2.5.8",
   betterend: "21.0.11",
   bclib: "21.0.13",
+  litematica: "0.19.60",
+  "fresh-animations": "1.9.2",
+  "faithful-32x": "1.21.1",
+  "better-leaves": "9.4",
   worldweaver: "21.0.13",
   "placeholder-api": "2.4.2",
   emi: "1.1.22",
@@ -75,9 +79,11 @@ const file = (slug) => ({
   version_number: mods[slug],
   project_id: projects.get(slug).id,
   version_id: slug,
+  size: 1024 * 1024,
   automatic: slug === "fabric-api" || slug === "cloth-config",
   dependencies: [],
 });
+const look = (slug) => ({ ...file(slug), path: `resourcepacks/${slug}.zip` });
 const fabric = { minecraft: "1.21.1", loader: "fabric", loader_version: "0.16.14", version: "1" };
 const forge = { minecraft: "1.20.1", loader: "forge", loader_version: "47.4.0", version: "1" };
 const packs = [
@@ -248,6 +254,7 @@ const answers = {
   last_crash: null,
   missing_files: [],
   find_by_hand: null,
+  contents: { in_use: [], groups: [], added: {}, schematics: null },
   newer_versions: null,
   pack_picture: null,
   list_backups: [],
@@ -324,9 +331,41 @@ async function openWorlds(tab) {
   await button(tab, "Worlds and logs").click();
 }
 
+const organised = [
+  ...["sodium", "lithium", "iris", "litematica", "entityculling", "mouse-tweaks", "jade", "waystones"].map(file),
+  ...["fresh-animations", "better-leaves", "faithful-32x"].map(look),
+];
+
 /** Each opens the app, goes somewhere and gives what to take a picture of. */
 const pictures = {
   library: { height: 945 },
+  contents: {
+    width: 1180,
+    height: 1200,
+    answers: {
+      list_packs: {
+        packs: [{ ...packs[0], files: organised }, ...packs.slice(1)],
+        unreadable: [],
+      },
+      contents: {
+        in_use: ["fresh-animations", "better-leaves", "faithful-32x"].map((slug) => look(slug).path),
+        groups: [
+          { name: "Building", paths: ["litematica", "mouse-tweaks"].map((slug) => file(slug).path) },
+          { name: "Looks", paths: ["iris", "entityculling", "sodium", "lithium"].map((slug) => file(slug).path) },
+        ],
+        added: {},
+        schematics: [
+          { path: "schematics/a", name: "Harbour house.litematic", size: 1, mods: ["Litematica"] },
+          { path: "schematics/b", name: "Windmill.litematic", size: 1, mods: ["Litematica"] },
+        ],
+      },
+    },
+    go: async (tab) => {
+      await button(tab, "Open pack").click();
+      await button(tab, /^Looks/).click();
+      return tab.locator(".contents");
+    },
+  },
   updates: {
     width: 1000,
     height: 1200,
@@ -567,7 +606,7 @@ async function take(name) {
   await tab.waitForTimeout(1000); // for the 3D player and the fonts
   // A part of a page gets the room around it that it has in the app.
   const png = await (part ?? tab).screenshot({
-    style: `.update-section, .mod-settings, [aria-label="Jump back in"] { padding: 28px; }
+    style: `.update-section, .mod-settings, .contents, [aria-label="Jump back in"] { padding: 28px; }
       [aria-label="Jump back in"] .heading { margin-top: 0; }
       .update-section, .mod-panel, .crash, dialog { border-radius: 0 !important; }
       .crash { border: 0 !important; }`,

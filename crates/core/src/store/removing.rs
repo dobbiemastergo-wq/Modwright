@@ -29,10 +29,12 @@ use crate::{
 /// What to know before a file is removed.
 #[derive(Debug, Serialize)]
 pub struct Removal {
-    /// Paths of what was added for this file and that nothing else needs.
+    /// Paths of what doesn't work without the file, also through each other.
+    pub dependents: Vec<String>,
+    /// Paths of what was added for what is removed and that nothing else needs.
     pub extras: Vec<String>,
     pub worlds: Vec<PlayedWorld>,
-    /// Paths of the file and extras that put their own things in worlds.
+    /// Paths of what is removed that puts its own things in worlds.
     pub adds_things: Vec<String>,
 }
 
@@ -40,34 +42,60 @@ pub struct Removal {
 pub struct PlayedWorld {
     #[serde(flatten)]
     pub world: WorldInfo,
-    /// Paths of the file and extras it was played with.
+    /// Paths of what is removed that it was played with.
     pub with: Vec<String>,
 }
 
 impl Store {
-    pub fn check_removal(&self, id: &str, path: &str) -> Result<Removal> {
+    /// `along` also removes what doesn't work without the file.
+    pub fn check_removal(&self, id: &str, path: &str, along: bool) -> Result<Removal> {
         let folder = self.folder(id)?;
         let pack = read_pack(&folder)?;
         let game = folder.join("files");
         let gone = position(&pack, path)?;
-        let brought = self.brought(id, &pack.files[gone])?;
-        let candidates = match brought {
-            Some(keys) => (0..pack.files.len())
-                .filter(|i| *i != gone && keys.contains(&key(&pack.files[*i])))
-                .collect(),
-            None => added_for(&pack, gone),
-        };
-        let staying = |i: &usize| *i != gone && !candidates.contains(i);
+        let mut mods = Vec::new();
+        for file in &pack.files {
+            let path = game.join(safe_relative(&file.path)?);
+            mods.push(match Kind::of(file) {
+                Some(Kind::Mod) => jar::read(&path, pack.loader).unwrap_or_default(),
+                _ => Vec::new(),
+            });
+        }
+        let dependents = dependents(&pack, &game, &mods, gone)?;
+        let mut removed = vec![gone];
+        if along {
+            removed.extend(&dependents);
+        }
+        let mut candidates = Vec::new();
+        for at in &removed {
+            let more = match self.brought(id, &pack.files[*at])? {
+                Some(keys) => (0..pack.files.len())
+                    .filter(|i| i != at && keys.contains(&key(&pack.files[*i])))
+                    .collect(),
+                None => added_for(&pack, *at),
+            };
+            for i in more {
+                if !removed.contains(&i) && !candidates.contains(&i) {
+                    candidates.push(i);
+                }
+            }
+        }
+        candidates.sort_unstable();
+        let staying = |i: &usize| !removed.contains(i) && !candidates.contains(i);
         let staying = (0..pack.files.len()).filter(staying).collect();
         let extras = unneeded(&pack, &game, staying, candidates)?;
 
         let mut removal = Removal {
+            dependents: dependents
+                .iter()
+                .map(|i| pack.files[*i].path.clone())
+                .collect(),
             extras: extras.iter().map(|i| pack.files[*i].path.clone()).collect(),
             worlds: Vec::new(),
             adds_things: Vec::new(),
         };
         let mut played = Vec::new();
-        for i in std::iter::once(gone).chain(extras) {
+        for i in removed.iter().copied().chain(extras) {
             let file = &pack.files[i];
             if Kind::of(file) != Some(Kind::Mod) {
                 continue;
@@ -77,7 +105,7 @@ impl Store {
                 removal.adds_things.push(file.path.clone());
             }
             // Extras are often libraries, which worlds don't notice.
-            if (adds || i == gone)
+            if (adds || removed.contains(&i))
                 && let Some(played_with) = Played::new(&folder, &pack, file)?
             {
                 played.push((file, played_with));
@@ -166,6 +194,40 @@ fn added_for(pack: &Pack, start: usize) -> Vec<usize> {
     found
 }
 
+/// What doesn't work any more without one of the files, by what Modrinth says and by
+/// what the files say themselves.
+fn dependents(pack: &Pack, game: &Path, mods: &[Vec<Mod>], gone: usize) -> Result<Vec<usize>> {
+    let read = |path: &Path| jar::read(path, pack.loader).unwrap_or_default();
+    let by_hand = by_hand(pack, game, &read)?;
+    let without = |out: &[usize]| {
+        let left = mods.iter().enumerate().filter(|(i, _)| !out.contains(i));
+        let mut left: Vec<Mod> = left.flat_map(|(_, own)| own.clone()).collect();
+        left.extend(by_hand.iter().cloned());
+        left
+    };
+    let all = without(&[]);
+    let mut out = vec![gone];
+    loop {
+        let left = without(&out);
+        // What was missing before has nothing to do with this file.
+        let breaks = |i: usize| {
+            let new = missing_for(&mods[i], &left).count();
+            new > 0 && new > missing_for(&mods[i], &all).count()
+        };
+        let next = (0..mods.len()).filter(|i| !out.contains(i)).find(|i| {
+            let file = &pack.files[*i];
+            out.iter().any(|o| needs(pack, file, &pack.files[*o])) || breaks(*i)
+        });
+        match next {
+            Some(i) => out.push(i),
+            None => break,
+        }
+    }
+    out.remove(0);
+    out.sort_unstable();
+    Ok(out)
+}
+
 /// Which of the candidates can go without anything in the pack missing them. Mods
 /// that the player put in the folder count too, and so does what the files
 /// themselves say they need, because Modrinth doesn't always know.
@@ -221,18 +283,22 @@ fn is_met(rule: &Rule, mods: &[Mod]) -> bool {
 
 /// What these mods need and don't have among themselves.
 fn missing(mods: &[Mod]) -> Vec<Rule> {
-    let ids: HashSet<&str> = mods
+    missing_for(mods, mods).cloned().collect()
+}
+
+/// What some mods need and isn't among all of them.
+fn missing_for<'a>(some: &'a [Mod], all: &'a [Mod]) -> impl Iterator<Item = &'a Rule> {
+    let ids: HashSet<&str> = all
         .iter()
         .flat_map(|m| std::iter::once(&m.id).chain(m.provides.iter().map(|(id, _)| id)))
         .map(String::as_str)
         .collect();
-    let rules = mods.iter().flat_map(|m| &m.rules);
-    rules
-        .filter(|r| r.kind == RuleKind::Needs)
-        .filter(|r| !r.unless.iter().any(|(id, _)| ids.contains(id.as_str())))
-        .filter(|r| !ids.contains(r.target.as_str()) || !is_met(r, mods))
-        .cloned()
-        .collect()
+    let rules = some.iter().flat_map(|m| &m.rules);
+    rules.filter(move |r| {
+        r.kind == RuleKind::Needs
+            && !r.unless.iter().any(|(id, _)| ids.contains(id.as_str()))
+            && (!ids.contains(r.target.as_str()) || !is_met(r, all))
+    })
 }
 
 /// The mods in the folder that aren't in the pack's list.
