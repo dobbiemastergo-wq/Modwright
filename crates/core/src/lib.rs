@@ -27,6 +27,8 @@ mod java;
 mod join;
 mod kind;
 mod level;
+#[cfg(all(test, windows))]
+mod links_experiment;
 mod loaders;
 mod model;
 mod modpacks;
