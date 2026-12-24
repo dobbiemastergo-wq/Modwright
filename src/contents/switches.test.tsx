@@ -70,6 +70,7 @@ function Page() {
       onRemove={nothing}
       onOpen={nothing}
       onFind={nothing}
+      onFindBroken={nothing}
       onNotice={nothing}
       onError={fail}
     />
