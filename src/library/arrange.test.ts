@@ -30,6 +30,11 @@ it("sorts packs", () => {
   expect(order("minecraft")).toBe("abc");
 });
 
+it("sorts packs by how long they were played", () => {
+  const sorted = arrange(packs, none, "", "time", { a: 60, c: 7200 });
+  expect(sorted[0].packs.map((p) => p.id).join("")).toBe("cab");
+});
+
 it("puts packs without a group last", () => {
   expect(arrange(packs, info, "", "name").map((g) => g.name)).toEqual(["Friends", ""]);
 });

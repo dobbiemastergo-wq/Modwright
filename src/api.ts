@@ -76,7 +76,9 @@ export async function stopReporting(onStep: (step: Step) => void) {
 }
 
 export const listPacks = () => invoke<{ packs: Pack[]; unreadable: string[] }>("list_packs");
-export const minecraftVersions = () => invoke<string[]>("minecraft_versions");
+/** Newest first. */
+export const minecraftVersions = (snapshots = false) =>
+  invoke<string[]>("minecraft_versions", { snapshots });
 /** The mod loaders that exist for a Minecraft version. */
 export const availableLoaders = (minecraft: string) =>
   invoke<Loader[]>("available_loaders", { minecraft });
@@ -91,8 +93,12 @@ export const closeLauncher = () => invoke<void>("close_launcher");
 /** Ids of the packs whose game is running. */
 export const playing = () => invoke<string[]>("playing");
 export const stop = (id: string) => invoke<void>("stop", { id });
+/** A newer Packyard that is ready to install. */
+export interface NewVersion {
+  version: string;
+  notes: string | null;
+}
 /** Looks for a newer Packyard and downloads it. */
-export const findAppUpdate = () =>
-  invoke<{ version: string; notes: string | null } | null>("find_app_update");
+export const findAppUpdate = () => invoke<NewVersion | null>("find_app_update");
 /** Closes Packyard and opens the new version. Only returns if that failed. */
 export const installAppUpdate = () => invoke<void>("install_app_update");

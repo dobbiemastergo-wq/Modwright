@@ -12,6 +12,8 @@ export interface Defaults {
   memory: number | null;
   window: GameWindow | null;
   java_args: string;
+  /** Not to ask Windows for the fast graphics card. */
+  windows_chooses_card: boolean;
 }
 
 /** A setting that is missing follows the defaults, and null means automatic. */
@@ -25,6 +27,15 @@ export interface MemoryAdvice {
   total: number;
   /** With more than this, Windows and other programs run out. */
   most: number;
+}
+
+/** Whether there is enough free memory to play a pack now. */
+export interface MemoryCheck {
+  /** What the pack may use, in GB. */
+  needs: number;
+  /** In bytes. */
+  free: number;
+  enough: boolean;
 }
 
 export interface PackSettingsPage {
@@ -47,9 +58,10 @@ export interface Java {
 }
 
 export const appSettings = () =>
-  invoke<{ defaults: Defaults; memory: MemoryAdvice }>("app_settings");
+  invoke<{ defaults: Defaults; memory: MemoryAdvice; cards: string[] }>("app_settings");
 export const saveAppSettings = (defaults: Defaults) =>
   invoke<void>("save_app_settings", { defaults });
+export const checkMemory = (id: string) => invoke<MemoryCheck>("check_memory", { id });
 export const packSettings = (id: string) => invoke<PackSettingsPage>("pack_settings", { id });
 export const savePackSettings = (id: string, own: PackSettings) =>
   invoke<void>("save_pack_settings", { id, own });

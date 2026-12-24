@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { Pack } from "../api";
-import { changing, Queue, type Task } from "./queue";
+import { changing, Queue, stopsWhenClosed, type Task } from "./queue";
 
 const pack = (id: string) => ({ id, name: id }) as Pack;
 const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -97,4 +97,16 @@ test("knows the difference between a check and a change", () => {
   expect(changing(queue.jobs, "a")).toBeUndefined();
   run("update", { pack: pack("a") });
   expect(changing(queue.jobs, "a")?.task.label).toBe("update");
+});
+
+test("only warns about closing when something would be lost", async () => {
+  const { queue, run, end } = setup();
+  run("a", { pack: pack("a") });
+  run("checking", { check: true });
+  run("choosing a file", { hide: "until step" });
+  const lost = () => queue.jobs.filter(stopsWhenClosed).map((job) => job.task.label);
+  expect(lost()).toEqual(["a"]);
+  end("a").ok();
+  await settle();
+  expect(lost()).toEqual([]);
 });

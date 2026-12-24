@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import * as api from "./api";
 import { AppUpdate } from "./AppUpdate";
 import { CreatePack } from "./CreatePack";
+import { CloseQuestion } from "./downloads/CloseQuestion";
 import { Downloads } from "./downloads/DownloadList";
 import { downloads } from "./downloads/downloads";
 import { isActive } from "./downloads/queue";
@@ -314,6 +315,7 @@ export function App() {
           )
         )}
       </main>
+      <CloseQuestion />
       {creating && (
         <CreatePack
           onClose={() => setCreating(false)}
