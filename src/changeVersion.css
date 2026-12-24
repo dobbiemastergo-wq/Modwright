@@ -9,10 +9,10 @@ dialog form > p.world-warning { margin-top: 0; }
 .fates { display: grid; gap: 8px; max-height: 46vh; margin-top: 16px; overflow-y: auto; }
 .fates ul { display: grid; gap: 8px; list-style: none; }
 .fates li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px 10px 10px; border-radius: var(--round-m); background: var(--back); }
-.fates .icon { width: 44px; height: 44px; border-radius: var(--round); }
+.fates .icon { width: 40px; height: 40px; border-radius: var(--round); }
 .fates .what { flex: 1 1 220px; }
 /* A reason that is cut off explains nothing. */
 .fates .what > * { white-space: normal; overflow-wrap: anywhere; }
 .fates .what .reason { color: var(--text); font-size: var(--small); }
 form > .with-worlds { display: flex; align-items: center; gap: 12px; font-weight: 400; }
-.with-worlds input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
+.with-worlds input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; }

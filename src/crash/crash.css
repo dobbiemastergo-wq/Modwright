@@ -1,7 +1,7 @@
-.crash { display: grid; gap: 12px; margin-top: 20px; padding: 22px 26px 24px; border: 2px solid var(--danger); border-radius: var(--round-l); background: var(--surface); }
+.crash { display: grid; gap: 12px; margin-top: 20px; padding: 18px 20px; border: 1px solid var(--danger); border-radius: var(--round-l); background: var(--surface); }
 .crash > p { overflow-wrap: anywhere; }
 .crash .buttons { flex-wrap: wrap; justify-content: start; }
 .crash-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-right: -12px; }
-.crash-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-top: 20px; padding: 14px 14px 14px 22px; border: 2px solid var(--danger); border-radius: var(--round-l); background: var(--surface); }
+.crash-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-top: 20px; padding: 14px 14px 14px 22px; border: 1px solid var(--danger); border-radius: var(--round-l); background: var(--surface); }
 .crash-note > div { flex: 1 1 320px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; }
 .crash-note p { overflow-wrap: anywhere; }

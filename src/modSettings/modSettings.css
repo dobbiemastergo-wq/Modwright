@@ -1,9 +1,9 @@
 .mod-settings-help { margin: 0 0 14px 6px; color: var(--muted); }
 .settings-files { display: grid; gap: 8px; list-style: none; }
-.settings-files > li { padding: 9px 12px 9px 10px; border-radius: var(--round-m); background: var(--surface); }
+.settings-files > li { padding: 9px 12px 9px 10px; border: 1px solid var(--edge); border-radius: var(--round-m); background: var(--surface); }
 .settings-file { display: flex; align-items: center; gap: 14px; }
-.settings-file .icon { width: 44px; height: 44px; border-radius: var(--round); }
-.settings-file button { min-height: 38px; padding: 0 16px; font-size: var(--small); }
+.settings-file .icon { width: 40px; height: 40px; border-radius: var(--round); }
+.settings-file button { min-height: 34px; padding: 0 12px; }
 .settings-files section { margin: 10px 6px 6px 58px; }
 .settings-files h3 { margin: 18px 0 2px; font-size: var(--strong); }
 

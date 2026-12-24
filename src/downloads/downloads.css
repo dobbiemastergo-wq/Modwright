@@ -21,7 +21,7 @@
 .downloads > p { padding: 0 6px 8px; color: var(--muted); }
 .downloads ul { display: grid; gap: 8px; list-style: none; }
 .downloads li { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: var(--round-m); background: var(--back); }
-.downloads .icon { width: 44px; height: 44px; border-radius: var(--round); }
+.downloads .icon { width: 40px; height: 40px; border-radius: var(--round); }
 .downloads .what { gap: 2px; }
 .downloads .what progress { height: 6px; margin-top: 6px; }
 .downloads .failed .what span { color: var(--danger); white-space: normal; }

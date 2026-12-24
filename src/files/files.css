@@ -4,7 +4,7 @@
   inset: 12px;
   display: grid;
   place-items: center;
-  border: 3px dashed var(--mark);
+  border: 2px dashed var(--mark);
   border-radius: var(--round-l);
   background: color-mix(in srgb, var(--back) 86%, transparent);
   pointer-events: none;

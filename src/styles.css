@@ -173,6 +173,8 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 32px 96px; }
 .tabs { flex-wrap: wrap; }
 .heading { flex-wrap: wrap; justify-content: space-between; margin: 32px 0 14px; }
 
+main > .heading:first-child { margin-top: 4px; }
+
 /* The front hill is the colour of the panel, so the picture grows out of it. */
 .cover { display: block; width: 100%; stroke-width: 0.36; stroke-linejoin: round; background: var(--surface); }
 .cover rect { stroke: none; }
@@ -224,6 +226,7 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 32px 96px; }
   justify-items: center;
   gap: 12px;
   padding: 64px 24px;
+  border: 1px solid var(--edge);
   border-radius: var(--round-l);
   background: var(--surface);
   text-align: center;
@@ -235,11 +238,11 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 32px 96px; }
 .tabs { margin: 26px 0 16px; }
 .tabs button { background: none; color: var(--muted); }
 /* Fits on one line in the smallest window. */
-.pack-tabs { gap: clamp(8px, 3.3vw - 21px, 24px); margin: 14px 0 18px; border-bottom: 1px solid var(--line); }
-.tabs.pack-tabs button { min-height: 42px; margin-bottom: -1px; padding: 0 2px; border-bottom: 2px solid transparent; border-radius: 0; background: none; }
-.tabs.pack-tabs button[aria-pressed="true"] { border-color: var(--mark); background: none; }
+.page-tabs { gap: clamp(8px, 3.3vw - 21px, 24px); margin: 14px 0 18px; border-bottom: 1px solid var(--line); }
+.tabs.page-tabs button { min-height: 42px; margin-bottom: -1px; padding: 0 2px; border-bottom: 2px solid transparent; border-radius: 0; background: none; }
+.tabs.page-tabs button[aria-pressed="true"] { border-color: var(--mark); background: none; }
 .tabs button:hover { color: var(--text); }
-@media (max-width: 900px) { .pack-tabs button { font-size: var(--small); } }
+@media (max-width: 900px) { .page-tabs button { font-size: var(--small); } }
 .tabs button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
 
 .search {
@@ -296,7 +299,7 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 32px 96px; }
 .playing { display: flex; align-items: center; gap: 10px; padding: 0 10px; color: var(--safe); font-size: var(--strong); font-weight: 600; }
 .playing::before { content: ""; width: 12px; height: 12px; border-radius: 4px; background: var(--safe); }
 
-.progress { display: grid; gap: 8px; margin-bottom: 14px; padding: 14px 18px; border-radius: var(--round-m); background: var(--surface); }
+.progress { display: grid; gap: 8px; margin-bottom: 14px; padding: 14px 18px; border: 1px solid var(--edge); border-radius: var(--round-m); background: var(--surface); }
 progress { width: 100%; height: 8px; border: 0; border-radius: var(--round-s); overflow: hidden; background: var(--raised); accent-color: var(--accent); }
 progress::-webkit-progress-bar { background: var(--raised); }
 progress::-webkit-progress-value { border-radius: var(--round-s); background: var(--mark); transition: width 0.2s; }

@@ -1,7 +1,7 @@
 .storage-heading { margin-top: 12px; }
 .storage-heading p, .stored-versions p { margin-top: 6px; color: var(--muted); }
 .stored { display: grid; gap: 10px; }
-.stored-pack { display: grid; gap: 12px; padding: 20px 24px; border-radius: var(--round-m); background: var(--surface); }
+.stored-pack { display: grid; gap: 12px; padding: 16px 20px; border: 1px solid var(--edge); border-radius: var(--round-m); background: var(--surface); }
 .stored-name { display: flex; justify-content: space-between; gap: 16px; font-size: var(--title); }
 .stored-name h2 { font-size: var(--title); overflow-wrap: anywhere; }
 .stored-name strong { white-space: nowrap; }
@@ -17,7 +17,7 @@
 
 .stored-backups { margin-top: 10px; list-style: none; }
 .stored-backups label { display: flex; align-items: center; gap: 14px; padding: 10px 0; cursor: pointer; }
-.stored-backups input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
+.stored-backups input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; }
 .stored-backups .what > * { white-space: normal; overflow-wrap: anywhere; }
 .stored-backups .what .careful { color: var(--careful); }
 

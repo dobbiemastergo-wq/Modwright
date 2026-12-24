@@ -6,6 +6,6 @@
 .removal { display: grid; gap: 14px; }
 .removal section { display: grid; justify-items: start; gap: 10px; padding: 16px 18px; border-radius: var(--round-m); background: var(--back); }
 .removal label { display: flex; align-items: start; gap: 12px; cursor: pointer; }
-.removal input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
+.removal input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; }
 .removal p { margin: 0; }
 .removal p, .removal span { overflow-wrap: anywhere; }

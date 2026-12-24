@@ -13,12 +13,12 @@
 .update-list .what .reason { color: var(--text); font-size: var(--body); margin-top: 4px; }
 .backup-tools { display: flex; gap: 2px; margin-right: -8px; }
 .backup-tools button { width: 40px; min-height: 40px; padding: 0; }
-.held-back { display: flex; gap: 16px; padding: 22px 24px; border-radius: var(--round-l); background: var(--surface); }
+.held-back { display: flex; gap: 16px; padding: 18px 20px; border: 1px solid var(--edge); border-radius: var(--round-l); background: var(--surface); }
 .held-back > div { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 .held-back h3 { margin: 0; font-size: var(--title); }
 .held-back .instead { display: grid; gap: 10px; margin-top: 8px; }
 .held-back button { justify-self: start; }
-:is(.update-list, .worlds) input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
+:is(.update-list, .worlds) input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; }
 .update-list li input[type="checkbox"] { margin-left: 8px; }
 
 .plain { display: grid; gap: 6px; padding-left: 20px; }

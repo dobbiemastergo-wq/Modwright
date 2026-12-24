@@ -3,5 +3,5 @@
 .list.repair-list { grid-template-columns: 1fr; gap: 0; }
 .list.repair-list li { padding: 12px 0; border-top: 1px solid var(--line); border-radius: 0; }
 .repair-list .what > * { white-space: normal; overflow-wrap: anywhere; }
-.repair-list .icon { width: 44px; height: 44px; border-radius: var(--round); }
-.repair-list button { min-height: 38px; padding: 0 16px; font-size: var(--small); }
+.repair-list .icon { width: 40px; height: 40px; border-radius: var(--round); }
+.repair-list button { min-height: 34px; padding: 0 12px; }

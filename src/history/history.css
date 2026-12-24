@@ -13,7 +13,7 @@ dialog p + p { margin-top: 10px; }
 dialog form p.careful { margin: 0; color: var(--careful); }
 
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(210px, 11vw), 1fr)); gap: 14px; }
-.shots button { overflow: hidden; aspect-ratio: 16 / 9; padding: 0; border-radius: var(--round-m); background: var(--surface); color: var(--muted); }
+.shots button { overflow: hidden; aspect-ratio: 16 / 9; padding: 0; border: 1px solid var(--edge); border-radius: var(--round-m); background: var(--surface); color: var(--muted); }
 .shots canvas { width: 100%; height: 100%; object-fit: cover; }
 
 .wide-dialog dialog { width: min(1100px, 94vw); }
@@ -22,7 +22,7 @@ dialog form p.careful { margin: 0; color: var(--careful); }
 .wide-dialog .gap { flex: 1; }
 
 .list .log { padding-left: 22px; }
-.log-cause { display: grid; gap: 8px; margin-bottom: 14px; padding: 16px 18px; border: 2px solid var(--danger); border-radius: var(--round-m); }
+.log-cause { display: grid; gap: 8px; margin-bottom: 14px; padding: 16px 18px; border: 1px solid var(--danger); border-radius: var(--round-m); }
 .log-cause pre { margin: 0; font-size: var(--small); white-space: pre-wrap; overflow-wrap: anywhere; }
 .log-tools { display: flex; gap: 10px; margin-bottom: 10px; }
 .log-tools button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }

@@ -47,4 +47,4 @@
 .pack-menu button:hover { background: var(--line); }
 
 form > .copy-worlds { display: flex; align-items: center; gap: 12px; font-weight: 400; cursor: pointer; }
-.copy-worlds input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
+.copy-worlds input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; }

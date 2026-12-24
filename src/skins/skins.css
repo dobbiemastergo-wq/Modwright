@@ -2,7 +2,7 @@
 
 .skins { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 24vw, 560px); gap: 20px; align-items: start; }
 .skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(150px, 9vw), 1fr)); gap: 14px; }
-.skin-grid .card { align-items: center; padding: 14px 8px 16px; border: 3px solid transparent; }
+.skin-grid .card { align-items: center; padding: 14px 8px 16px; border: 2px solid var(--edge); }
 .skin-grid .card[aria-pressed="true"] { border-color: var(--mark); }
 .skin-grid .card strong { max-width: 100%; margin-top: 0; white-space: nowrap; }
 .skin-picture { width: max(120px, 7vw); aspect-ratio: 3 / 4; }
@@ -15,6 +15,7 @@
   gap: 14px;
   overflow: hidden;
   padding-bottom: 20px;
+  border: 1px solid var(--edge);
   border-radius: var(--round-l);
   background: var(--surface);
 }
@@ -51,7 +52,7 @@ dialog:has(.new-skin) { width: min(760px, 94vw); }
 .editor-head > .quiet { margin-left: -14px; }
 .editor-head h1 { flex: 1; min-width: 0; overflow: hidden; font-size: var(--large); text-overflow: ellipsis; white-space: nowrap; }
 .editor { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 16vw, 400px); gap: 20px; align-items: start; }
-.stage, .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px; border-radius: var(--round-l); background: var(--surface); }
+.stage, .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px; border: 1px solid var(--edge); border-radius: var(--round-l); background: var(--surface); }
 .panel { gap: 20px; max-height: calc(100vh - 148px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .panel section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
 .panel .skin-row { width: 100%; }

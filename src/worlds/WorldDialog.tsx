@@ -155,7 +155,7 @@ export function WorldDialog(props: {
     <div className="world-dialog">
       <Dialog title={world.name} onClose={onClose}>
         {world.here && (
-          <div className="tabs">
+          <div className="tabs page-tabs">
             {Object.entries(tabs).map(([key, title]) => (
               <button
                 key={key}

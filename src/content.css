@@ -21,7 +21,7 @@
 .mod-group { margin-bottom: 14px; padding: 6px 10px 10px; border: 1px solid var(--line); border-radius: var(--round-l); }
 .mod-group:not(:has(.list)) { padding-bottom: 6px; }
 .mod-group-top { display: flex; align-items: center; gap: 14px; padding-right: 12px; }
-.mod-group-top button { min-height: 38px; padding: 0 16px; font-size: var(--small); }
+.mod-group-top button { min-height: 34px; padding: 0 12px; }
 .mod-group-top .fold { flex: 1; min-width: 0; justify-content: start; min-height: 44px; padding: 0 8px; background: none; font-size: var(--strong); opacity: 1; }
 .fold span { color: var(--muted); font-weight: 400; }
 .fold .glyph { transition: rotate 0.12s; }
@@ -33,7 +33,7 @@
 .choose-mods .icon { width: 32px; height: 32px; border-radius: var(--round-s); font-size: var(--body); }
 .choose-mods span { min-width: 0; overflow-wrap: anywhere; }
 .choose-mods small { color: var(--muted); }
-.choose-mods input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--accent); }
+.choose-mods input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; }
 
 .kinds { margin: 0 0 14px; }
 .kinds button { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); }

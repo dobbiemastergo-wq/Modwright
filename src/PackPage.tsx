@@ -221,7 +221,7 @@ export function PackPage(props: {
         onError={props.onError}
       />
 
-      <div className="tabs pack-tabs">
+      <div className="tabs page-tabs">
         <button aria-pressed={tab === "mods"} onClick={() => setTab("mods")}>
           In this pack ({pack.files.length})
         </button>
