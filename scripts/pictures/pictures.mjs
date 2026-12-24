@@ -45,6 +45,7 @@ const mods = {
   worldweaver: "21.0.13",
   "placeholder-api": "2.4.2",
   emi: "1.1.22",
+  balm: "21.0.56",
 };
 const valley = ["sodium", "lithium", "iris", "fabric-api", "modmenu", "jade", "appleskin", "simple-voice-chat", "ferrite-core", "entityculling", "mouse-tweaks", "xaeros-minimap", "waystones", "cloth-config"];
 const trains = ["create", "jei", "farmers-delight", "jade", "supplementaries", "waystones"];
@@ -146,6 +147,7 @@ const answers = {
   playing: [],
   current_search: null,
   last_run: null,
+  last_crash: null,
   missing_files: [],
   find_by_hand: null,
   newer_versions: null,
@@ -222,6 +224,31 @@ const pictures = {
       await tab.getByRole("button", { name: "Updates", exact: true }).click();
       await button(tab, "Check for updates").click();
       return tab.locator(".update-section").filter({ has: tab.locator(".update-heading") });
+    },
+  },
+  crash: {
+    width: 900,
+    height: 1200,
+    answers: {
+      last_crash: {
+        at: 1,
+        reached_menu: false,
+        cause: {
+          kind: "missing",
+          text: "Waystones needs Balm, which isn't in this pack.",
+          id: "balm",
+          by: "mods/waystones.jar",
+          off: null,
+        },
+        details: "Waystones requires any version of balm, which is missing!",
+        undo: null,
+      },
+      missing_mod: related("balm"),
+    },
+    go: async (tab) => {
+      await button(tab, "Open pack").click();
+      await button(tab, "Add Balm").waitFor();
+      return tab.getByRole("region", { name: "Crash" });
     },
   },
   culprit: {
@@ -338,7 +365,8 @@ async function take(name) {
   const png = await (part ?? tab).screenshot({
     style: `.update-section, [aria-label="Jump back in"] { padding: 28px; }
       [aria-label="Jump back in"] .heading { margin-top: 0; }
-      .update-section, .mod-panel, dialog { border-radius: 0 !important; }`,
+      .update-section, .mod-panel, .crash, dialog { border-radius: 0 !important; }
+      .crash { border: 0 !important; }`,
   });
   const webp = await tab.evaluate(async (data) => {
     const image = new Image();

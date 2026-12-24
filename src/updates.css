@@ -18,8 +18,6 @@
 :is(.update-list, .worlds) input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--accent); }
 .update-list li input[type="checkbox"] { margin-left: 8px; }
 
-.crash { display: grid; gap: 12px; margin-top: 20px; padding: 24px 26px; border: 2px solid var(--danger); border-radius: 26px; background: var(--surface); }
-.crash .buttons { flex-wrap: wrap; }
 .plain { display: grid; gap: 6px; padding-left: 20px; }
 summary { width: fit-content; padding: 6px 0; color: var(--muted); font-weight: 600; cursor: pointer; }
 .error-text { margin: 8px 0 0; padding: 14px 16px; border-radius: 14px; background: var(--back); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
