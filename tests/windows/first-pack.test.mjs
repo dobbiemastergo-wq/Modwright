@@ -799,7 +799,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await button("Screenshots").click();
     await page.getByRole("button", { name: /^Screenshot of .* in / }).click();
     await page.locator('.wide-dialog canvas[width="128"]').waitFor();
-    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await page.mouse.click(5, 300);
+    await page.getByRole("dialog").waitFor({ state: "detached" });
 
     // Joining a server left another unused one behind earlier.
     // One that Packyard installed for a pack that is gone, and one that is not ours.
@@ -1404,6 +1405,12 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
           page.locator(".gallery img").first().evaluate((img) => img.naturalWidth > 0),
         );
         await page.screenshot({ path: join(screenshots, `gallery-${name}.png`) });
+        // A click on the picture keeps it open, and one beside it closes it.
+        await page.locator(".gallery button").first().click();
+        await page.locator(".large-picture").click();
+        await page.getByRole("dialog").waitFor();
+        await page.mouse.click(5, 300);
+        await page.getByRole("dialog").waitFor({ state: "detached" });
       }
       await page.locator(".mod-page .back").click();
     }
