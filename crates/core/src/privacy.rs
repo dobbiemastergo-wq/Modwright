@@ -84,10 +84,10 @@ mod tests {
 
     #[test]
     fn hides_what_is_private() {
-        let names = [whole_word("Bickr").unwrap()];
+        let names = [whole_word("Milan").unwrap()];
         for (from, to) in [
             (
-                r"C:\Users\Bickr\Packyard\packs",
+                r"C:\Users\Milan\Packyard\packs",
                 r"C:\Users\(user)\Packyard\packs",
             ),
             (
@@ -98,9 +98,9 @@ mod tests {
                 "file:/C:/Users/Jan%20B/x.jar",
                 "file:/C:/Users/(user)/x.jar",
             ),
-            (r"C:\Users\BICKR~1\AppData", r"C:\Users\(user)\AppData"),
+            (r"C:\Users\MILAN~1\AppData", r"C:\Users\(user)\AppData"),
             ("home is /home/jan, ok", "home is /home/(user), ok"),
-            ("USERNAME=bickr", "USERNAME=(user)"),
+            ("USERNAME=milan", "USERNAME=(user)"),
             (
                 "Session ID is token:abc.def:1234-56",
                 "Session ID is token:(token)",
@@ -137,10 +137,10 @@ mod tests {
 
     #[test]
     fn leaves_the_rest_alone() {
-        let names = [whole_word("Bickr").unwrap()];
+        let names = [whole_word("Milan").unwrap()];
         for text in [
             "- jei 19.21.0.247",
-            "[12:00:00] [Render thread/INFO]: Setting user: Bickrs",
+            "[12:00:00] [Render thread/INFO]: Setting user: Milans",
             "\tat TRANSFORMER/jei@19.21.0.247/mezz.jei.Internal.start(Internal.java:20)",
             "Mod 'Shiny' (shiny) 1.0 requires version 0.100 or later of fabric-api",
             "Loading tokens: 12",
