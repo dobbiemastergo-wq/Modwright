@@ -50,6 +50,7 @@ export function Library(props: {
   onFind: () => void;
   onUseCode: () => void;
   onCopied: (pack: Pack) => void;
+  onDeleted: (pack: Pack) => void;
   onNotice: (notice: Notice) => void;
   onError: (error: unknown) => void;
 }) {
@@ -74,6 +75,8 @@ export function Library(props: {
       groups={[...new Set(names)].sort()}
       onCopied={props.onCopied}
       onGrouped={() => void refresh()}
+      onDeleted={() => props.onDeleted(pack)}
+      onError={onError}
     />
   );
 

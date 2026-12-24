@@ -150,6 +150,8 @@ export function PackSettings(props: {
   repair: ReturnType<typeof useRepair>;
   /** Asks before it removes the file. */
   onRemove: (file: packs.PackFile) => void;
+  /** Asks before it deletes the pack. */
+  onDelete: () => void;
   onChange: (pack: packs.Pack) => void;
   onError: (error: unknown) => void;
 }) {
@@ -221,6 +223,13 @@ export function PackSettings(props: {
           placeholder="None"
           onChange={(java_args) => set({ java_args })}
         />
+      </Setting>
+      <Setting title="Delete pack" text="Moves it to the Recycle Bin, with the worlds in it.">
+        <div className="buttons">
+          <button className="danger" onClick={props.onDelete}>
+            Delete this pack
+          </button>
+        </div>
       </Setting>
     </div>
   );

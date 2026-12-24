@@ -106,6 +106,7 @@ Packyard is dark unless you choose the light theme, or let it follow Windows. Pi
 - **Make it faster** suggests performance mods that fit the pack.
 - Try a mod, then keep it, or undo it with everything it brought along.
 - Check a pack for damaged or missing files, and download those again.
+- Copy a pack, put it in a group, or delete it. A deleted pack moves to the Recycle Bin, with the worlds in it.
 
 **Sharing**
 - A code that holds the mod list itself, so it needs no server or account. Settings, and mods that aren't on Modrinth, are left out.

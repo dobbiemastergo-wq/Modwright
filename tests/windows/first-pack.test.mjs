@@ -273,10 +273,15 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByRole("heading", { name: /^With friends/ }).waitFor();
     await page.screenshot({ path: join(screenshots, "library.png"), fullPage: true });
 
-    await page.getByRole("button", { name: /^First pack copy/ }).click();
+    await button("More for First pack copy").click();
+    await button("Delete").click();
+    await button("Cancel").click();
+    assert.ok(existsSync(join(packs, copy)));
+    await button("More for First pack copy").click();
     await button("Delete").click();
     await button("Delete pack").click();
-    await until("the copy to be deleted", () => !existsSync(join(packs, copy)));
+    await page.getByText("First pack copy was moved to the Recycle Bin").waitFor();
+    assert.ok(!existsSync(join(packs, copy)));
     await button("Open pack").click();
   });
 
@@ -414,7 +419,8 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     await page.getByText("First pack was imported").waitFor();
     const copy = packIds().find((name) => name !== id);
     assert.deepEqual(modsIn(copy), modsIn(id));
-    await button("Delete").click();
+    await button("Pack settings").click();
+    await button("Delete this pack").click();
     await button("Delete pack").click();
     await button("Import a pack").waitFor();
     await until("the copy to be deleted", () => !existsSync(join(packs, copy)));

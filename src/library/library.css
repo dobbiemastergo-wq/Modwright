@@ -36,6 +36,7 @@
 }
 .pack-menu:popover-open { display: grid; }
 .pack-menu button { justify-content: start; padding: 0 18px 0 12px; border-radius: 14px; }
+.pack-menu .delete { color: var(--danger); }
 .pack-menu button:hover { background: var(--line); }
 
 form > .copy-worlds { display: flex; align-items: center; gap: 12px; font-weight: 400; cursor: pointer; }

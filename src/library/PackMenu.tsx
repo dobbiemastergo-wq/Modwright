@@ -4,6 +4,7 @@ import { downloads } from "../downloads/downloads";
 import { Glyph } from "../icons";
 import { Dialog } from "../ui";
 import * as api from "./api";
+import { DeletePack } from "./DeletePack";
 
 interface Props {
   pack: Pack;
@@ -12,15 +13,19 @@ interface Props {
   groups: string[];
   onCopied: (pack: Pack) => void;
   onGrouped: () => void;
+  onDeleted: () => void;
+  onError: (error: unknown) => void;
 }
+
+type Task = "copy" | "group" | "delete";
 
 /** What can be done with a pack without opening it. */
 export function PackMenu(props: Props) {
   const { pack } = props;
   const menu = useId();
-  const [task, setTask] = useState<"copy" | "group" | null>(null);
+  const [task, setTask] = useState<Task | null>(null);
   const close = () => setTask(null);
-  const choice = (next: "copy" | "group") => ({
+  const choice = (next: Task) => ({
     popoverTarget: menu,
     popoverTargetAction: "hide" as const,
     onClick: () => setTask(next),
@@ -39,9 +44,14 @@ export function PackMenu(props: Props) {
           <Glyph name="folder" />
           Move to a group
         </button>
+        <button className="delete" {...choice("delete")}>
+          <Glyph name="bin" />
+          Delete
+        </button>
       </div>
       {task === "copy" && <CopyPack {...props} onClose={close} />}
       {task === "group" && <ChooseGroup {...props} onClose={close} />}
+      {task === "delete" && <DeletePack {...props} onClose={close} />}
     </>
   );
 }
