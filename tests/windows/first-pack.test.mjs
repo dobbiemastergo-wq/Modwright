@@ -262,6 +262,19 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
       return text.length > 200;
     });
     await page.screenshot({ path: join(screenshots, "mod-page.png") });
+    for (const name of ["Modrinth", "Source code"]) {
+      await page.locator(".links").getByRole("button", { name, exact: true }).waitFor();
+    }
+
+    // The map leads to the pages of what it needs, and back.
+    await button("Dependencies").click();
+    const needed = page.locator(".map-card", { hasText: "Fabric API" });
+    await needed.getByText("In your pack").waitFor();
+    await page.screenshot({ path: join(screenshots, "dependencies.png") });
+    await needed.click();
+    await page.getByRole("heading", { name: "Fabric API", level: 1 }).waitFor();
+    await page.locator(".mod-page .back", { hasText: "Mod Menu" }).click();
+    await needed.waitFor();
     await button("Versions and changes").click();
     await page.getByText("In your pack", { exact: true }).waitFor();
     const rows = page.locator(".versions > li");
@@ -1274,6 +1287,17 @@ test("a new player can make, play, stop and keep a pack", async (t) => {
     }
     assert.deepEqual(wrong, []);
     assert.ok(fromOutside > 0, "expected pictures from other sites");
+
+    // Its page on Modrinth says that it needs Fabric API, which NeoForge doesn't have.
+    const picky = "LambDynamicLights - Dynamic Lights";
+    await page.getByRole("searchbox").fill("LambDynamicLights");
+    await button(`About ${picky}`).first().click();
+    await button("Dependencies").click();
+    await page.locator(".map-card", { hasText: "This one" }).waitFor();
+    await page.screenshot({ path: join(screenshots, "dependencies-neoforge.png") });
+    await button("Add to pack").click();
+    await page.locator(".mod-in-pack").waitFor();
+    await page.locator(".mod-page .back").click();
     await button("Delete").click();
     await button("Delete pack").click();
     await button("New pack").waitFor();

@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useState } from "react";
+import type { Notice } from "../App";
+import type { Pack } from "../api";
+import { isOn, type Kind } from "../contentApi";
+import { Glyph } from "../icons";
+import { Icon } from "../ui";
+import { useAddContent } from "../useAddContent";
+import * as api from "./api";
+import { arrange, card, neededFor } from "./layout";
+
+interface Props {
+  pack: Pack;
+  project: string;
+  kind: Kind;
+  title: string;
+  onOpen: (project: api.Related) => void;
+  onChange: (pack: Pack) => void;
+  onNotice: (notice: Notice) => void;
+  onError: (error: unknown) => void;
+}
+
+/** What a mod needs, what that needs in turn, and what else it says about other mods. */
+export function Dependencies(props: Props) {
+  const { pack, project, kind, title, onError } = props;
+  const [map, setMap] = useState<api.DependencyMap | null>(null);
+  const [failed, setFailed] = useState(false);
+  // It goes by the versions in the pack, so it can change with those.
+  useEffect(() => {
+    let current = true;
+    setFailed(false);
+    api.dependencyMap(pack.id, project, kind).then(
+      (found) => current && setMap(found),
+      (error) => {
+        if (!current) return;
+        setFailed(true);
+        onError(error);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [pack.id, pack.files, project, kind, onError]);
+
+  if (!map) {
+    return <p className="none">{failed ? "This couldn't be loaded." : "Making the map…"}</p>;
+  }
+  const from = map.projects[0]?.id;
+  const others = (kind: api.Link["kind"]) =>
+    map.projects.filter(
+      (p) =>
+        p.available && map.links.some((l) => l.from === from && l.to === p.id && l.kind === kind),
+    );
+  const clashes = others("incompatible");
+  const built = others("embedded");
+  const hasMap = map.links.some((l) => l.kind === "required" || l.kind === "optional");
+  return (
+    <div className="dependencies">
+      <section className="mod-panel">
+        <h2>What it needs</h2>
+        {hasMap ? (
+          <>
+            <p className="map-key">
+              <span>
+                <i /> Needed, added for you
+              </span>
+              <span>
+                <i className="optional" /> Optional, not added unless you choose it
+              </span>
+            </p>
+            <Map {...props} map={map} />
+          </>
+        ) : (
+          map.elsewhere.length === 0 && <p>{title} works without any other mods.</p>
+        )}
+        {map.elsewhere.length > 0 && (
+          <p>It also needs {map.elsewhere.join(" and ")}, which isn't on Modrinth.</p>
+        )}
+      </section>
+      {clashes.length > 0 && (
+        <section className="mod-panel">
+          <h2>Doesn't work with</h2>
+          <Others {...props} all={clashes} bad />
+        </section>
+      )}
+      {built.length > 0 && (
+        <section className="mod-panel">
+          <h2>Already inside it</h2>
+          <Others {...props} all={built} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Map(props: Props & { map: api.DependencyMap }) {
+  const { map, pack } = props;
+  const { places, lines, width, height } = useMemo(() => arrange(map), [map]);
+  const needed = useMemo(() => neededFor(map), [map]);
+  const [lit, setLit] = useState<string | null>(null);
+  const start = map.projects[0].id;
+  const isIn = pack.files.some((f) => f.project_id === start);
+  // What an optional one needs is only added together with that one.
+  const comesAlong = (l: api.Link) => l.kind === "required" && needed.has(l.from);
+  const touches = (l: api.Link) => l.from === lit || l.to === lit;
+  const near = new Set(lines.filter(touches).flatMap((l) => [l.from, l.to]));
+
+  const isChoice = (p: api.Related) =>
+    lines.some((l) => l.from === start && l.to === p.id && l.kind === "optional");
+
+  function state(p: api.Related): [string, keyof typeof glyphs | null] {
+    const file = pack.files.find((f) => f.project_id === p.id);
+    if (file) return isOn(file) ? ["In your pack", "good"] : ["Switched off", null];
+    if (p.id === start) return ["This one", null];
+    if (!p.available) return ["No version for this pack", null];
+    if (needed.has(p.id)) return isIn ? ["Not in your pack", "bad"] : ["Comes along", null];
+    return isChoice(p) ? ["Optional", null] : ["Optional too", null];
+  }
+
+  return (
+    <div className="map-scroll">
+      <div className={`map ${lit ? "lit" : ""}`} style={{ width, height: height + 14 }}>
+        <svg width={width} height={height + 14} aria-hidden>
+          {lines.map((l) => (
+            <path
+              key={`${l.from} ${l.to} ${l.kind}`}
+              className={`${comesAlong(l) ? "required" : "optional"} ${touches(l) ? "near" : ""}`}
+              d={l.path}
+            />
+          ))}
+        </svg>
+        <ul>
+          {map.projects.map((p) => {
+            const place = places.get(p.id);
+            if (!place) return null;
+            const [text, mark] = state(p);
+            const file = pack.files.find((f) => f.project_id === p.id);
+            const isMissing = isIn && needed.has(p.id);
+            const canAdd = !file && p.available && p.kind && (isMissing || isChoice(p));
+            return (
+              <li
+                key={p.id}
+                className={`${p.id === start ? "start" : ""} ${near.has(p.id) ? "near" : ""}`}
+                style={{ left: place.x, top: place.y, width: card.width, height: card.height }}
+                onPointerEnter={() => setLit(p.id)}
+                onPointerLeave={() => setLit(null)}
+              >
+                <button
+                  className="map-card"
+                  disabled={p.id === start}
+                  title={p.title}
+                  onFocus={() => setLit(p.id)}
+                  onBlur={() => setLit(null)}
+                  onClick={() => props.onOpen(p)}
+                >
+                  <Icon url={p.icon_url} title={p.title} />
+                  <span>
+                    <strong>{p.title}</strong>
+                    <small className={mark ?? ""}>
+                      {mark && <Glyph name={glyphs[mark]} />}
+                      {text}
+                    </small>
+                  </span>
+                </button>
+                {canAdd && (
+                  <Add {...props} related={p} kind={p.kind!} />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+const glyphs = { good: "check", bad: "warning" } as const;
+
+function Add(props: Props & { related: api.Related; kind: Kind }) {
+  const { related } = props;
+  const { adding, start, question } = useAddContent(props);
+  const { busy } = adding(related.id);
+  const { id, title, icon_url } = related;
+  return (
+    <>
+      <button
+        className="map-add"
+        aria-label={busy ? `Adding ${title}` : `Add ${title}`}
+        title={busy ? "Adding…" : "Add to pack"}
+        disabled={busy}
+        onClick={() => void start({ project_id: id, title, icon_url })}
+      >
+        <Glyph name={busy ? "more" : "plus"} />
+      </button>
+      {question}
+    </>
+  );
+}
+
+function Others(props: Props & { all: api.Related[]; bad?: boolean }) {
+  return (
+    <ul className="others">
+      {props.all.map((p) => {
+        const isIn = props.pack.files.some((f) => f.project_id === p.id && isOn(f));
+        return (
+          <li key={p.id}>
+            <button onClick={() => props.onOpen(p)}>
+              <Icon url={p.icon_url} title={p.title} />
+              {p.title}
+              {isIn && props.bad && (
+                <small className="bad">
+                  <Glyph name="warning" />
+                  In your pack
+                </small>
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -16,7 +16,7 @@ export interface ProjectPage {
   published: string;
   updated: string;
   categories: string[];
-  license: { id: string; name: string } | null;
+  license: { id: string; name: string; url: string | null } | null;
   /** The owner first. */
   members: { name: string; role: string; avatar_url: string | null }[];
   gallery: Picture[];
@@ -24,6 +24,7 @@ export interface ProjectPage {
   issues_url: string | null;
   wiki_url: string | null;
   discord_url: string | null;
+  donations: { id: string; url: string }[];
 }
 
 export interface Picture {
@@ -43,6 +44,31 @@ export interface VersionChoice {
   changelog: string | null;
 }
 
+/** A project on the map of another one. */
+export interface Related {
+  id: string;
+  title: string;
+  icon_url: string | null;
+  /** Null for what can't be in a pack by itself, such as a data pack. */
+  kind: Kind | null;
+  /** Whether there is a version for the pack. */
+  available: boolean;
+}
+
+export interface Link {
+  from: string;
+  to: string;
+  kind: "required" | "optional" | "incompatible" | "embedded" | "unknown";
+}
+
+/** The project it is about comes first. */
+export interface DependencyMap {
+  projects: Related[];
+  links: Link[];
+  /** Files that it needs and that aren't on Modrinth. */
+  elsewhere: string[];
+}
+
 export const projectPage = (project: string) => invoke<ProjectPage>("project_page", { project });
 /** Newest first. */
 export const versionChoices = (project: string, kind: Kind, minecraft: string, loader: Loader) =>
@@ -59,4 +85,9 @@ export const applyVersion = (id: string, path: string, onStep: (step: Step) => v
   invoke<{ pack: Pack }>("apply_version", { id, path, progress: reporting(onStep) });
 export const pinFile = (id: string, path: string, pinned: boolean) =>
   invoke<Pack>("pin_file", { id, path, pinned });
+/** What a project needs in a pack, and what those need in turn. */
+export const dependencyMap = (id: string, project: string, kind: Kind) =>
+  invoke<DependencyMap>("dependency_map", { id, project, kind });
+/** The project with this name in web addresses, if it can be in a pack. */
+export const findProject = (name: string) => invoke<Related | null>("find_project", { name });
 export const openLink = (url: string) => invoke<void>("open_link", { url });

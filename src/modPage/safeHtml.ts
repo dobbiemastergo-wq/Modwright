@@ -1,5 +1,6 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
+import { linkAddress } from "./links";
 import { pictureAddress, webLink } from "./pictures";
 
 /** Texts from Modrinth can be written by anyone, so only what is listed here gets through. */
@@ -28,12 +29,18 @@ function linkVideos(page: Document) {
 }
 
 /** The address moves to `data-link`, so that a click can never leave the app's own page. */
-function disarm(a: Element) {
-  const link = webLink(a.getAttribute("href"));
+function disarm(a: Element, source: string | null | undefined) {
+  const address = a.getAttribute("href");
+  const link = linkAddress(address, source);
   a.removeAttribute("href");
-  if (!link) return;
-  a.setAttribute("data-link", link);
-  a.setAttribute("title", link);
+  if (link) {
+    a.setAttribute("data-link", link);
+    a.setAttribute("title", link);
+  } else if (address?.startsWith("#") && address.length > 1) {
+    a.setAttribute("data-anchor", address.slice(1));
+  } else {
+    return;
+  }
   a.setAttribute("role", "link");
   a.setAttribute("tabindex", "0");
 }
@@ -50,8 +57,11 @@ function placePicture(img: Element) {
   img.setAttribute("data-source", source);
 }
 
-/** Makes Markdown, with any HTML in it, into something that can only be read. */
-export function safeHtml(markdown: string): DocumentFragment {
+/**
+ * Makes Markdown, with any HTML in it, into something that can only be read. `source` is
+ * the address of the mod's source code.
+ */
+export function safeHtml(markdown: string, source?: string | null): DocumentFragment {
   const html = marked.parse(markdown, { async: false, gfm: true });
   // Nothing in a document that was made this way runs or loads.
   const page = new DOMParser().parseFromString(html, "text/html");
@@ -65,7 +75,7 @@ export function safeHtml(markdown: string): DocumentFragment {
   });
   if (!safe) return document.createDocumentFragment();
   for (const img of safe.querySelectorAll("img")) placePicture(img);
-  for (const a of safe.querySelectorAll("a")) disarm(a);
+  for (const a of safe.querySelectorAll("a")) disarm(a, source);
   for (const img of safe.querySelectorAll('img[data-source^="https://i.ytimg.com/vi/"]')) {
     img.closest("a")?.classList.add("video");
   }

@@ -19,6 +19,7 @@ mod bring_over;
 mod by_hand;
 mod choosing;
 mod culprit;
+mod dependencies;
 mod downloads;
 mod exporting;
 mod faster;

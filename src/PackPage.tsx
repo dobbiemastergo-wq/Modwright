@@ -49,11 +49,13 @@ export function PackPage(props: {
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
 
-  const [viewing, setViewing] = useState<Viewing | null>(null);
+  // Pages of mods lead to those of other mods, and going back leads to the one before.
+  const [pages, setPages] = useState<Viewing[]>([]);
+  const viewing = pages.at(-1);
   const scrolled = useRef(0);
   function open(page: Viewing) {
     scrolled.current = window.scrollY;
-    setViewing(page);
+    setPages([page]);
   }
   // A page starts at its top, and going back returns to the same place in the list.
   useLayoutEffect(() => {
@@ -92,11 +94,14 @@ export function PackPage(props: {
     <div className={viewing ? "behind-page" : undefined}>
       {viewing && (
         <ModPage
+          key={`${pages.length} ${viewing.project}`}
           pack={pack}
           viewing={viewing}
           onChange={props.onChange}
           onRemove={setRemoving}
-          onBack={() => setViewing(null)}
+          back={pages.at(-2)?.title ?? pack.name}
+          onBack={() => setPages(pages.slice(0, -1))}
+          onOpen={(page, tab) => setPages([...pages.slice(0, -1), { ...viewing, tab }, page])}
           onNotice={props.onNotice}
           onError={props.onError}
         />

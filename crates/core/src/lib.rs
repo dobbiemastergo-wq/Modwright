@@ -7,6 +7,7 @@ mod archive;
 mod content;
 mod crash;
 mod curseforge;
+mod dependencies;
 mod error;
 mod extras;
 #[cfg(windows)]
@@ -45,6 +46,7 @@ mod store;
 mod versions;
 
 pub use api::{Api, Endpoints, Project, SearchHit, SearchPage, Version};
+pub use dependencies::{DependencyMap, Link, Related};
 pub use error::{Error, Result};
 pub use extras::Extra;
 #[cfg(windows)]
@@ -61,7 +63,7 @@ pub use model::{Dependency, DependencyKind, Loader, Pack, PackFile};
 pub use modrinth_app::{AppPack, ModrinthApp};
 pub use mrpack::{Preview, preview};
 pub use players::{Players, WornSkin};
-pub use project_page::{Member, PageLicense, Picture, ProjectPage, VersionChoice};
+pub use project_page::{Donation, Member, PageLicense, Picture, ProjectPage, VersionChoice};
 pub use resolve::Wanted;
 pub use search::{Filter, Sort};
 pub use server_pack::ServerPack;
