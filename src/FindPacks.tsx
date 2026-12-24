@@ -4,6 +4,7 @@ import "./findPacks.css";
 import type { ExpectPack } from "./App";
 import { downloads, useJobs } from "./downloads/downloads";
 import { isActive } from "./downloads/queue";
+import { FromCollection } from "./favourites/FromCollection";
 import { Glyph } from "./icons";
 import * as packsApi from "./packsApi";
 import { JobProgress } from "./downloads/DownloadList";
@@ -27,17 +28,30 @@ function useInstalls() {
   return (key: string) => jobs.find((job) => job.task.key === key);
 }
 
+/** Where to start looking, when the player already said what for. */
+export interface FindStart {
+  text?: string;
+  /** A collection on Modrinth. */
+  link?: string;
+}
+
 export function FindPacks(props: {
+  start: FindStart;
   onBack: () => void;
   expectPack: ExpectPack;
   onError: (error: unknown) => void;
 }) {
   const { onError } = props;
-  const [tab, setTab] = useState<"modrinth" | "app">("modrinth");
+  const [tab, setTab] = useState<"modrinth" | "collection" | "app">(
+    props.start.link ? "collection" : "modrinth",
+  );
+  const [versions, setVersions] = useState<string[]>([]);
   const [appPacks, setAppPacks] = useState<packsApi.AppPack[]>([]);
 
   useEffect(() => {
     packsApi.modrinthAppPacks().then(setAppPacks, onError);
+    // Without the list, searching every version still works.
+    api.minecraftVersions().then(setVersions, () => {});
   }, [onError]);
 
   const run: Run = (task) => {
@@ -59,6 +73,9 @@ export function FindPacks(props: {
         <button aria-pressed={tab === "modrinth"} onClick={() => setTab("modrinth")}>
           On Modrinth
         </button>
+        <button aria-pressed={tab === "collection"} onClick={() => setTab("collection")}>
+          From a collection
+        </button>
         {appPacks.length > 0 && (
           <button aria-pressed={tab === "app"} onClick={() => setTab("app")}>
             From the Modrinth App ({appPacks.length})
@@ -67,28 +84,40 @@ export function FindPacks(props: {
       </div>
       {/* Kept while the other tab shows, so the search is still there after a look around. */}
       <div hidden={tab !== "modrinth"}>
-        <OnModrinth run={run} onError={onError} />
+        <OnModrinth
+          run={run}
+          versions={versions}
+          text={props.start.text ?? ""}
+          onError={onError}
+        />
       </div>
+      {tab === "collection" && (
+        <FromCollection
+          link={props.start.link ?? ""}
+          versions={versions}
+          expectPack={props.expectPack}
+        />
+      )}
       {tab === "app" && <FromApp packs={appPacks} run={run} />}
     </>
   );
 }
 
-function OnModrinth(props: { run: Run; onError: (error: unknown) => void }) {
+function OnModrinth(props: {
+  run: Run;
+  versions: string[];
+  /** What to search for at first. */
+  text: string;
+  onError: (error: unknown) => void;
+}) {
   const installing = useInstalls();
-  const { onError } = props;
-  const [text, setText] = useState("");
-  const [versions, setVersions] = useState<string[]>([]);
+  const { onError, versions } = props;
+  const [text, setText] = useState(props.text);
   const [minecraft, setMinecraft] = useState<string | null>(null);
   const [page, setPage] = useState<api.SearchPage | null>(null);
   const [searching, setSearching] = useState(true);
   const filtering = useFilter("modpack");
   const { filter } = filtering;
-
-  useEffect(() => {
-    // Without the list, searching every version still works.
-    api.minecraftVersions().then(setVersions, () => {});
-  }, []);
 
   // Search shortly after typing stops, and ignore answers that arrive too late.
   useEffect(() => {
