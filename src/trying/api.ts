@@ -36,9 +36,9 @@ export const tryMod = (id: string, project: string, onStep: (step: Step) => void
 /** The mods on trial in all packs. */
 export const listTrials = () => invoke<Trial[]>("list_trials");
 export const keepMod = (id: string, project: string) => invoke<void>("keep_mod", { id, project });
-/** `along` also removes what doesn't work without the file. */
-export const checkRemoval = (id: string, path: string, along: boolean) =>
-  invoke<Removal>("check_removal", { id, path, along });
+/** `along` also removes what doesn't work without the files. */
+export const checkRemoval = (id: string, paths: string[], along: boolean) =>
+  invoke<Removal>("check_removal", { id, paths, along });
 /** Makes a backup of these worlds first. */
 export const removeFiles = (
   id: string,

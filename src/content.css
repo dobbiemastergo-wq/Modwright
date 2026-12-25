@@ -20,6 +20,16 @@
 .contents .search-row { flex-wrap: wrap; }
 .contents .search-row .search { flex: 1 1 260px; }
 .contents .search-row > .pack-more { width: 40px; }
+.mods-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.content-group .mods-head h2 { margin: 0; }
+.mods-head button { min-height: 32px; padding: 0 12px; }
+.contents .list li.pickable { cursor: pointer; }
+.contents .list li.picked { border-color: var(--mark); }
+.pickable input[type="checkbox"], .mod-group-top input[type="checkbox"]:not([role="switch"]) { flex: none; width: 20px; height: 20px; margin: 0; }
+/* Stays in reach at the bottom of the window while the list scrolls. */
+.pick-bar { position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--round-l); background: var(--surface); box-shadow: var(--shadow); }
+.pick-bar strong { margin: 0 4px; }
+.pick-bar span { flex: 1; }
 .mod-group { margin-bottom: 14px; padding: 6px 10px 10px; border: 1px solid var(--line); border-radius: var(--round-l); }
 .mod-group:not(:has(.list)) { padding-bottom: 6px; }
 .mod-group-top { display: flex; align-items: center; gap: 14px; padding-right: 12px; }

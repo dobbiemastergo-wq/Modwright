@@ -92,7 +92,7 @@ export function TrialQuestion(props: {
         key={keyOf(undoing)}
         undo
         pack={undoingIn}
-        file={undoing}
+        files={[undoing]}
         onChange={props.onChange}
         onNotice={props.onNotice}
         onError={props.onError}

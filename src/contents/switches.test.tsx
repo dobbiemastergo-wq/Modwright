@@ -68,6 +68,7 @@ function Page() {
       tools={null}
       onChange={(next) => setPack((old) => keepFiles(old, next))}
       onRemove={nothing}
+      onRemoveMany={nothing}
       onOpen={nothing}
       onFind={nothing}
       onFindBroken={nothing}
@@ -172,4 +173,32 @@ it("puts a switch back when it couldn't be saved", async () => {
   await goOn("fail");
   expect(toggle("Mod 1").checked).toBe(true);
   expect(errors).toEqual(["It didn't work"]);
+});
+
+const press = (name: string) =>
+  act(async () =>
+    [...box().querySelectorAll("button")].find((b) => b.textContent === name)!.click(),
+  );
+const pick = (title: string, shiftKey = false) =>
+  act(async () => {
+    const select = box().querySelector(`[aria-label="Select ${title}"]`)!;
+    select.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey }));
+  });
+const selected = () => box().querySelector('[role="status"]')?.textContent;
+
+it("switches the selected mods off together", async () => {
+  await press("Select");
+  expect(toggle("Mod 1")).toBeNull();
+  await pick("Mod 1");
+  // With Shift, everything from there on.
+  await pick("Mod 12", true);
+  // By name, so 1, 2 up to 12. Mod 3 and 4 are in the group above.
+  expect(selected()).toBe("10 selected");
+  await press("Switch off");
+  expect(waiting).toHaveLength(1);
+  await goOn();
+  expect(saved.files.filter((f) => f.path.endsWith(".disabled"))).toHaveLength(10);
+  expect(selected()).toBe("10 selected");
+  await press("Done");
+  expect(toggle("Mod 1").checked).toBe(false);
 });

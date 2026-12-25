@@ -47,12 +47,16 @@ pub struct PlayedWorld {
 }
 
 impl Store {
-    /// `along` also removes what doesn't work without the file.
-    pub fn check_removal(&self, id: &str, path: &str, along: bool) -> Result<Removal> {
+    /// What to know before these files are removed together. `along` also removes
+    /// what doesn't work without them.
+    pub fn check_removal(&self, id: &str, paths: &[String], along: bool) -> Result<Removal> {
         let folder = self.folder(id)?;
         let pack = read_pack(&folder)?;
         let game = folder.join("files");
-        let gone = position(&pack, path)?;
+        let mut gone = Vec::new();
+        for path in paths {
+            gone.push(position(&pack, path)?);
+        }
         let mut mods = Vec::new();
         for file in &pack.files {
             let path = game.join(safe_relative(&file.path)?);
@@ -61,8 +65,8 @@ impl Store {
                 _ => Vec::new(),
             });
         }
-        let dependents = dependents(&pack, &game, &mods, gone)?;
-        let mut removed = vec![gone];
+        let dependents = dependents(&pack, &game, &mods, &gone)?;
+        let mut removed = gone;
         if along {
             removed.extend(&dependents);
         }
@@ -194,9 +198,9 @@ fn added_for(pack: &Pack, start: usize) -> Vec<usize> {
     found
 }
 
-/// What doesn't work any more without one of the files, by what Modrinth says and by
+/// What doesn't work any more without these files, by what Modrinth says and by
 /// what the files say themselves.
-fn dependents(pack: &Pack, game: &Path, mods: &[Vec<Mod>], gone: usize) -> Result<Vec<usize>> {
+fn dependents(pack: &Pack, game: &Path, mods: &[Vec<Mod>], gone: &[usize]) -> Result<Vec<usize>> {
     let read = |path: &Path| jar::read(path, pack.loader).unwrap_or_default();
     let by_hand = by_hand(pack, game, &read)?;
     let without = |out: &[usize]| {
@@ -206,7 +210,7 @@ fn dependents(pack: &Pack, game: &Path, mods: &[Vec<Mod>], gone: usize) -> Resul
         left
     };
     let all = without(&[]);
-    let mut out = vec![gone];
+    let mut out = gone.to_vec();
     loop {
         let left = without(&out);
         // What was missing before has nothing to do with this file.
@@ -223,7 +227,7 @@ fn dependents(pack: &Pack, game: &Path, mods: &[Vec<Mod>], gone: usize) -> Resul
             None => break,
         }
     }
-    out.remove(0);
+    out.drain(..gone.len());
     out.sort_unstable();
     Ok(out)
 }

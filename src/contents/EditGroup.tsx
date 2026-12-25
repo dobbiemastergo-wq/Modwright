@@ -10,13 +10,15 @@ export function EditGroup(props: {
   pack: Pack;
   /** Nothing for a new one. */
   group: api.ModGroup | null;
+  /** The paths already chosen for a new one. */
+  initial?: string[];
   groups: api.ModGroup[];
   onSaved: () => void;
   onClose: () => void;
 }) {
   const { pack, group } = props;
   const [name, setName] = useState(group?.name ?? "");
-  const [chosen, setChosen] = useState(new Set(group?.paths));
+  const [chosen, setChosen] = useState(new Set(group?.paths ?? props.initial));
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const mods = arrange(

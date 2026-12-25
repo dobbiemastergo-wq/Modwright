@@ -62,7 +62,8 @@ export function PackPage(props: {
   >(pack.files.length || pack.loader === "vanilla" ? "mods" : "find");
   // Not while the page is open, because then the list moves when a mod is added.
   const [small] = useState(pack.files.length > 0);
-  const [removing, setRemoving] = useState<api.PackFile | null>(null);
+  const [removing, setRemoving] = useState<api.PackFile[] | null>(null);
+  const removeOne = (file: api.PackFile) => setRemoving([file]);
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
 
@@ -150,7 +151,7 @@ export function PackPage(props: {
           <MakerPage
             key={`${pages.length} ${keyOf(viewing)}`}
             maker={viewing.maker}
-            inPack={{ ...props, onRemove: setRemoving }}
+            inPack={{ ...props, onRemove: removeOne }}
             {...pageBefore}
             onGo={go}
             onError={props.onError}
@@ -161,7 +162,7 @@ export function PackPage(props: {
             pack={pack}
             viewing={viewing}
             onChange={props.onChange}
-            onRemove={setRemoving}
+            onRemove={removeOne}
             {...pageBefore}
             onGo={go}
             onNotice={props.onNotice}
@@ -275,7 +276,7 @@ export function PackPage(props: {
             group={group}
             onGroup={setGroup}
             repair={repair}
-            onRemove={setRemoving}
+            onRemove={removeOne}
             onDelete={() => setDeleting(true)}
             onChange={props.onChange}
             onError={props.onError}
@@ -311,7 +312,7 @@ export function PackPage(props: {
         <FindMods
           pack={pack}
           onChange={props.onChange}
-          onRemove={setRemoving}
+          onRemove={removeOne}
           onOpen={open}
           onMaker={(maker) => open({ maker })}
           onNotice={props.onNotice}
@@ -321,7 +322,8 @@ export function PackPage(props: {
         <PackContents
           pack={pack}
           onChange={props.onChange}
-          onRemove={setRemoving}
+          onRemove={removeOne}
+          onRemoveMany={setRemoving}
           onFind={() => setTab("find")}
           onFindBroken={() => setStartingSearch(true)}
           tools={
@@ -360,7 +362,7 @@ export function PackPage(props: {
       {removing && (
         <RemoveFile
           pack={pack}
-          file={removing}
+          files={removing}
           onChange={props.onChange}
           onNotice={props.onNotice}
           onError={props.onError}

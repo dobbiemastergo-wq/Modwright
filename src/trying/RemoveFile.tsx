@@ -12,7 +12,8 @@ import "./trying.css";
 /** Asks before a file is removed, or before a trial is undone. */
 export function RemoveFile(props: {
   pack: Pack;
-  file: Pick<PackFile, "path" | "title">;
+  /** One, or several that were selected together. */
+  files: Pick<PackFile, "path" | "title">[];
   /** Ends a trial: what the mod brought goes too, and it only asks if there is something to know. */
   undo?: boolean;
   onChange: (pack: Pack) => void;
@@ -20,7 +21,7 @@ export function RemoveFile(props: {
   onError: (error: unknown) => void;
   onClose: () => void;
 }) {
-  const { pack, file, undo = false, onChange, onNotice, onError, onClose } = props;
+  const { pack, files, undo = false, onChange, onNotice, onError, onClose } = props;
   const [answer, setAnswer] = useState<{ along: boolean; removal: api.Removal } | null>(null);
   const [failed, setFailed] = useState("");
   /** Whether what needs the file goes too. */
@@ -29,16 +30,22 @@ export function RemoveFile(props: {
   /** Nothing until the player chooses. */
   const [backUp, setBackUp] = useState<boolean | null>(null);
 
+  const several = files.length > 1;
+  const name = several ? `${files.length} mods` : files[0].title;
+  const chosen = files.map((f) => f.path);
+  /** The same for the same files, also when the list is made again. */
+  const key = chosen.join("\n");
+
   const found = answer?.removal ?? null;
   const checking = !failed && answer?.along !== along;
-  const own = pack.files.find((f) => f.path === file.path);
-  const needing = found?.dependents ?? (own ? neededBy(pack, [own]).map((f) => f.path) : []);
+  const own = pack.files.filter((f) => chosen.includes(f.path));
+  const needing = found?.dependents ?? neededBy(pack, own).map((f) => f.path);
   const titlesOf = (paths: string[]) =>
     paths.map((p) => pack.files.find((f) => f.path === p)?.title ?? p);
   const dependents = titlesOf(needing);
   const titles = titlesOf(found?.extras ?? []);
   const pathsToRemove = [
-    file.path,
+    ...chosen,
     ...(along ? needing : []),
     ...(withExtras ? (found?.extras ?? []) : []),
   ];
@@ -49,15 +56,16 @@ export function RemoveFile(props: {
     const worlds = found && saveWorlds ? touched(found, paths).worlds : [];
     const folders = worlds.map((w) => w.folder);
     downloads.run({
-      label: `Removing ${file.title}`,
+      label: `Removing ${name}`,
       pack,
       hide: "at first",
       work: (onStep) => api.removeFiles(pack.id, paths, folders, onStep),
       done: (changed) => {
         onChange(changed);
-        const others = paths.length > 1 ? ` and ${paths.length - 1} more` : "";
+        const more = paths.length - chosen.length;
+        const others = more > 0 ? ` and ${more} more` : "";
         const saved = worlds.length ? ` ${list(worlds.map((w) => w.name))} backed up.` : "";
-        onNotice({ text: `${undo ? "Undone. " : ""}Removed ${file.title}${others}.${saved}` });
+        onNotice({ text: `${undo ? "Undone. " : ""}Removed ${name}${others}.${saved}` });
       },
       failed: (error) => {
         onError(error);
@@ -75,14 +83,14 @@ export function RemoveFile(props: {
 
   useEffect(() => {
     let current = true;
-    api.checkRemoval(pack.id, file.path, along).then(
+    api.checkRemoval(pack.id, chosen, along).then(
       (removal) => current && setAnswer({ along, removal }),
       (error) => current && setFailed(String(error)),
     );
     return () => {
       current = false;
     };
-  }, [pack.id, file.path, along]);
+  }, [pack.id, key, along]);
 
   const nothingToAsk = undo && found?.worlds.length === 0 && dependents.length === 0;
   useEffect(() => {
@@ -96,12 +104,13 @@ export function RemoveFile(props: {
   const saving = backUp ?? loses;
   const action = undo ? "Undo" : "Remove";
   return (
-    <Dialog title={`${action} ${file.title}?`} onClose={onClose}>
+    <Dialog title={`${action} ${name}?`} onClose={onClose}>
       <div className="removal">
+        {several && <p>{list(files.map((f) => f.title))}.</p>}
         {dependents.length > 0 && (
           <label>
             <input type="checkbox" checked={along} onChange={(e) => setAlong(e.target.checked)} />
-            <span>Also remove {list(dependents)}, which won't work without it.</span>
+            <span>Also remove {list(dependents)}, which won't work without {several ? "them" : "it"}.</span>
           </label>
         )}
         {!found && !failed && <p role="status">Checking your worlds…</p>}
