@@ -43,6 +43,8 @@ interface Props {
   onChange: (pack: Pack) => void;
   /** Asks before it removes the file. */
   onRemove: (file: PackFile) => void;
+  /** The same for several at once. */
+  onRemoveMany: (files: PackFile[]) => void;
   onOpen: (page: Viewing) => void;
   onFind: () => void;
   onFindBroken: () => void;
@@ -70,6 +72,30 @@ export function PackContents(props: Props) {
     files: PackFile[];
     others: PackFile[];
   } | null>(null);
+  /** The keys of the mods selected to change at once. Null when not selecting. */
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  /** Where a selection with Shift starts. */
+  const anchor = useRef("");
+  /** The selected mods to make a group of. */
+  const [grouping, setGrouping] = useState<string[] | null>(null);
+  const picking = picked !== null;
+  const pickedFiles = picked
+    ? pack.files.filter((f) => content.kindOf(f) === "mod" && picked.has(content.keyOf(f.path)))
+    : [];
+  // What was selected is gone, so there is nothing left to do with it.
+  const allGone = picked !== null && picked.size > 0 && pickedFiles.length === 0;
+  useEffect(() => {
+    if (allGone) setPicked(null);
+  }, [allGone]);
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => {
+      // A dialog closes first.
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) setPicked(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [picking]);
   const order = chosen.get(ORDER) as string[] | undefined;
   const contents = saved && order ? { ...saved, in_use: order } : saved;
   const isUsed = (file: PackFile) =>
@@ -111,6 +137,25 @@ export function PackContents(props: Props) {
     else change(on.length ? on : files, on.length === 0);
   }
 
+  const switchedOn = pickedFiles.filter(isUsed);
+  const count = (n: number) => (n === 1 ? "1 mod" : `${n} mods`);
+
+  function switchPickedOff() {
+    const others = content.neededBy(pack, switchedOn, isUsed);
+    if (!others.length) return change(switchedOn, false);
+    const one = switchedOn.length === 1;
+    setAsking({ title: one ? switchedOn[0].title : count(switchedOn.length), files: switchedOn, others });
+  }
+
+  function setAll(files: PackFile[], on: boolean) {
+    const next = new Set(picked);
+    for (const file of files) {
+      if (on) next.add(content.keyOf(file.path));
+      else next.delete(content.keyOf(file.path));
+    }
+    setPicked(next);
+  }
+
   function move(file: PackFile, by: -1 | 1) {
     if (!contents) return;
     const next = arranging.moved(contents.in_use, file.path, by);
@@ -122,6 +167,20 @@ export function PackContents(props: Props) {
   const onMove = useStable(move);
   const onRemove = useStable(props.onRemove);
   const onOpen = useStable(props.onOpen);
+  const onPick = useStable((file: PackFile, range: boolean) => {
+    const key = content.keyOf(file.path);
+    const keys = onScreen().map((f) => content.keyOf(f.path));
+    const from = keys.indexOf(anchor.current);
+    const to = keys.indexOf(key);
+    const on = !picked?.has(key);
+    const between =
+      range && from >= 0 ? keys.slice(Math.min(from, to), Math.max(from, to) + 1) : [key];
+    anchor.current = key;
+    setAll(
+      mods.filter((f) => between.includes(content.keyOf(f.path))),
+      on,
+    );
+  });
 
   function fold(group: string) {
     const key = `${pack.id} ${group}`;
@@ -172,6 +231,9 @@ export function PackContents(props: Props) {
     all: pack.files.filter((f) => group.paths.includes(f.path)),
   }));
   const loose = mods.filter((f) => !groups.some((g) => g.paths.includes(f.path)));
+  const isOpen = (group: string) => searching || !folded.includes(`${pack.id} ${group}`);
+  /** The mods that have a row now, from the top. */
+  const onScreen = () => [...groups.flatMap((g) => (isOpen(g.name) ? g.files : [])), ...loose];
   const looks = arranging.byUse(of("resourcepack"), contents);
   // Where a pack goes isn't clear while some of them are hidden. The list looks the same
   // whichever of them are on, so that it doesn't jump with a switch.
@@ -201,6 +263,9 @@ export function PackContents(props: Props) {
         onRemove={onRemove}
         onOpen={onOpen}
         onError={onError}
+        picking={picking && content.kindOf(file) === "mod"}
+        picked={picked?.has(key) ?? false}
+        onPick={onPick}
       />
     );
   };
@@ -296,16 +361,23 @@ export function PackContents(props: Props) {
           )}
           {mods.length > 0 && (
             <section className="content-group">
-              <h2>
-                Mods <span>{mods.length}</span>
-              </h2>
+              <div className="mods-head">
+                <h2>
+                  Mods <span>{mods.length}</span>
+                </h2>
+                {!picking && pack.files.filter((f) => content.kindOf(f) === "mod").length > 1 && (
+                  <button className="quiet" onClick={() => setPicked(new Set())}>
+                    Select
+                  </button>
+                )}
+              </div>
               {groups
                 .filter((group) => group.files.length > 0)
                 .map((group) => {
                   const { name, all } = group;
                   const on = all.filter(isUsed).length;
                   // What was searched for shouldn't be hidden.
-                  const open = searching || !folded.includes(`${pack.id} ${name}`);
+                  const open = isOpen(name);
                   return (
                     <section className="mod-group" key={name} aria-label={name}>
                       <div className="mod-group-top">
@@ -319,16 +391,27 @@ export function PackContents(props: Props) {
                           {name}
                           <span>{on === all.length ? all.length : `${on} of ${all.length} on`}</span>
                         </button>
-                        <button aria-label={`Change ${name}`} onClick={() => setEditing(group)}>
-                          Change
-                        </button>
-                        <input
-                          type="checkbox"
-                          role="switch"
-                          aria-label={`Use all of ${name}`}
-                          checked={on > 0}
-                          onChange={() => flip(all, name)}
-                        />
+                        {picking ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select all of ${name}`}
+                            checked={group.files.every((f) => picked.has(content.keyOf(f.path)))}
+                            onChange={(e) => setAll(group.files, e.target.checked)}
+                          />
+                        ) : (
+                          <>
+                            <button aria-label={`Change ${name}`} onClick={() => setEditing(group)}>
+                              Change
+                            </button>
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              aria-label={`Use all of ${name}`}
+                              checked={on > 0}
+                              onChange={() => flip(all, name)}
+                            />
+                          </>
+                        )}
                       </div>
                       {open && <ul className="list">{group.files.map(row)}</ul>}
                     </section>
@@ -359,19 +442,63 @@ export function PackContents(props: Props) {
           {section("Other files", of(null))}
         </>
       )}
-      {editing && (
+      {picking && (
+        <div className="pick-bar" role="toolbar" aria-label="Selected mods">
+          <strong role="status">{pickedFiles.length} selected</strong>
+          <button className="quiet" onClick={() => setAll(mods, true)}>
+            All
+          </button>
+          <span />
+          <button
+            disabled={switchedOn.length === pickedFiles.length}
+            onClick={() => change(pickedFiles, true)}
+          >
+            Switch on
+          </button>
+          <button disabled={switchedOn.length === 0} onClick={switchPickedOff}>
+            Switch off
+          </button>
+          <button
+            disabled={pickedFiles.length === 0}
+            onClick={() => setGrouping(pickedFiles.map((f) => f.path))}
+          >
+            Group
+          </button>
+          <button
+            disabled={
+              pickedFiles.length === 0 ||
+              pickedFiles.some((f) => chosen.has(content.keyOf(f.path)))
+            }
+            onClick={() => props.onRemoveMany(pickedFiles)}
+          >
+            Remove
+          </button>
+          <button className="primary" onClick={() => setPicked(null)}>
+            Done
+          </button>
+        </div>
+      )}
+      {(editing || grouping) && (
         <EditGroup
           pack={pack}
-          group={editing === "new" ? null : editing}
+          group={editing === "new" || !editing ? null : editing}
+          initial={grouping ?? undefined}
           groups={contents?.groups ?? []}
-          onSaved={() => void refresh()}
-          onClose={() => setEditing(null)}
+          onSaved={() => {
+            if (grouping) setPicked(null);
+            void refresh();
+          }}
+          onClose={() => {
+            setEditing(null);
+            setGrouping(null);
+          }}
         />
       )}
       {asking && (
         <Dialog title={`Switch ${asking.title} off?`} onClose={() => setAsking(null)}>
           <p>
-            These don't work without it, so they are switched off too:{" "}
+            These don't work without {asking.files.length > 1 ? "them" : "it"}, so they are switched
+            off too:{" "}
             {asking.others.map((f) => f.title).join(", ")}.
           </p>
           <div className="buttons">
@@ -406,14 +533,35 @@ const FileRow = memo(function FileRow(props: {
   onRemove: (file: PackFile) => void;
   onOpen: (page: Viewing) => void;
   onError: (error: unknown) => void;
+  /** Rows are being selected, so a row only has a box. */
+  picking: boolean;
+  picked: boolean;
+  onPick: (file: PackFile, range: boolean) => void;
 }) {
   const { file, used, sort, added } = props;
   const kind = content.kindOf(file);
+  const classes = [!used && "off", props.picking && "pickable", props.picked && "picked"];
   return (
-    <li className={used ? undefined : "off"}>
+    <li
+      className={classes.filter(Boolean).join(" ") || undefined}
+      onClick={props.picking ? (e) => props.onPick(file, e.shiftKey) : undefined}
+    >
+      {props.picking && (
+        <input
+          type="checkbox"
+          aria-label={`Select ${file.title}`}
+          checked={props.picked}
+          // The row takes the click.
+          onChange={() => {}}
+        />
+      )}
       <Icon url={file.icon_url} title={file.title} />
       <div className="what">
-        <FileTitle file={file} onOpen={props.onOpen} />
+        {props.picking ? (
+          <strong>{file.title}</strong>
+        ) : (
+          <FileTitle file={file} onOpen={props.onOpen} />
+        )}
         <span>
           {!used && "Switched off · "}
           {sort === "size" && `${size(file.size)} · `}
@@ -424,43 +572,47 @@ const FileRow = memo(function FileRow(props: {
           {file.pinned && " · won't be updated"}
         </span>
       </div>
-      {props.up !== null && (
-        <div className="order">
+      {!props.picking && (
+        <>
+          {props.up !== null && (
+            <div className="order">
+              <button
+                aria-label={`Move ${file.title} up`}
+                disabled={!props.up}
+                onClick={() => props.onMove(file, -1)}
+              >
+                <Glyph name="lift" />
+              </button>
+              <button
+                aria-label={`Move ${file.title} down`}
+                disabled={!props.down}
+                onClick={() => props.onMove(file, 1)}
+              >
+                <Glyph name="lower" />
+              </button>
+            </div>
+          )}
+          {kind && file.project_id && (
+            <Heart item={{ ...file, project_id: file.project_id, kind }} onError={props.onError} />
+          )}
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label={`Use ${file.title}`}
+            checked={used}
+            onChange={() => props.onFlip(file)}
+          />
           <button
-            aria-label={`Move ${file.title} up`}
-            disabled={!props.up}
-            onClick={() => props.onMove(file, -1)}
+            className="remove"
+            aria-label={`Remove ${file.title}`}
+            title="Remove"
+            disabled={props.switching}
+            onClick={() => props.onRemove(file)}
           >
-            <Glyph name="lift" />
+            <Glyph name="bin" />
           </button>
-          <button
-            aria-label={`Move ${file.title} down`}
-            disabled={!props.down}
-            onClick={() => props.onMove(file, 1)}
-          >
-            <Glyph name="lower" />
-          </button>
-        </div>
+        </>
       )}
-      {kind && file.project_id && (
-        <Heart item={{ ...file, project_id: file.project_id, kind }} onError={props.onError} />
-      )}
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label={`Use ${file.title}`}
-        checked={used}
-        onChange={() => props.onFlip(file)}
-      />
-      <button
-        className="remove"
-        aria-label={`Remove ${file.title}`}
-        title="Remove"
-        disabled={props.switching}
-        onClick={() => props.onRemove(file)}
-      >
-        <Glyph name="bin" />
-      </button>
     </li>
   );
 });

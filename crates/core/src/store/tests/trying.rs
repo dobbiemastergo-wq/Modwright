@@ -28,7 +28,7 @@ impl World {
 
     fn extras(&self, pack: &Pack, path: &str) -> Vec<String> {
         self.store
-            .check_removal(&pack.id, path, false)
+            .check_removal(&pack.id, &[path.into()], false)
             .unwrap()
             .extras
     }
@@ -128,7 +128,11 @@ async fn offers_to_remove_what_needs_it_as_well() {
         file.automatic = true;
     }
     write_pack(&s.w.store.folder(&pack.id).unwrap(), &pack).unwrap();
-    let check = |path: &str, along| s.w.store.check_removal(&pack.id, path, along).unwrap();
+    let check = |path: &str, along| {
+        s.w.store
+            .check_removal(&pack.id, &[path.into()], along)
+            .unwrap()
+    };
     let found = check("mods/a-1.jar", true);
     assert_eq!(found.dependents, ["mods/b-1.jar", "mods/c-1.jar"]);
     assert_eq!(found.extras, ["mods/own-1.jar"]);
@@ -136,6 +140,10 @@ async fn offers_to_remove_what_needs_it_as_well() {
     assert_eq!(found.dependents.len(), 2);
     assert!(found.extras.is_empty());
     assert!(check("mods/c-1.jar", true).dependents.is_empty());
+    // Several at once. What is chosen already isn't named as needing the others.
+    let both = ["mods/a-1.jar".into(), "mods/b-1.jar".into()];
+    let found = s.w.store.check_removal(&pack.id, &both, true).unwrap();
+    assert_eq!(found.dependents, ["mods/c-1.jar"]);
 }
 
 #[tokio::test]
@@ -234,7 +242,11 @@ async fn finds_the_worlds_a_mod_was_played_in() {
     pack.files[0].automatic = true;
     write_pack(&s.w.store.folder(&pack.id).unwrap(), &pack).unwrap();
     let w = &s.w;
-    let check = |path: &str| w.store.check_removal(&pack.id, path, false).unwrap();
+    let check = |path: &str| {
+        w.store
+            .check_removal(&pack.id, &[path.into()], false)
+            .unwrap()
+    };
 
     w.world(&pack, "Before", -1000, &[], &[]);
     assert!(check("mods/a-1.jar").worlds.is_empty());
@@ -274,7 +286,7 @@ async fn believes_the_mod_list_that_neoforge_saves() {
     s.w.world(&pack, "Without", 1000, &[], &list("other"));
     let found =
         s.w.store
-            .check_removal(&pack.id, "mods/a-1.jar", false)
+            .check_removal(&pack.id, &["mods/a-1.jar".into()], false)
             .unwrap();
     assert_eq!(names(&found.worlds), ["With"]);
 }
@@ -315,7 +327,7 @@ async fn assumes_the_worst_about_older_and_copied_packs() {
     let worlds = || {
         let found = w
             .store
-            .check_removal(&pack.id, "mods/a.jar", false)
+            .check_removal(&pack.id, &["mods/a.jar".into()], false)
             .unwrap();
         found.worlds.len()
     };
