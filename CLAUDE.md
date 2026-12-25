@@ -20,4 +20,5 @@ Run what covers the change, and the full list in CONTRIBUTING.md once, before th
 
 - Interface: `npm ci` once, then `npx tsc --noEmit` and `npx vitest run --dir src <folder or name>`.
 - Core: `cargo test -p modwright-core <name>`.
+- Merging: only risky changes (worlds, backups, updates, installing) need the `full tests` label first.
 - `src-tauri` needs Tauri's system libraries to compile. Without them, the pull request's Windows build checks it.

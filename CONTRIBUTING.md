@@ -16,6 +16,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+When to run the full tests, which install Packyard on Windows and use it:
+
+- **Only text changed**, such as guides or the website: never before merging.
+- **Most changes:** not before merging. The fast checks are enough, and `main` runs the full tests afterwards.
+- **Risky changes**, to worlds, backups, updates or installing: before merging. Give the pull request the `full tests` label.
+
 Colours come from [src/styles.css](src/styles.css), never from a page itself, so that everything follows the light theme and the colour someone picked. Fill with `--accent`, and use `--mark` for lines, icons and text in that colour.
 
 Sizes come from there too, so that every page looks like the same app:
