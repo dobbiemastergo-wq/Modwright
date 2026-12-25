@@ -1,6 +1,6 @@
 # A pull request gets the fast checks. The slow tests, here and in app-update.yml,
-# need the "full tests" label, main, or the Run workflow button. Nothing goes into
-# main without them: add the label to the pull request that is about to be merged.
+# need the "full tests" label, main, or the Run workflow button. A pull request
+# only needs them before merging when it is risky or a release: CONTRIBUTING.md.
 name: Build
 
 on:

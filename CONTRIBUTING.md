@@ -16,6 +16,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+When to run the full tests, which install Packyard on Windows and use it:
+
+- **Only text changed**, such as guides or the website: never before merging.
+- **Most changes:** not before merging. The fast checks are enough, and `main` runs the full tests afterwards.
+- **Risky changes**, to worlds, backups, updates or installing: before merging. Give the pull request the `full tests` label.
+
 Colours come from [src/styles.css](src/styles.css), never from a page itself, so that everything follows the light theme and the colour someone picked. Fill with `--accent`, and use `--mark` for lines, icons and text in that colour.
 
 Sizes come from there too, so that every page looks like the same app:
@@ -30,7 +36,7 @@ Texts in the app are short and plain, and say what happens instead of how it wor
 
 ## Keep the website and README current
 
-When a feature is added or something looks different, change these in the same pull request:
+These are updated once before each release, for everything that is new or looks different since the last one, not in every pull request:
 
 - [README.md](README.md) and the website, [docs/index.html](docs/index.html). Only describe what is in the app.
 - The pictures they share. `npm run pictures` makes them all again from the app's interface with example packs, and `npm run pictures updates` makes one. It uses Microsoft Edge. To use another Chromium browser, put its path in `BROWSER_PATH`. [The script](scripts/pictures/pictures.mjs) also says how to add a picture.

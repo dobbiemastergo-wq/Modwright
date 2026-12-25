@@ -179,7 +179,7 @@ cargo test             # run the other tests
 npm run tauri build    # make a Windows installer
 ```
 
-Every pull request gets the fast checks. Before one is merged, give it the `full tests` label, so that the app is also installed, used and updated on Windows.
+Every pull request gets the fast checks. The full tests, which also install, use and update the app on Windows, run on `main` after each merge. [CONTRIBUTING.md](CONTRIBUTING.md) says when a pull request needs them before it is merged.
 
 The website is in [docs](docs) and has no build step.
 
