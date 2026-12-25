@@ -3,7 +3,7 @@ import * as packs from "../api";
 import { ChooseLandscape } from "../covers/ChooseLandscape";
 import { chosenLook } from "../Cover";
 import { RepairSetting, type useRepair } from "../repair/Repair";
-import { Status } from "../ui";
+import { Chosen, Status } from "../ui";
 import * as api from "./api";
 import { Memory, Setting, TextSetting, WindowSize } from "./controls";
 import { ShareOptions } from "./GameSettings";
@@ -126,6 +126,7 @@ function JavaChoice(props: {
           value={value ?? ""}
           onChange={(e) => props.onChange(e.target.value || undefined)}
         >
+          <Chosen />
           <option value="">Automatic</option>
           {value && !chosen && <option value={value}>{value}</option>}
           {javas?.map((java) => (

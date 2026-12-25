@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ColourPicker } from "../ColourPicker";
 import { changeLook, colours, savedLook, type Theme } from "../theme";
 import { Setting } from "./controls";
 
@@ -41,13 +42,11 @@ export function LookSettings() {
               onClick={() => change({ colour })}
             />
           ))}
-          <input
-            type="color"
+          <ColourPicker
+            label="Your own colour"
             className={colours.some((c) => c.colour === look.colour) ? undefined : "chosen"}
-            aria-label="Your own colour"
-            title="Your own colour"
             value={look.colour}
-            onChange={(e) => change({ colour: e.target.value })}
+            onChange={(colour) => change({ colour })}
           />
         </div>
       </Setting>

@@ -5,7 +5,7 @@ import { type Run, useInstalls } from "../downloads/newPacks";
 import { Heart } from "../favourites/Heart";
 import { Glyph } from "../icons";
 import { installModpack } from "../packsApi";
-import { Icon } from "../ui";
+import { Chosen, Icon } from "../ui";
 import { AddToPack } from "./AddToPack";
 import * as api from "./api";
 import type { Viewing } from "./ModPage";
@@ -128,6 +128,7 @@ export function FoundPage(props: {
                 disabled={job !== undefined}
                 onChange={(e) => setChosen(e.target.value)}
               >
+                <Chosen />
                 {versions.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.version_number} · {describe(v)}
