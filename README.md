@@ -42,11 +42,11 @@ Paste the link to a public collection on Modrinth under **Find packs**, and choo
 
 Press the heart next to a mod to make it a favourite. A new pack can start with all your favourites that work in it.
 
-## Safe updates
+## Updates you can undo
 
 <img src="docs/img/updates.webp" width="720" alt="A list of updates. Sodium goes to the newest version that works, because Iris Shaders needs an older one than the very newest.">
 
-Before a pack changes, Packyard checks what every new version needs and what it clashes with, and explains what would break. If the newest version of a mod would, you get the newest one that works. If one mod holds back the updates of others, Packyard shows which, and lets you choose what to switch off to update the rest. Every update can be undone. Give a backup a name to keep it for good, or delete the ones you don't need. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
+Before a pack changes, Packyard checks what every new version says it needs and clashes with, and explains what doesn't fit. If the newest version of a mod doesn't, it offers the newest one that does. Some mods clash without saying so, which is why the pack and its worlds are backed up first. If one mod holds back the updates of others, Packyard shows which, and lets you choose what to switch off to update the rest. Every update can be undone. Give a backup a name to keep it for good, or delete the ones you don't need. You can also move a whole pack to another Minecraft version or mod loader, or to a newer version of the modpack, and see first what comes along.
 
 ## What a mod brings along
 
@@ -58,7 +58,7 @@ Every mod has a map of the mods it needs, and of what those need. Packyard adds 
 
 <img src="docs/img/contents.webp" width="820" alt="What is in Cosy Valley: the groups Building and Looks, each with one switch, three resource packs with arrows to move them, and two schematics.">
 
-Put mods in groups of your own, fold them, and switch a whole group on or off. Filter and sort what is in a pack, and copy the list as text.
+Put mods in groups of your own, fold them, and switch a whole group on or off. Press **Select** to switch, remove or group several mods at once. Filter and sort what is in a pack, and copy the list as text.
 
 Switch resource packs on and put them in order without starting the game. If a pack has a mod such as Litematica, WorldEdit or Create, drag your schematics onto it, and copy them to other packs.
 
