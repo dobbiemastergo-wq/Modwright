@@ -381,6 +381,14 @@ export function PackContents(props: Props) {
                   return (
                     <section className="mod-group" key={name} aria-label={name}>
                       <div className="mod-group-top">
+                        {picking && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select all of ${name}`}
+                            checked={group.files.every((f) => picked.has(content.keyOf(f.path)))}
+                            onChange={(e) => setAll(group.files, e.target.checked)}
+                          />
+                        )}
                         <button
                           className="fold"
                           aria-expanded={open}
@@ -391,27 +399,18 @@ export function PackContents(props: Props) {
                           {name}
                           <span>{on === all.length ? all.length : `${on} of ${all.length} on`}</span>
                         </button>
-                        {picking ? (
-                          <input
-                            type="checkbox"
-                            aria-label={`Select all of ${name}`}
-                            checked={group.files.every((f) => picked.has(content.keyOf(f.path)))}
-                            onChange={(e) => setAll(group.files, e.target.checked)}
-                          />
-                        ) : (
-                          <>
-                            <button aria-label={`Change ${name}`} onClick={() => setEditing(group)}>
-                              Change
-                            </button>
-                            <input
-                              type="checkbox"
-                              role="switch"
-                              aria-label={`Use all of ${name}`}
-                              checked={on > 0}
-                              onChange={() => flip(all, name)}
-                            />
-                          </>
+                        {!picking && (
+                          <button aria-label={`Change ${name}`} onClick={() => setEditing(group)}>
+                            Change
+                          </button>
                         )}
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          aria-label={`Use all of ${name}`}
+                          checked={on > 0}
+                          onChange={() => flip(all, name)}
+                        />
                       </div>
                       {open && <ul className="list">{group.files.map(row)}</ul>}
                     </section>
@@ -572,46 +571,46 @@ const FileRow = memo(function FileRow(props: {
           {file.pinned && " · won't be updated"}
         </span>
       </div>
-      {!props.picking && (
-        <>
-          {props.up !== null && (
-            <div className="order">
-              <button
-                aria-label={`Move ${file.title} up`}
-                disabled={!props.up}
-                onClick={() => props.onMove(file, -1)}
-              >
-                <Glyph name="lift" />
-              </button>
-              <button
-                aria-label={`Move ${file.title} down`}
-                disabled={!props.down}
-                onClick={() => props.onMove(file, 1)}
-              >
-                <Glyph name="lower" />
-              </button>
-            </div>
-          )}
-          {kind && file.project_id && (
-            <Heart item={{ ...file, project_id: file.project_id, kind }} onError={props.onError} />
-          )}
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label={`Use ${file.title}`}
-            checked={used}
-            onChange={() => props.onFlip(file)}
-          />
+      {!props.picking && props.up !== null && (
+        <div className="order">
           <button
-            className="remove"
-            aria-label={`Remove ${file.title}`}
-            title="Remove"
-            disabled={props.switching}
-            onClick={() => props.onRemove(file)}
+            aria-label={`Move ${file.title} up`}
+            disabled={!props.up}
+            onClick={() => props.onMove(file, -1)}
           >
-            <Glyph name="bin" />
+            <Glyph name="lift" />
           </button>
-        </>
+          <button
+            aria-label={`Move ${file.title} down`}
+            disabled={!props.down}
+            onClick={() => props.onMove(file, 1)}
+          >
+            <Glyph name="lower" />
+          </button>
+        </div>
+      )}
+      {!props.picking && kind && file.project_id && (
+        <Heart item={{ ...file, project_id: file.project_id, kind }} onError={props.onError} />
+      )}
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={`Use ${file.title}`}
+        checked={used}
+        // Flipping it doesn't select the row.
+        onClick={(e) => e.stopPropagation()}
+        onChange={() => props.onFlip(file)}
+      />
+      {!props.picking && (
+        <button
+          className="remove"
+          aria-label={`Remove ${file.title}`}
+          title="Remove"
+          disabled={props.switching}
+          onClick={() => props.onRemove(file)}
+        >
+          <Glyph name="bin" />
+        </button>
       )}
     </li>
   );

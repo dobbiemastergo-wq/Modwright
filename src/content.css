@@ -25,7 +25,7 @@
 .mods-head button { min-height: 32px; padding: 0 12px; }
 .contents .list li.pickable { cursor: pointer; }
 .contents .list li.picked { border-color: var(--mark); }
-.pickable input[type="checkbox"], .mod-group-top input[type="checkbox"]:not([role="switch"]) { flex: none; width: 20px; height: 20px; margin: 0; }
+.pickable input[type="checkbox"]:not([role="switch"]), .mod-group-top input[type="checkbox"]:not([role="switch"]) { flex: none; width: 20px; height: 20px; margin: 0; }
 /* Stays in reach at the bottom of the window while the list scrolls. */
 .pick-bar { position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--round-l); background: var(--surface); box-shadow: var(--shadow); }
 .pick-bar strong { margin: 0 4px; }

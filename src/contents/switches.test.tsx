@@ -188,7 +188,12 @@ const selected = () => box().querySelector('[role="status"]')?.textContent;
 
 it("switches the selected mods off together", async () => {
   await press("Select");
-  expect(toggle("Mod 1")).toBeNull();
+  // Which mods are on stays visible, and flipping one doesn't select it.
+  expect(toggle("Mod 1").checked).toBe(true);
+  await flip("Mod 20");
+  await goOn();
+  expect(toggle("Mod 20").checked).toBe(false);
+  expect(selected()).toBe("0 selected");
   await pick("Mod 1");
   // With Shift, everything from there on.
   await pick("Mod 12", true);
@@ -197,7 +202,8 @@ it("switches the selected mods off together", async () => {
   await press("Switch off");
   expect(waiting).toHaveLength(1);
   await goOn();
-  expect(saved.files.filter((f) => f.path.endsWith(".disabled"))).toHaveLength(10);
+  expect(saved.files.filter((f) => f.path.endsWith(".disabled"))).toHaveLength(11);
+  expect(toggle("Mod 1").checked).toBe(false);
   expect(selected()).toBe("10 selected");
   await press("Done");
   expect(toggle("Mod 1").checked).toBe(false);
