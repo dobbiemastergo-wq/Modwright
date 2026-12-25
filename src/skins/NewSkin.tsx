@@ -1,4 +1,5 @@
 import { type FormEvent, useMemo, useState } from "react";
+import { ColourPicker } from "../ColourPicker";
 import { Dialog } from "../ui";
 import type { Arms } from "./api";
 import { ArmChoice } from "./ArmChoice";
@@ -63,12 +64,10 @@ export function NewSkin(props: {
                     onClick={() => setLook({ ...look, [key]: colour })}
                   />
                 ))}
-                <input
-                  type="color"
-                  aria-label={`Another colour for ${label.toLowerCase()}`}
-                  title="Another colour"
+                <ColourPicker
+                  label={`Another colour for ${label.toLowerCase()}`}
                   value={look[key]}
-                  onChange={(e) => setLook({ ...look, [key]: e.target.value })}
+                  onChange={(colour) => setLook({ ...look, [key]: colour })}
                 />
               </div>
             </div>

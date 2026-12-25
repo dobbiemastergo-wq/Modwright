@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Notice } from "../App";
 import type { Pack } from "../api";
 import { Glyph } from "../icons";
+import { Chosen } from "../ui";
 import { type NewerVersions, newerVersions } from "./api";
 import { type Task, WholeDialog } from "./WholeDialog";
 import { offer } from "./words";
@@ -51,6 +52,7 @@ export function WholePack(props: {
             value={version}
             onChange={(e) => setVersion(e.target.value)}
           >
+            <Chosen />
             {newer.versions.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.number} for {v.minecraft.join(", ")}

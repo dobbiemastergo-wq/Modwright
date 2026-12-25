@@ -68,7 +68,7 @@ dialog:has(.new-skin) { width: min(760px, 94vw); }
 .tools button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 .check input:not([type="radio"]) { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
-.current { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+.current { justify-content: start; padding-left: 6px; }
 
 /* A little player: every part is a button. */
 .figure {

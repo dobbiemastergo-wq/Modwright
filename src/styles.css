@@ -23,6 +23,11 @@
   --edge: rgb(255 255 255 / 0.065);
   --shadow: 0 12px 32px rgb(0 0 0 / 0.45);
   --hover: brightness(1.15);
+  /* The colour picker shows colours as they are, in both themes. */
+  --hues: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  --shade: linear-gradient(transparent, #000);
+  --handle: #fff;
+  --handle-edge: #000a;
   /* The page grows with the window, so a maximized window isn't mostly empty. */
   --page: clamp(1216px, 72vw, 1840px);
   /* Every size of text. */
@@ -130,6 +135,53 @@ input[type="checkbox"]:not([role="switch"]):checked::before {
   border: solid var(--on-accent);
   border-width: 0 2px 2px 0;
   rotate: 45deg;
+}
+/* The list of a select is drawn by the app too, in place of Windows' own. Without this
+   part of Chromium, a select keeps the look above with the usual list. */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { align-items: center; gap: 10px; padding-right: 12px; background-image: none; white-space: nowrap; overflow: hidden; }
+  select:hover:not(:disabled) { filter: var(--hover); }
+  select:disabled { opacity: 0.5; }
+  select > button:first-child { display: block; flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; font-weight: inherit; text-align: left; }
+  selectedcontent { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  select::picker-icon {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin: -4px 3px 0 auto;
+    border: solid var(--muted);
+    border-width: 0 2px 2px 0;
+    rotate: 45deg;
+  }
+  select:open::picker-icon { margin-top: 4px; rotate: 225deg; }
+  ::picker(select) {
+    max-height: min(320px, 45vh);
+    margin-block: 6px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--round-m);
+    background: var(--raised);
+    color: var(--text);
+    box-shadow: var(--shadow);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  option {
+    flex: none;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 34px;
+    padding: 6px 12px;
+    border-radius: var(--round);
+    font-weight: 400;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  option:hover, option:focus-visible { background: var(--line); outline: 0; }
+  option:checked { font-weight: 600; }
+  option::checkmark { order: 1; color: var(--mark); }
 }
 input::placeholder { color: var(--muted); opacity: 1; }
 
@@ -333,8 +385,58 @@ dialog .error { color: var(--danger); }
 /* Colours to pick from. */
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .swatch { width: 32px; min-height: 32px; padding: 0; border: 1px solid var(--line); border-radius: var(--round); }
-.swatch[aria-pressed="true"], input[type="color"].chosen { outline: 3px solid var(--text); outline-offset: 1px; }
-input[type="color"]:not([type="radio"]) { width: 44px; height: 32px; padding: 3px; border-radius: var(--round); cursor: pointer; }
+.swatch[aria-pressed="true"], .colour-button.chosen { outline: 3px solid var(--text); outline-offset: 1px; }
+
+/* Any other colour. */
+.colour-button { min-height: 32px; padding: 0 5px; border: 1px solid var(--line); background: var(--back); }
+.colour-chip { flex: none; width: 32px; height: 20px; border-radius: var(--round-s); }
+.colour-picker {
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  inset: auto;
+  width: 280px;
+  margin: 6px 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--round-m);
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.colour-picker:popover-open { display: grid; gap: 10px; }
+.colour-field {
+  position: relative;
+  height: 150px;
+  margin: 0;
+  border-radius: var(--round);
+  background: var(--shade), linear-gradient(90deg, var(--handle), var(--hue));
+  cursor: crosshair;
+  touch-action: none;
+}
+.colour-field span, .colour-hue::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--handle);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--handle-edge);
+}
+.colour-field span { position: absolute; translate: -50% -50%; pointer-events: none; }
+input.colour-hue {
+  appearance: none;
+  min-height: 0;
+  height: 12px;
+  margin: 2px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--round-s);
+  background: var(--hues);
+  cursor: pointer;
+}
+.colour-hue::-webkit-slider-thumb { appearance: none; background: none; }
+.colour-row { display: flex; align-items: center; gap: 8px; }
+.colour-row .colour-chip { width: 38px; height: 38px; border: 1px solid var(--line); }
+.colour-row input { flex: 1; min-width: 0; }
+.colour-row button { background: var(--back); font-size: var(--small); }
 
 .notice {
   position: fixed;

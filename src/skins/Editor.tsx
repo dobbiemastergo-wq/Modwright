@@ -1,5 +1,6 @@
 import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Glyph } from "../icons";
+import { ColourPicker } from "../ColourPicker";
 import * as api from "./api";
 import { drawFlat, pickFlat } from "./flat";
 import { type Layer, type PartName, partNames, type Spot } from "./layout";
@@ -350,14 +351,14 @@ function Colours(props: {
   return (
     <section>
       <h2>Colour</h2>
-      <label className="current">
-        <input
-          type="color"
-          value={current}
-          onChange={(e) => props.onChoose(fromHex(e.target.value))}
-        />
+      <ColourPicker
+        label="Any colour"
+        className="current"
+        value={current}
+        onChange={(hex) => props.onChoose(fromHex(hex))}
+      >
         Any colour
-      </label>
+      </ColourPicker>
       <div className="swatches">{palette.map(swatch)}</div>
       <h3>In this skin</h3>
       <div className="swatches">{props.used.map(toHex).map(swatch)}</div>

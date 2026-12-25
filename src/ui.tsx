@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { createElement, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Step } from "./api";
 import { isFinishing, stepText } from "./downloads/steps";
 import { Glyph } from "./icons";
@@ -91,6 +91,10 @@ export function Dialog(props: {
     </dialog>
   );
 }
+
+/** Goes first in a select whose choices can be long, so that the chosen one ends in …
+    instead of being cut off. */
+export const Chosen = () => <button type="button">{createElement("selectedcontent")}</button>;
 
 export function Confirm(props: {
   title: string;

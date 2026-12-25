@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type CSSProperties, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Status } from "../ui";
 import type { GameWindow, MemoryAdvice } from "./api";
 
@@ -87,6 +87,7 @@ export function Memory(props: {
           <strong>{value} GB</strong>
           <input
             type="range"
+            style={{ "--fill": `${((value - 1) / Math.max(1, max - 1)) * 100}%` } as CSSProperties}
             aria-label="RAM in GB"
             min={1}
             max={max}

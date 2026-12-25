@@ -29,7 +29,9 @@
 .slider { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; }
 .slider strong { min-width: 56px; font-size: var(--title); }
 .slider span { color: var(--muted); }
-.slider input[type="range"] { height: 28px; padding: 0; border: 0; background: none; accent-color: var(--mark); cursor: pointer; }
+.slider input[type="range"] { appearance: none; height: 28px; padding: 0; border: 0; background: none; cursor: pointer; }
+.slider input::-webkit-slider-runnable-track { height: 8px; border-radius: var(--round-s); background: linear-gradient(90deg, var(--mark) var(--fill), var(--raised) var(--fill)); }
+.slider input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -5px; border: 3px solid var(--mark); border-radius: 50%; background: var(--surface); }
 
 .size, .java { display: flex; align-items: center; gap: 12px; }
 .size span { color: var(--muted); }
