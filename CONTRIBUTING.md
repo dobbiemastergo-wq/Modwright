@@ -30,7 +30,7 @@ Texts in the app are short and plain, and say what happens instead of how it wor
 
 ## Keep the website and README current
 
-When a feature is added or something looks different, change these in the same pull request:
+These are updated once before each release, for everything that is new or looks different since the last one, not in every pull request:
 
 - [README.md](README.md) and the website, [docs/index.html](docs/index.html). Only describe what is in the app.
 - The pictures they share. `npm run pictures` makes them all again from the app's interface with example packs, and `npm run pictures updates` makes one. It uses Microsoft Edge. To use another Chromium browser, put its path in `BROWSER_PATH`. [The script](scripts/pictures/pictures.mjs) also says how to add a picture.
