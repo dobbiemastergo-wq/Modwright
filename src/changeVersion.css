@@ -1,5 +1,23 @@
 .pack-version { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; }
 .feature-body .pack-version > p { margin: 0; }
+/* What someone wrote down about the pack, at most two lines of it. */
+.feature-body .pack-notes {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-height: 0;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+  text-align: left;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.feature-body .pack-notes:hover { color: var(--text); }
 .change-version { min-height: 32px; padding: 0 14px; font-size: var(--small); }
 
 dialog:has(.fates) { width: min(680px, 92vw); }

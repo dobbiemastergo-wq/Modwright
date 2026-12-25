@@ -18,6 +18,7 @@ use super::{
     bring_over::{LEFT_BEHIND, copy_game},
     download_all,
     mod_groups::MOD_GROUPS,
+    notes::NOTES,
     origin,
     own_picture::LOOKED,
     read_pack, resource_packs,
@@ -42,7 +43,7 @@ const PLAN: &str = "plan.json";
 const MODS: &str = "mods";
 /// What a copy takes along from beside the game folder: how the pack looks, how
 /// it is started and the groups of its mods.
-pub(super) const BESIDE: [&str; 6] = [SETTINGS, PICTURE, ICON, COVER, LOOKED, MOD_GROUPS];
+pub(super) const BESIDE: [&str; 7] = [SETTINGS, PICTURE, ICON, COVER, LOOKED, MOD_GROUPS, NOTES];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

@@ -37,6 +37,7 @@ mod mod_groups;
 mod mod_settings;
 mod modpacks;
 mod moving;
+mod notes;
 mod once;
 mod origin;
 mod own_picture;

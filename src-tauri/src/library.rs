@@ -16,6 +16,16 @@ pub async fn set_group(app: App<'_>, id: String, group: Option<String>) -> Resul
 }
 
 #[tauri::command]
+pub async fn pack_notes(app: App<'_>, id: String) -> Result<String> {
+    app.store.lock().await.notes(&id)
+}
+
+#[tauri::command]
+pub async fn save_pack_notes(app: App<'_>, id: String, notes: String) -> Result<()> {
+    app.store.lock().await.set_notes(&id, &notes)
+}
+
+#[tauri::command]
 pub async fn copy_pack(
     app: App<'_>,
     id: String,

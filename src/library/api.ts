@@ -21,6 +21,9 @@ export const library = () => invoke<Record<string, PackInfo>>("library");
 export const playTimes = () => invoke<Record<string, number>>("play_times");
 export const setGroup = (id: string, group: string | null) =>
   invoke<void>("set_group", { id, group });
+export const packNotes = (id: string) => invoke<string>("pack_notes", { id });
+export const savePackNotes = (id: string, notes: string) =>
+  invoke<void>("save_pack_notes", { id, notes });
 export const copyPack = (
   id: string,
   name: string,

@@ -18,6 +18,7 @@ interface Listed {
 export const packSettings: (Listed & { group: PackGroup })[] = [
   { title: "Name", also: "rename pack", group: "general" },
   { title: "Picture", also: "cover image icon landscape", group: "general" },
+  { title: "Notes", also: "memo remember text", group: "general" },
   { title: "Desktop shortcut", also: "icon", group: "general" },
   { title: "Delete pack", also: "remove", group: "general" },
   { title: "RAM", also: "memory gb", group: "minecraft" },

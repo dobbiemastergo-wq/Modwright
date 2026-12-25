@@ -13,6 +13,7 @@ import { FindMods } from "./FindMods";
 import { HistoryPage } from "./history/HistoryPage";
 import { Glyph } from "./icons";
 import { rememberPack } from "./lastPack";
+import { packNotes, savePackNotes } from "./library/api";
 import { DeletePack } from "./library/DeletePack";
 import { MakeFaster } from "./MakeFaster";
 import { MissingFiles } from "./MissingFiles";
@@ -28,6 +29,7 @@ import { PackServers } from "./servers/Servers";
 import { ToSetting } from "./settings/controls";
 import { PackSettings } from "./settings/PackSettings";
 import { groupOf, type PackGroup } from "./settings/settingsList";
+import { useSaved } from "./settings/useSaved";
 import { SharePack } from "./SharePack";
 import { PackSize } from "./storage/Parts";
 import { RemoveFile } from "./trying/RemoveFile";
@@ -90,6 +92,11 @@ export function PackPage(props: {
 
   const [group, setGroup] = useState<PackGroup>("general");
   const [setting, setSetting] = useState<string | null>(null);
+  const [notes, setNotes] = useSaved(
+    () => packNotes(pack.id),
+    (next) => savePackNotes(pack.id, next),
+    props.onError,
+  );
   const { toSetting, onToSetting } = props;
   useEffect(() => {
     if (!toSetting) return;
@@ -189,6 +196,19 @@ export function PackPage(props: {
               />
             </div>
             <PackSize pack={pack} tab={tab} />
+            {notes?.trim() && (
+              <button
+                className="pack-notes"
+                title="Change the notes"
+                onClick={() => {
+                  setGroup("general");
+                  setSetting("Notes");
+                  setTab("settings");
+                }}
+              >
+                {notes.trim()}
+              </button>
+            )}
           </div>
           <div className="buttons">
             <button
@@ -275,6 +295,8 @@ export function PackPage(props: {
             group={group}
             onGroup={setGroup}
             repair={repair}
+            notes={notes}
+            onNotes={setNotes}
             onRemove={setRemoving}
             onDelete={() => setDeleting(true)}
             onChange={props.onChange}

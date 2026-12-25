@@ -235,6 +235,7 @@ const friends = ["Lena_builds", "Pim", "TrainTom"].map((name, i) => ({ uuid: Str
 
 /** What the app would say, by command. */
 const answers = {
+  pack_notes: "",
   list_packs: { packs, unreadable: [] },
   library: Object.fromEntries(
     packs.map((p, i) => [

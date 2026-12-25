@@ -151,6 +151,9 @@ export function PackSettings(props: {
   group: PackGroup;
   onGroup: (group: PackGroup) => void;
   repair: ReturnType<typeof useRepair>;
+  /** Null until they are read. */
+  notes: string | null;
+  onNotes: (notes: string) => void;
   /** Asks before it removes the file. */
   onRemove: (file: packs.PackFile) => void;
   /** Asks before it deletes the pack. */
@@ -192,6 +195,17 @@ export function PackSettings(props: {
         {group === "general" && (
           <>
               <NameAndPicture pack={pack} onChange={props.onChange} onError={onError} />
+              {props.notes !== null && (
+                <Setting title="Notes" text="Shown at the top of the pack.">
+                  <textarea
+                    aria-label="Notes"
+                    rows={3}
+                    maxLength={1000}
+                    value={props.notes}
+                    onChange={(e) => props.onNotes(e.target.value)}
+                  />
+                </Setting>
+              )}
               <ShortcutSetting id={pack.id} onError={onError} />
               <Setting title="Delete pack" text="Moves it to the Recycle Bin, worlds too.">
                 <div className="buttons">

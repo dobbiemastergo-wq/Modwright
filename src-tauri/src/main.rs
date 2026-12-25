@@ -259,6 +259,8 @@ fn main() {
             by_hand::choose_files,
             library::library,
             library::set_group,
+            library::pack_notes,
+            library::save_pack_notes,
             library::copy_pack,
             library::waiting_updates,
             packs_folder::packs_folder,

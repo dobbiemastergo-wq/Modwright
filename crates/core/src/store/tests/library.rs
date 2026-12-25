@@ -177,3 +177,20 @@ async fn filters_and_sorts_a_search() {
     let packs = w.api.search_modpacks_with("", None, &filter, 0);
     packs.await.unwrap();
 }
+
+#[tokio::test]
+async fn keeps_notes_about_a_pack_and_copies_them() {
+    let w = World::new().await;
+    let pack = w.pack().await;
+    assert_eq!(w.store.notes(&pack.id).unwrap(), "");
+    w.store.set_notes(&pack.id, "play.example.net\n").unwrap();
+    assert_eq!(w.store.notes(&pack.id).unwrap(), "play.example.net\n");
+
+    let copy = w.store.copy_pack(&pack.id, "Copy", false, &quiet);
+    let copy = copy.await.unwrap();
+    assert_eq!(w.store.notes(&copy.id).unwrap(), "play.example.net\n");
+
+    assert!(w.store.set_notes(&pack.id, &"a".repeat(1001)).is_err());
+    w.store.set_notes(&pack.id, " \n ").unwrap();
+    assert_eq!(w.store.notes(&pack.id).unwrap(), "");
+}
